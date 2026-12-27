@@ -53,17 +53,18 @@
   <div class="rumpf">
     <p id="zu-fotos" class="hinweis" hidden>Fotos sind gerade geschlossen.</p>
     <form id="fotoform">
-      <input id="datei" type="file" accept="image/*" hidden>
+      <input id="datei" type="file" accept="image/*" multiple hidden>
       <input id="sofortdatei" type="file" accept="image/*" capture="environment" hidden>
       <button type="button" id="schnell" class="rahmen"><svg aria-hidden="true" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.5" r="3.6"/></svg>Schnell fotografieren<small>Jedes Foto geht sofort an die Wand</small></button>
-      <button type="button" id="waehlen" class="rand">Foto auswählen</button>
+      <button type="button" id="waehlen" class="rand">Fotos auswählen</button>
       <div id="polaroid" hidden><img id="vorschau" alt="Dein gewähltes Foto"><span id="vorschautext"></span></div>
+      <div id="auswahl" hidden></div>
       <div class="zwei">
         <div><label for="f-name">Dein Name</label><input id="f-name" type="text" maxlength="30" autocomplete="given-name"></div>
         <div><label for="f-text">Text dazu</label><input id="f-text" type="text" maxlength="40"></div>
       </div>
       <button id="senden" class="gross" disabled>Foto abschicken</button>
-      <button type="button" id="anderes" class="rand" hidden>Anderes Foto wählen</button>
+      <button type="button" id="anderes" class="rand" hidden>Andere Fotos wählen</button>
     </form>
     <h2 class="klein" id="zuletztkopf" hidden>Zuletzt an der Wand</h2>
     <div id="zuletzt"></div>

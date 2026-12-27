@@ -1,6 +1,6 @@
 import { WURZEL, $, esc, api, cover } from './gemeinsam.js';
 import { schnellkamera, geht } from './schnellkamera.js';
-let stand = null, treffer = [], suchnr = 0, bild = null, laedt = false;
+let stand = null, treffer = [], suchnr = 0, bilder = [], laedt = false;
 
 let uhr;
 function melden(text) { const m = $('#meldung'); m.textContent = text; m.hidden = false; clearTimeout(uhr); uhr = setTimeout(() => { m.hidden = true; }, 3500); }
@@ -105,19 +105,42 @@ $('#liste').addEventListener('click', async (e) => {
 // ---- Fotos: im Handy verkleinern und neu speichern, damit gehen auch Standortdaten aus dem Bild verloren
 const waehlen = () => $('#datei').click();
 $('#waehlen').addEventListener('click', waehlen); $('#anderes').addEventListener('click', waehlen);
-$('#datei').addEventListener('change', async () => {
-  const d = $('#datei').files[0]; $('#datei').value = ''; if (!d) return;
+async function verkleinern(datei) {
+  const quelle = new Image(); quelle.src = URL.createObjectURL(datei);
   try {
-    const quelle = new Image(); quelle.src = URL.createObjectURL(d); await quelle.decode();
+    await quelle.decode();
     const f = Math.min(1, 1920 / Math.max(quelle.naturalWidth, quelle.naturalHeight)), c = document.createElement('canvas');
     c.width = Math.round(quelle.naturalWidth * f); c.height = Math.round(quelle.naturalHeight * f);
-    c.getContext('2d').drawImage(quelle, 0, 0, c.width, c.height); URL.revokeObjectURL(quelle.src);
-    bild = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+    c.getContext('2d').drawImage(quelle, 0, 0, c.width, c.height);
+    const bild = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+    c.width = c.height = 0; // das iPhone gibt den Speicher sonst erst spät frei
     if (!bild) throw new Error();
-  } catch { return melden('Dieses Bild lässt sich nicht öffnen.'); }
-  if ($('#vorschau').src) URL.revokeObjectURL($('#vorschau').src);
-  $('#vorschau').src = URL.createObjectURL(bild);
-  $('#polaroid').hidden = false; $('#waehlen').hidden = true; $('#anderes').hidden = false; $('#senden').disabled = false;
+    return bild;
+  } finally { URL.revokeObjectURL(quelle.src); }
+}
+const anzahl = (n) => n === 1 ? 'Foto' : `${n} Fotos`;
+let adressen = [];
+function auswahlZeigen() { // ein Foto als Polaroid, mehrere als kleine Bilder
+  for (const a of adressen) URL.revokeObjectURL(a);
+  adressen = bilder.map((b) => URL.createObjectURL(b));
+  const n = bilder.length;
+  $('#polaroid').hidden = n !== 1; if (n === 1) $('#vorschau').src = adressen[0];
+  $('#auswahl').hidden = n < 2; $('#auswahl').innerHTML = n < 2 ? '' : adressen.map((a, i) => `<img src="${a}" alt="Gewähltes Foto ${i + 1}">`).join('');
+  $('#schnell').hidden = $('#waehlen').hidden = n > 0; $('#anderes').hidden = !n;
+  $('#senden').disabled = !n; $('#senden').textContent = `${anzahl(n || 1)} abschicken`;
+}
+$('#datei').addEventListener('change', async () => {
+  const dateien = [...$('#datei').files]; $('#datei').value = ''; if (!dateien.length) return;
+  const neu = []; let kaputt = 0;
+  for (const k of ['#senden', '#waehlen', '#anderes']) $(k).disabled = true;
+  for (const [i, d] of dateien.entries()) { // nacheinander, sonst geht dem Handy bei vielen Fotos der Speicher aus
+    if (dateien.length > 1) $('#senden').textContent = `Foto ${i + 1} von ${dateien.length} wird vorbereitet …`;
+    try { neu.push(await verkleinern(d)); } catch { kaputt++; }
+  }
+  for (const k of ['#waehlen', '#anderes']) $(k).disabled = false;
+  if (neu.length) bilder = neu;
+  auswahlZeigen();
+  if (kaputt) melden(dateien.length === 1 ? 'Dieses Bild lässt sich nicht öffnen.' : `${kaputt} von ${dateien.length} Fotos ${kaputt === 1 ? 'lässt' : 'lassen'} sich nicht öffnen.`);
 });
 $('#f-text').addEventListener('input', () => { $('#vorschautext').textContent = $('#f-text').value; });
 // Schnell fotografieren: Kamera in der Seite, jedes Foto geht ohne Nachfrage hoch. Ohne https bleibt nur die Kamera-App.
@@ -127,23 +150,26 @@ $('#schnell').addEventListener('click', async () => {
   try { localStorage.setItem('name', $('#f-name').value); } catch { /* siehe unten */ }
   if (!geht()) return $('#sofortdatei').click();
   if (!history.state?.kamera) history.pushState({ kamera: true }, ''); // die Zurück-Taste schließt dann nur die Kamera
-  try { await kamera.oeffnen(); } catch (e) { kameraZu(); melden(e.message + ' „Foto auswählen“ geht trotzdem.'); }
+  try { await kamera.oeffnen(); } catch (e) { kameraZu(); melden(e.message + ' „Fotos auswählen“ geht trotzdem.'); }
 });
 $('#sofortdatei').addEventListener('change', () => { const d = $('#sofortdatei').files[0]; $('#sofortdatei').value = ''; if (d) kamera.hochladen(d); });
 addEventListener('popstate', () => { if (!history.state?.kamera) kamera.schliessen(); });
 if (history.state?.kamera) history.replaceState(null, ''); // Seite bei offener Kamera neu geladen
 try { $('#f-name').value = localStorage.getItem('name') || ''; } catch { /* ohne Speicher geht es auch */ }
 $('#fotoform').addEventListener('submit', async (e) => {
-  e.preventDefault(); if (!bild) return;
-  $('#senden').disabled = true; $('#senden').textContent = 'Wird geschickt …';
+  e.preventDefault(); if (!bilder.length) return;
+  const alle = bilder.length, angaben = new URLSearchParams({ name: $('#f-name').value, text: $('#f-text').value }); let j;
+  for (const k of ['#senden', '#anderes']) $(k).disabled = true;
   try {
-    const j = await api('foto?' + new URLSearchParams({ name: $('#f-name').value, text: $('#f-text').value }), bild);
+    while (bilder.length) {
+      $('#senden').textContent = alle === 1 ? 'Wird geschickt …' : `Foto ${alle - bilder.length + 1} von ${alle} wird geschickt …`;
+      j = await api('foto?' + angaben, bilder[0]); bilder.shift(); // was angekommen ist, geht bei einem neuen Versuch nicht doppelt raus
+    }
     try { localStorage.setItem('name', $('#f-name').value); } catch { /* siehe oben */ }
-    melden(j.wartet ? 'Angekommen. Es erscheint nach der Freigabe.' : 'Dein Foto kommt gleich an die Wand!');
-    bild = null; $('#f-text').value = ''; $('#vorschautext').textContent = '';
-    $('#polaroid').hidden = true; $('#anderes').hidden = true; $('#waehlen').hidden = false; laden();
-  } catch (f) { melden(f.message); $('#senden').disabled = false; }
-  $('#senden').textContent = 'Foto abschicken';
+    melden(alle === 1 ? (j.wartet ? 'Angekommen. Es erscheint nach der Freigabe.' : 'Dein Foto kommt gleich an die Wand!') : j.wartet ? `${alle} Fotos angekommen. Sie erscheinen nach der Freigabe.` : `Deine ${alle} Fotos kommen gleich an die Wand!`);
+    $('#f-text').value = ''; $('#vorschautext').textContent = '';
+  } catch (f) { melden(bilder.length < alle ? `${alle - bilder.length} von ${alle} Fotos sind angekommen. ${f.status ? f.message : 'Keine Verbindung.'}` : f.status ? f.message : 'Keine Verbindung.'); }
+  $('#anderes').disabled = false; auswahlZeigen(); laden();
 });
 
 bereich(); suchen();

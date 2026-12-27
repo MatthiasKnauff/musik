@@ -35,8 +35,9 @@ button.gross{min-height:56px;border-radius:28px;font-size:19px}
 #polaroid{align-self:center;max-width:320px;padding:12px 12px 10px;background:#fff;transform:rotate(-2deg);box-shadow:0 4px 18px #2b0d2633;margin-bottom:12px}
 #polaroid img{display:block;width:100%;max-height:320px;object-fit:cover}
 #polaroid span{display:block;min-height:24px;padding-top:6px;font-weight:700}
-#zuletzt{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-#zuletzt img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;display:block}
+#zuletzt,#auswahl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#zuletzt img,#auswahl img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;display:block}
+#auswahl{grid-template-columns:repeat(4,1fr)}
 nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);padding-bottom:env(safe-area-inset-bottom);border-top:1px solid var(--linie);background:#fff;z-index:5}
 nav a{height:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--leise);font-size:15px;font-weight:700;text-decoration:none}
 nav a[aria-current]{color:var(--rot)}
