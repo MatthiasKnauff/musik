@@ -1,6 +1,6 @@
-import { WURZEL, $, esc, api, uhrzeit, feuerwerk } from './gemeinsam.js';
+import { WURZEL, $, esc, api, uhrzeit, feuerwerk, cover } from './gemeinsam.js';
 const buehne = $('#buehne');
-let d = null, versatz = 0, art = '', fotoReihe = [], bekannt = new Set(), wechselAb = 0, nr = -1, gezeichnet = '', schon = 0, offline = false;
+let d = null, versatz = 0, art = '', fotoReihe = [], bekannt = new Set(), wechselAb = 0, nr = -1, gezeichnet = '', hintergrund = '', schon = 0, offline = false;
 
 const passen = () => { const f = Math.min(innerWidth / 1920, innerHeight / 1080); buehne.style.transform = `scale(${f}) translate(-50%,-50%)`; };
 addEventListener('resize', passen); passen();
@@ -10,19 +10,49 @@ document.addEventListener('visibilitychange', wach); wach();
 
 const qr = (px) => `<img src="${WURZEL}/qr.svg" width="${px}" height="${px}" alt="QR-Code zur Party-App">`;
 const karte = (px, text) => `<div class="karte"><div class="gross">${text}</div>${qr(px)}<span class="kurz">${esc(d.adresse)}</span></div>`;
-const grund = (x, y, mehr = '') => `<svg class="grund" aria-hidden="true" viewBox="0 0 1920 1080"><circle cx="${x}" cy="${y}" r="640" fill="#4b1642"/><circle cx="${x}" cy="${y}" r="410" fill="#5e1d50"/>${mehr}</svg>`;
+const kreise = (x, y) => `<circle cx="${x}" cy="${y}" r="640" fill="#4b1642"/><circle cx="${x}" cy="${y}" r="410" fill="#5e1d50"/>`;
+const grund = (x, y, mehr = '', hinten = '') => `${hinten}<svg class="grund" aria-hidden="true" viewBox="0 0 1920 1080">${hinten ? '' : kreise(x, y)}${mehr}</svg>`;
+
+// Cover erst zeigen, wenn sie geladen sind. Fehlt eins, bleibt es beim gewohnten Bild.
+// Spotify verbietet, seine Cover weichzuzeichnen oder zu überdecken, erlaubt aber einen Hintergrund in ihrer Farbe.
+const bilder = new Map(), vonSpotify = (url) => new URL(url).hostname.endsWith('.scdn.co');
+function geladen(url) {
+  if (!url) return null;
+  if (!bilder.has(url)) { bilder.set(url, null); bildHolen(url, vonSpotify(url)); }
+  return bilder.get(url);
+}
+function bildHolen(url, mitFarbe) {
+  const b = new Image();
+  if (mitFarbe) b.crossOrigin = 'anonymous'; // sonst darf die Seite die Farben nicht lesen
+  b.onload = () => { bilder.set(url, { farbe: mitFarbe ? hauptfarbe(b) : '' }); if (d && art) zeigen(false); };
+  b.onerror = () => mitFarbe ? bildHolen(url, false) : setTimeout(() => bilder.delete(url), 60000);
+  b.src = url;
+}
+function hauptfarbe(b) { // kräftige Farben zählen mehr als graue
+  const c = document.createElement('canvas'); c.width = c.height = 24;
+  const x = c.getContext('2d'); x.drawImage(b, 0, 0, 24, 24);
+  const p = x.getImageData(0, 0, 24, 24).data, s = [0, 0, 0]; let summe = 0;
+  for (let i = 0; i < p.length; i += 4) { const w = Math.max(p[i], p[i + 1], p[i + 2]) - Math.min(p[i], p[i + 1], p[i + 2]) + 1; summe += w; for (let k = 0; k < 3; k++) s[k] += p[i + k] * w; }
+  return `rgb(${s.map((v) => Math.round(v / summe)).join()})`;
+}
+function hinten() {
+  const url = d.laeuft?.cover, b = geladen(url);
+  if (!b || vonSpotify(url) && !b.farbe) return '';
+  return `<div class="hinten">${b.farbe ? `<div style="background:${b.farbe}"></div>` : `<img src="${esc(url)}" alt="" decoding="sync">`}</div>`;
+}
+const klein = (s, i) => cover({ cover: geladen(s.cover) && s.cover }, i).replace('loading="lazy"', 'decoding="sync"');
 const STADT = '<g transform="translate(0 70)"><path fill="#260920" d="M0 1080V985H90V945H130V985H230L300 930L370 985H470V950H590V985H690L750 940L810 985H900V915H1010V985H1090L1160 935L1230 985H1330V950H1370V920H1400V950H1450V985H1560L1620 930L1680 985H1790V945H1920V1080z"/><path fill="#ffd66b" d="M290 970h20v26h-20zM500 975h18v24h-18zM540 975h18v24h-18zM740 975h20v26h-20zM925 940h18v24h-18zM965 940h18v24h-18zM965 985h18v24h-18zM1150 975h20v26h-20zM1610 970h20v26h-20zM1820 970h18v24h-18zM1865 970h18v24h-18zM1400 975h18v24h-18z"/></g>';
 const FARBE = ['#ffd66b', '#ff8a7c', '#7fe0cf'];
 const lied = (s) => `<div class="kasten">Läuft gerade<div class="gross ${d.gleich.length ? 'kurz' : 'zwei'}">${esc(s.titel)}</div><div class="kurz">${esc(s.interpret)}</div></div>`;
-const gleich = () => d.gleich.length ? `<div class="kasten gleich">Gleich läuft${d.gleich.map((s) => `<div class="kurz"><strong>${esc(s.titel)}</strong> ${esc(s.interpret)}</div>`).join('')}</div>` : '';
+const gleich = () => d.gleich.length ? `<div class="kasten gleich">Gleich läuft${d.gleich.map((s, i) => `<div class="naechstes">${klein(s, i)}<div class="kurz"><strong>${esc(s.titel)}</strong> ${esc(s.interpret)}</div></div>`).join('')}</div>` : '';
 const qrBreite = () => d.gleich.length ? 290 : 377; // macht rechts Platz für „Gleich läuft“
 const stimmen = (n) => `${n} ${n === 1 ? 'Stimme' : 'Stimmen'}`;
 
 const BILD = {
   liste() {
     const max = d.songs[0]?.stimmen || 1;
-    const zeilen = d.songs.map((s, i) => { const f = FARBE[i] || '#f3c9de'; return `<div class="lied"><b style="color:${f}">${s.platz}</b><div><div class="wort"><strong class="kurz">${esc(s.titel)}</strong><span class="kurz">${esc(s.interpret)}</span></div><div class="strahl"><i style="width:${Math.round(s.stimmen / max * 82)}%;background:${f}"></i><svg aria-hidden="true" class="stern" viewBox="-50 -50 100 100"><path fill="${f}" d="M0-50L9-22L29-41L22-14L50-9L24 4L43 25L15 21L11 49L-4 25L-25 43L-21 16L-49 11L-24-4L-43-25L-16-20z"/></svg>${s.stimmen}</div></div></div>`; }).join('');
-    return `<div class="nacht bild">${grund(1500, 260, feuerwerk(1180, 100, 74, '#ff7d6e', 12, 7) + STADT)}<div class="liste"><div class="kopf"><h1>Eure Wunschliste</h1>${d.stimmen ? stimmen(d.stimmen) : ''}</div>${zeilen || '<p class="gross" style="font-size:64px;margin:120px 0 0">Noch ist alles offen.<br>Wer wünscht sich das erste Lied?</p>'}</div>
+    const zeilen = d.songs.map((s, i) => { const f = FARBE[i] || '#f3c9de'; return `<div class="lied"><b style="color:${f}">${s.platz}</b>${klein(s, i)}<div><div class="wort"><strong class="kurz">${esc(s.titel)}</strong><span class="kurz">${esc(s.interpret)}</span></div><div class="strahl"><i style="width:${Math.round(s.stimmen / max * 82)}%;background:${f}"></i><svg aria-hidden="true" class="stern" viewBox="-50 -50 100 100"><path fill="${f}" d="M0-50L9-22L29-41L22-14L50-9L24 4L43 25L15 21L11 49L-4 25L-25 43L-21 16L-49 11L-24-4L-43-25L-16-20z"/></svg>${s.stimmen}</div></div></div>`; }).join('');
+    return `<div class="nacht bild">${grund(1500, 260, feuerwerk(1180, 100, 74, '#ff7d6e', 12, 7) + STADT, hinten())}<div class="liste"><div class="kopf"><h1>Eure Wunschliste</h1>${d.stimmen ? stimmen(d.stimmen) : ''}</div>${zeilen || '<p class="gross" style="font-size:64px;margin:120px 0 0">Noch ist alles offen.<br>Wer wünscht sich das erste Lied?</p>'}</div>
       <div class="rechts">${karte(qrBreite(), 'Song wünschen,<br>Foto zeigen')}${d.laeuft ? lied(d.laeuft) : ''}${gleich()}</div></div>`;
   },
   fotowand() {
@@ -39,8 +69,8 @@ const BILD = {
   },
   top3() {
     const h = [540, 400, 300];
-    return `<div class="nacht bild">${grund(700, 420, feuerwerk(180, 330, 96, '#ff7d6e') + feuerwerk(1235, 300, 96, '#7fe0cf'))}<h1 style="position:absolute;left:72px;top:52px">Die Top 3 des Abends</h1>
-      <div class="podest">${[1, 0, 2].map((i) => { const s = d.songs[i]; return `<div><div class="t zwei">${esc(s.titel)}</div><div class="w kurz">${esc(s.interpret)}</div><div class="s" style="height:${h[i]}px;background:${FARBE[i]}"><b>${i + 1}</b>${stimmen(s.stimmen)}</div></div>`; }).join('')}</div>
+    return `<div class="nacht bild">${grund(700, 420, feuerwerk(180, 330, 96, '#ff7d6e') + feuerwerk(1235, 300, 96, '#7fe0cf'), hinten())}<h1 style="position:absolute;left:72px;top:52px">Die Top 3 des Abends</h1>
+      <div class="podest">${[1, 0, 2].map((i) => { const s = d.songs[i]; return `<div>${klein(s, i)}<div class="t zwei">${esc(s.titel)}</div><div class="w kurz">${esc(s.interpret)}</div><div class="s" style="height:${h[i]}px;background:${FARBE[i]}"><b>${i + 1}</b>${stimmen(s.stimmen)}</div></div>`; }).join('')}</div>
       <div class="rechts">${karte(qrBreite(), 'Mitstimmen und mitwünschen')}${d.songs[3] ? `<div class="kasten">Dicht dahinter<div class="gross zwei">${esc(d.songs[3].titel)}</div><div class="kurz">${esc(d.songs[3].interpret)}, ${stimmen(d.songs[3].stimmen)}</div></div>` : ''}${gleich()}</div></div>`;
   },
   countdown() {
@@ -71,6 +101,9 @@ function zeigen(neu) {
   if (html === gezeichnet) return;
   gezeichnet = html; buehne.innerHTML = html;
   if (!neu) $('.bild').classList.add('still');
+  const h = $('.hinten');
+  if (h && !neu && hintergrund !== d.laeuft.cover) h.classList.add('wechsel');
+  if (h) hintergrund = d.laeuft.cover;
   uhr();
 }
 function weiter() {

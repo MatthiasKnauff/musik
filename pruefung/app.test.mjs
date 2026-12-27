@@ -273,7 +273,7 @@ test('Playlist: Wünsche hineinziehen, umsortieren, herausnehmen', async () => {
   await tu(drei.id, 'einreihen', null); assert.equal(await namen(), 'Eins,Wunsch,Zwei,Drei');
   await tu(w.id, 'herausnehmen'); assert.equal(await namen(), 'Eins,Zwei,Drei'); assert.equal((await st()).songs.length, 1);
   await a('/api/wunsch', { titel: 'Zwei', interpret: 'B' }); await a('/api/stimme', { id: zwei.id, an: false }); assert.equal(await namen(), 'Eins,Zwei,Drei');
-  const wand = async () => (await a('/api/wand')).j.gleich.map((x) => x.titel).join(); assert.equal(await wand(), 'Eins,Zwei,Drei');
+  const wand = async () => (await a('/api/wand')).j.gleich.map((x) => x.titel).join(); assert.equal(await wand(), 'Eins,Zwei,Drei'); assert.ok('cover' in (await a('/api/wand')).j.gleich[0]);
   await tu(eins.id, 'spielen'); assert.equal(await namen(), 'Zwei,Drei'); assert.equal(await wand(), 'Zwei,Drei');
   await admin('/api/admin/playlistweg', { id: (await st()).playlists[0].id }); assert.equal(await namen(), '');
   assert.equal((await tu(999999, 'einreihen')).status, 404);

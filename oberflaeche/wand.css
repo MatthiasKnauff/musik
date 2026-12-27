@@ -4,6 +4,11 @@ html,body{height:100%;overflow:hidden;background:#1d0719}
 .bild.still{animation:none}
 @keyframes auf{from{opacity:0;transform:scale(1.03)}}
 .bild>svg.grund{position:absolute;inset:0;width:1920px;height:1080px}
+.hinten{position:absolute;inset:0;overflow:hidden}
+.hinten>*{position:absolute;left:-160px;top:-160px;width:560px;height:350px;object-fit:cover;filter:blur(20px) saturate(1.3);transform:scale(4);transform-origin:0 0;will-change:transform}
+.hinten>div{filter:none}
+.hinten::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#2b0d26d4,#2b0d26a8)}
+.hinten.wechsel{animation:auf 1.6s ease-out}
 .nacht{background:#3a0f33}.petrol{background:#0f5b57}
 h1{font-size:92px;white-space:nowrap}
 .kurz{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -22,6 +27,11 @@ h1{font-size:92px;white-space:nowrap}
 .kasten .gross{font-size:46px}
 .kasten.gleich{gap:4px;padding:20px 36px;background:#6b2a5c}
 .gleich strong{font-size:34px;font-weight:800;color:#ffd66b}
+.naechstes{display:flex;align-items:center;gap:14px}
+.naechstes .cover{width:44px;height:44px}
+#buehne .cover{border-radius:8px}
+.lied .cover{width:92px;height:92px}
+.podest .cover{width:150px;height:150px;margin-bottom:12px}
 .liste{position:absolute;left:72px;top:52px;width:1224px}
 .liste .kopf{display:flex;align-items:baseline;gap:32px;margin-bottom:26px;font-size:32px;font-weight:700;color:#f3c9de}
 .liste h1{color:#fff}

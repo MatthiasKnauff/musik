@@ -115,7 +115,7 @@ function aufnehmen(titel, interpret, bekannt = {}) {
 // Die Playlist: Lieder mit einem Platz, von oben nach unten gespielt.
 const playlist = () => db.prepare("SELECT * FROM song WHERE platz IS NOT NULL AND status = 'offen' ORDER BY platz, id").all();
 // Für die Wand: was als Nächstes aus der Playlist kommt. Was Spotify nicht findet, überspringt die Automatik.
-const alsNaechstes = (anzahl) => { const p = einstellungen(); return playlist().filter((s) => !(p.dienst === 'spotify' && s.spotify === '')).slice(0, anzahl).map((s) => ({ id: s.id, titel: s.titel, interpret: s.interpret })); };
+const alsNaechstes = (anzahl) => { const p = einstellungen(); return playlist().filter((s) => !(p.dienst === 'spotify' && s.spotify === '')).slice(0, anzahl).map((s) => ({ id: s.id, titel: s.titel, interpret: s.interpret, cover: s.cover })); };
 function ordnen(ids) {
   const setzen = db.prepare('UPDATE song SET platz = ? WHERE id = ?');
   db.exec('BEGIN'); ids.forEach((id, i) => setzen.run(i + 1, id)); db.exec('COMMIT');
