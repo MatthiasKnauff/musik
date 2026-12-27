@@ -67,6 +67,8 @@ test('Seiten, Vorschläge und Suche', async () => {
   const { treffer } = (await a('/api/suche?q=september')).j;
   assert.equal(treffer.length, 1); // dasselbe Lied aus Vorschlägen und Deezer erscheint nur einmal
   assert.equal((await a('/api/suche?q=dancing')).j.treffer[0].titel, 'Dancing Queen');
+  assert.equal((await a('/api/suche?q=danc')).j.woerter[0], 'Dancing Queen'); // Titel
+  assert.ok((await a('/api/suche?q=abb')).j.woerter.includes('ABBA')); // Interpret
   assert.equal((await a('/../src/server.js')).status, 404);
 });
 test('20-mal drücken bleibt eine Stimme, zwei Handys sind zwei', async () => {
@@ -318,6 +320,7 @@ test('DJ-Suche: vervollständigt, und Treffer kommen an die gewünschte Stelle d
   assert.equal((await a('/api/admin/suche?q=abb')).status, 401);
   assert.deepEqual((await admin('/api/admin/suche?q=a')).j, { lieder: [], woerter: [] });
   await admin('/api/admin/einstellung', { dienst: 'spotify' });
+  const ohne = spotifyRufe.length; await a('/api/suche?q=abb'); assert.equal(spotifyRufe.length, ohne); // Gäste fragen nie bei Spotify
   const vorher = spotifyRufe.length, { j } = await admin('/api/admin/suche?q=abb');
   assert.equal(j.quelle, 'spotify'); assert.deepEqual(j.woerter, ['ABBA']); assert.deepEqual(j.lieder.map((l) => l.titel), ['Waterloo', 'Fernando']);
   await admin('/api/admin/suche?q=ABB'); assert.equal(spotifyRufe.slice(vorher).filter((r) => r[1] === '/search').length, 1); // zweimal gesucht, einmal gefragt

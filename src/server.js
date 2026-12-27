@@ -148,17 +148,20 @@ function einreihen(id, vor) {
   const ids = playlist().map((s) => s.id).filter((x) => x !== id), stelle = ids.indexOf(vor);
   ids.splice(stelle < 0 ? ids.length : stelle, 0, id); ordnen(ids);
 }
-// Suche auf der DJ-Seite: ganze Lieder und dazu Vorschläge, wie das angefangene Wort weitergeht.
-async function djSuche(q) {
-  const beiSpotify = einstellungen().dienst === 'spotify' && spotify.verbunden(ablage);
-  const { lieder, namen } = beiSpotify ? await spotify.suchen(ablage, q) : { lieder: await suchen(q), namen: [] };
+// Vorschläge, wie das angefangene Wort weitergeht: Interpreten und Titel. Für die Suche der Gäste und der DJ-Seite.
+function vervollstaendigen(q, lieder, namen = []) {
   const klein = q.toLowerCase(), woerter = new Map();
   for (const n of [...namen, ...lieder.map((l) => l.interpret), ...lieder.map((l) => l.titel.replace(/ [-(\[].*/, ''))]) {
     const k = n.toLowerCase();
     if (k !== klein && (k.startsWith(klein) || k.includes(' ' + klein)) && !woerter.has(k)) woerter.set(k, n);
   }
   const vorn = (n) => n.toLowerCase().startsWith(klein) ? 0 : 1;
-  return { quelle: beiSpotify ? 'spotify' : 'deezer', lieder, woerter: [...woerter.values()].sort((a, b) => vorn(a) - vorn(b)).slice(0, 5) };
+  return [...woerter.values()].sort((a, b) => vorn(a) - vorn(b)).slice(0, 5);
+}
+async function djSuche(q) {
+  const beiSpotify = einstellungen().dienst === 'spotify' && spotify.verbunden(ablage);
+  const { lieder, namen } = beiSpotify ? await spotify.suchen(ablage, q) : { lieder: await suchen(q), namen: [] };
+  return { quelle: beiSpotify ? 'spotify' : 'deezer', lieder, woerter: vervollstaendigen(q, lieder, namen) };
 }
 function trefferEinreihen(d) {
   const t = d.spotify ? spotify.ausSuche(d.spotify) : ausSuche(d.deezer);
@@ -419,9 +422,10 @@ async function bearbeiten(req, res, url, weg) {
       const n = (suchzaehler.get(gast) || 0) + 1; suchzaehler.set(gast, n);
       if (n > 60) throw new Fehler(429, 'Kurz durchatmen, gleich geht die Suche weiter.');
       const wort = q.toLowerCase(), da = markieren([...rangliste(), ...vorschlaege()].filter((s) => `${s.titel} ${s.interpret}`.toLowerCase().includes(wort)).slice(0, 40), gast);
-      let neu = [], ausfall = false;
+      let neu = [], ausfall = false; // Gäste suchen nie bei Spotify: Tippen viele zugleich, sperrt Spotify sonst auch das Abspielen
       try { neu = markieren(await suchen(q), gast); } catch (e) { console.warn('Suche:', e.message); ausfall = true; }
-      return antwort(res, { treffer: einmal([...da.slice(0, 8), ...neu]).slice(0, 14), ausfall });
+      const treffer = einmal([...da.slice(0, 8), ...neu]).slice(0, 14);
+      return antwort(res, { treffer, woerter: vervollstaendigen(q, treffer), ausfall });
     }
     if (weg === '/api/wand') {
       const p = einstellungen(), songs = rangliste(), laeuft = mitStatus('laeuft')[0] || null, gleich = alsNaechstes(3);

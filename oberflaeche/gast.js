@@ -43,22 +43,27 @@ function zeichnen() {
 
 // ---- Suche mit Vorschlägen
 let warten;
-$('#suche').addEventListener('input', () => { clearTimeout(warten); warten = setTimeout(suchen, 250); });
+$('#suche').addEventListener('input', () => { clearTimeout(warten); warten = setTimeout(suchen, 350); });
 $('#suche').addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(warten); suchen(); e.target.blur(); } });
 async function suchen() {
   const nr = ++suchnr, q = $('#suche').value.trim();
   try {
     const j = await api('suche?q=' + encodeURIComponent(q));
     if (nr !== suchnr) return; // eine neuere Suche ist unterwegs
-    treffer = j.treffer; trefferZeichnen(q.length > 1, j.ausfall);
-  } catch (e) { if (nr === suchnr) { treffer = []; trefferZeichnen(true); melden(e.message); } }
+    treffer = j.treffer; woerterZeichnen(j.woerter); trefferZeichnen(q.length > 1, j.ausfall);
+  } catch (e) { if (nr === suchnr) { treffer = []; woerterZeichnen(); trefferZeichnen(true); melden(e.message); } }
 }
+function woerterZeichnen(woerter = []) { $('#woerter').innerHTML = woerter.map((w) => `<button type="button" class="rand" data-wort="${esc(w)}">${esc(w)}</button>`).join(''); }
+$('#woerter').addEventListener('click', (e) => {
+  const k = e.target.closest('button'); if (!k) return;
+  clearTimeout(warten); $('#suche').value = k.dataset.wort; $('#suche').focus(); suchen();
+});
 function trefferZeichnen(gesucht, ausfall) {
   $('#trefferkopf').textContent = gesucht ? 'Treffer' : 'Vorschläge';
   $('#treffer').innerHTML = treffer.map((t, i) => {
-    const wort = t.status === 'laeuft' ? 'Läuft' : t.status === 'gespielt' ? 'Lief schon' : t.meine ? 'Zurücknehmen' : t.stimmen ? 'Mitstimmen' : 'Wünschen';
+    const wort = t.status === 'laeuft' ? 'Läuft' : t.status === 'gespielt' ? 'Lief schon' : t.meine ? 'Gewünscht' : t.stimmen ? 'Mitstimmen' : 'Wünschen';
     return `<div class="zeile">${cover(t, i)}<div class="inhalt"><div class="titel">${esc(t.titel)}</div><div class="wer">${esc(t.interpret)}${stimmentext(t)}</div></div>
-      <button data-nr="${i}" class="${wort === 'Zurücknehmen' ? 'zurueck' : ''}" aria-label="${esc(t.titel)}: ${wort}" ${['laeuft', 'gespielt'].includes(t.status) ? 'disabled' : ''}>${wort}</button></div>`;
+      <button data-nr="${i}" class="${t.meine ? 'an' : ''}" aria-label="${esc(t.titel)}: ${wort}" ${t.meine || ['laeuft', 'gespielt'].includes(t.status) ? 'disabled' : ''}>${wort}</button></div>`;
   }).join('') || `<p>${ausfall ? 'Die Musiksuche ist gerade nicht erreichbar.' : 'Nichts gefunden.'} Trag dein Lied unten selbst ein.</p>`;
   $('#selbst').hidden = !gesucht && treffer.length > 0; // erst nach einer Suche, nicht unter den Vorschlägen
   $('#selbst').open = !treffer.length;
@@ -67,8 +72,7 @@ $('#treffer').addEventListener('click', async (e) => {
   const k = e.target.closest('button'); if (!k) return;
   const t = treffer[k.dataset.nr]; k.disabled = true;
   try {
-    if (t.meine) await zuruecknehmen(t);
-    else { await api('wunsch', { titel: t.titel, interpret: t.interpret, deezer: t.deezer }); melden(`„${t.titel}“ hat deine Stimme.`); }
+    await api('wunsch', { titel: t.titel, interpret: t.interpret, deezer: t.deezer }); melden(`„${t.titel}“ hat deine Stimme.`); // steht es schon drin, zählt es als weitere Stimme
   } catch (f) { melden(f.message); }
   suchen(); laden();
 });
