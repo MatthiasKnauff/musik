@@ -1,4 +1,4 @@
-import { WURZEL, $, esc, api, uhrzeit } from './gemeinsam.js';
+import { WURZEL, $, esc, api, uhrzeit, cover } from './gemeinsam.js';
 let s = null, uhr, geraete = [], gesucht = false;
 async function geraeteSuchen() {
   gesucht = true;
@@ -50,8 +50,9 @@ function zeichnen() {
     ? `<a class="knopf rund" href="${esc(l.link)}" target="_blank" rel="noopener" data-song="${l.id}" data-aktion="spielen" aria-label="${esc(l.titel)} in Deezer suchen" title="In Deezer suchen">${PLAY}</a>`
     : `<button class="rund" data-abspielen="${l.id}" aria-label="${esc(l.titel)} abspielen" title="Abspielen" ${pult ? '' : 'disabled'}>${PLAY}</button>`;
   const fehlt = (l) => s.dienst === 'spotify' && l.fehlt ? ' <b>Bei Spotify nicht gefunden</b>' : '';
-  setze('#playlist', s.playlist.map((l, i) => `<li class="lied" data-id="${l.id}">${GRIFF}<span class="platz">${i + 1}</span><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${fehlt(l)}</div></div>${spielen(l)}<button class="zu" data-song="${l.id}" data-aktion="herausnehmen" aria-label="${esc(l.titel)} aus der Playlist nehmen">×</button></li>`).join('') || '<li class="leer">Noch leer. Lade unten eine Playlist oder zieh Musikwünsche hierher.</li>');
+  setze('#playlist', s.playlist.map((l, i) => `<li class="lied" data-id="${l.id}">${GRIFF}<span class="platz">${i + 1}</span><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${fehlt(l)}</div></div>${spielen(l)}<button class="zu" data-song="${l.id}" data-aktion="herausnehmen" aria-label="${esc(l.titel)} aus der Playlist nehmen">×</button></li>`).join('') || '<li class="leer">Noch leer. Lade unten eine Playlist oder zieh Lieder aus der Suche oder den Wünschen hierher.</li>');
   setze('#songs', s.songs.map((l) => `<li class="lied ${l.stelle ? 'drin' : ''}" data-id="${l.id}">${GRIFF}<span class="platz" title="Stimmen">${l.stimmen}</span><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${l.stelle ? `, in der Playlist auf Platz ${l.stelle}` : ''}${fehlt(l)}</div></div><button class="rund rand" data-vorn="${l.id}" aria-label="${esc(l.titel)} als Nächstes in die Playlist" title="Als Nächstes in die Playlist">+</button><button class="zu" data-song="${l.id}" data-aktion="entfernen" data-frage="Weg?" aria-label="${esc(l.titel)} löschen">×</button></li>`).join('') || '<li class="leer">Noch keine Wünsche.</li>');
+  trefferZeichnen();
   $('#gespieltzahl').textContent = s.gespielt.length;
   setze('#gespielt', s.gespielt.map((l) => `<div class="zeile"><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}</div></div><button class="rand" data-song="${l.id}" data-aktion="zurueck">Zurück auf die Liste</button></div>`).join(''));
   setze('#fotos', s.fotoliste.map((f) => `<div class="${f.sichtbar ? '' : 'aus'}"><img src="${WURZEL}/fotos/${f.id}.jpg" alt="Foto von ${esc(f.name || 'einem Gast')}" loading="lazy"><b>${esc(f.name || 'Ohne Namen')}, ${uhrzeit(f.zeit)}</b>${f.text ? `<span class="wer">${esc(f.text)}</span>` : ''}<button class="${f.sichtbar ? 'rand' : 'an'}" data-foto="${f.id}" data-aktion="${f.sichtbar ? 'ausblenden' : 'zeigen'}">${f.sichtbar ? 'Ausblenden' : 'Zeigen'}</button><button class="rand" data-foto="${f.id}" data-aktion="loeschen" data-frage="Wirklich löschen?">Löschen</button></div>`).join('') || '<p>Noch keine Fotos.</p>');
@@ -70,6 +71,33 @@ function zeichnen() {
   $('#wuensche').checked = s.wuensche; $('#fotosoffen').checked = s.fotos; $('#freigabe').checked = s.freigabe;
   $('#version').textContent = `${s.test ? 'Testserver, ' : ''}Version ${s.version}. Der QR-Code führt zu ${s.adresse}`;
 }
+
+// ---- Suche: beim Tippen, mit Vorschlägen für das angefangene Wort
+let fund = { lieder: [], woerter: [] }, suchuhr, suchlauf = 0, suchtext = '';
+const gleiches = (a, b) => a.titel === b.titel && a.interpret === b.interpret;
+function trefferZeichnen() {
+  const beiSpotify = s.dienst === 'spotify' && s.spotify.verbunden;
+  $('#suchort').textContent = beiSpotify ? 'In ganz Spotify. Zieh ein Lied nach links in die Playlist.' : s.dienst === 'spotify' ? 'Spotify ist noch nicht verbunden, gesucht wird so lange bei Deezer.' : 'In ganz Deezer. Zieh ein Lied nach links in die Playlist.';
+  setze('#woerter', fund.woerter.map((w) => `<button class="rand" data-wort="${esc(w)}">${esc(w)}</button>`).join(''));
+  setze('#treffer', fund.lieder.map((l, i) => {
+    const platz = s.playlist.findIndex((p) => gleiches(p, l)) + 1;
+    return `<li class="lied ${platz ? 'drin' : ''}" data-treffer="${i}">${GRIFF}${cover(l, i)}<div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${platz ? `, in der Playlist auf Platz ${platz}` : ''}</div></div><button class="rund rand" data-dazu="${i}" aria-label="${esc(l.titel)} als Nächstes in die Playlist" title="Als Nächstes in die Playlist">+</button></li>`;
+  }).join('') || `<li class="leer">${esc(suchtext || 'Tipp einen Interpreten oder ein Lied ein.')}</li>`);
+}
+async function suchen() {
+  clearTimeout(suchuhr);
+  const q = $('#suchwort').value.trim(), lauf = ++suchlauf;
+  if (q.length < 2) { fund = { lieder: [], woerter: [] }; suchtext = ''; return trefferZeichnen(); }
+  try {
+    const j = await api('admin/suche?q=' + encodeURIComponent(q));
+    if (lauf !== suchlauf) return; // inzwischen wurde weitergetippt
+    fund = j; suchtext = `Nichts gefunden zu „${q}“.`;
+  } catch (e) { if (lauf !== suchlauf) return; fund = { lieder: [], woerter: [] }; suchtext = e.message; }
+  trefferZeichnen(); $('#treffer').scrollTop = 0;
+}
+$('#suchwort').addEventListener('input', () => { clearTimeout(suchuhr); suchuhr = setTimeout(suchen, 350); });
+$('#suchwort').addEventListener('keydown', (e) => { if (e.key === 'Enter') suchen(); });
+const dazu = (l, vor) => tun('treffer', { spotify: l.spotify, deezer: l.deezer, vor });
 
 // ---- Playlists
 async function kontoZeigen(dienst) {
@@ -96,7 +124,7 @@ $('#linkform').addEventListener('submit', async (e) => {
   if (j) { $('#link').value = ''; melden(`„${j.name}“ ist geladen, ${j.anzahl} Lieder.`); }
 });
 
-// ---- Ziehen mit Maus und Finger: Wünsche in die Playlist, und die Playlist umsortieren
+// ---- Ziehen mit Maus und Finger: Treffer und Wünsche in die Playlist, und die Playlist umsortieren
 let zug = null;
 function strichSetzen(x, y) {
   const liste = $('#playlist'), r = liste.getBoundingClientRect(), drin = x > r.left && x < r.right && y > r.top - 30 && y < r.bottom + 30;
@@ -116,7 +144,7 @@ function rollen() {
 addEventListener('pointerdown', (e) => {
   const l = e.target.closest('.liste .lied'); if (!l || e.button || e.target.closest('button,a')) return;
   if (e.pointerType !== 'mouse' && !e.target.closest('.griff')) return; // mit dem Finger am Griff, sonst ließe sich die Liste nicht rollen
-  e.preventDefault(); zug = { id: Number(l.dataset.id), l, x0: e.clientX, y0: e.clientY, an: false, zeiger: e.pointerId };
+  e.preventDefault(); zug = { id: Number(l.dataset.id), treffer: fund.lieder[l.dataset.treffer], l, x0: e.clientX, y0: e.clientY, an: false, zeiger: e.pointerId };
 });
 addEventListener('pointermove', (e) => {
   if (!zug || e.pointerId !== zug.zeiger) return;
@@ -133,7 +161,8 @@ function ablegen(gilt) {
   if (!zug) return;
   const z = zug; zug = null; if (!z.an) return;
   z.schatten.remove(); z.strich.remove(); z.l.classList.remove('gezogen'); document.body.classList.remove('zieht'); $('#playlist').classList.remove('ziel');
-  if (gilt && z.drin && z.vor !== z.id) tun('song', { id: z.id, aktion: 'einreihen', vor: z.vor }); else zeichnen();
+  if (gilt && z.drin && z.treffer) dazu(z.treffer, z.vor);
+  else if (gilt && z.drin && z.vor !== z.id) tun('song', { id: z.id, aktion: 'einreihen', vor: z.vor }); else zeichnen();
 }
 addEventListener('pointerup', () => ablegen(true)); addEventListener('pointercancel', () => ablegen(false));
 addEventListener('keydown', (e) => { if (e.key === 'Escape') ablegen(false); });
@@ -166,6 +195,8 @@ document.addEventListener('click', async (e) => {
   if (d.konto) return kontoZeigen(d.konto);
   if (d.kennung) { k.disabled = true; k.textContent = 'Lädt …'; const j = await tun('playlist', { dienst: d.dienst2, kennung: d.kennung }); k.disabled = false; k.textContent = j ? 'Geladen' : 'Laden'; if (j) melden(`„${j.name}“ ist geladen, ${j.anzahl} Lieder.`); return; }
   if (d.playlistweg) return tun('playlistweg', { id: Number(d.playlistweg) });
+  if (d.wort) { $('#suchwort').value = d.wort; $('#suchwort').focus(); return suchen(); }
+  if (d.dazu) return dazu(fund.lieder[d.dazu], s.playlist[0]?.id ?? null);
   if (d.vorn) return tun('song', { id: Number(d.vorn), aktion: 'einreihen', vor: s.playlist[0]?.id ?? null });
   if (d.song) return tun('song', { id: Number(d.song), aktion: d.aktion });
   if (d.foto) return tun('foto', { id: d.foto, aktion: d.aktion });

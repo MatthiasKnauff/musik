@@ -40,6 +40,7 @@ Das Spotify-Konto gilt für alle. Automatisch weiter spielt nur die Veranstaltun
 
 ## Playlists
 
+In der Mitte der DJ-Seite lässt sich ganz Spotify durchsuchen (ohne Verbindung Deezer), Treffer kommen per Ziehen oder „+“ in die Playlist.
 Auf der DJ-Seite per Link (Deezer, Spotify), aus dem eigenen Konto oder als Textliste laden. Die Lieder kommen ans Ende der Playlist und erscheinen den Gästen als Vorschläge.
 Musikwünsche stehen rechts daneben und lassen sich an jede Stelle der Playlist ziehen.
 Deezer: nur öffentliche Playlists, die eigenen über den Profil-Link. Spotify: Konto verbinden; von Spotify selbst erstellte Playlists sind gesperrt.

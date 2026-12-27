@@ -29,6 +29,7 @@ const dienste = createServer(async (req, res) => {
   if (u.pathname === '/playlists/spotifyliste1/items') return j({ next: null, items: [{ item: { type: 'track', name: 'Spotifylied', uri: 'spotify:track:77', artists: [{ name: 'Band' }], album: { images: [{ url: 'https://i.scdn.co/image/a' }] } } }, { item: null }, { item: { type: 'track', is_local: true, name: 'x', artists: [{ name: 'y' }] } }] });
   if (u.pathname === '/me/player/devices') return j({ devices: geraete });
   if (u.pathname === '/me/player/play') { spotifyRufe.at(-1)[1] += u.search; res.writeHead(204); return res.end(); }
+  if (u.pathname === '/search' && u.searchParams.get('type') === 'track,artist') return j({ artists: { items: [{ name: 'ABBA' }] }, tracks: { items: katalog.filter((t) => (t.name + t.artists[0].name).toLowerCase().includes(u.searchParams.get('q').toLowerCase())) } });
   if (u.pathname === '/search') { const q = u.searchParams.get('q'); return j({ tracks: { items: [{ uri: 'spotify:track:falsch', name: 'Karaoke Hits', artists: [{ name: 'Andere' }] }, ...katalog.filter((t) => q.includes(t.name)).map((t) => ({ ...t, name: t.name + ' - Remastered 2011' }))] } }); }
   if (u.pathname === '/me/player') return j(spielt);
   if (u.pathname === '/me/player/queue') { schlange.push(u.searchParams.get('uri')); res.writeHead(204); return res.end(); }
@@ -311,6 +312,28 @@ test('Playlist: Wünsche hineinziehen, umsortieren, herausnehmen', async () => {
   await tu(eins.id, 'spielen'); assert.equal(await namen(), 'Zwei,Drei'); assert.equal(await wand(), 'Zwei,Drei');
   await admin('/api/admin/playlistweg', { id: (await st()).playlists[0].id }); assert.equal(await namen(), '');
   assert.equal((await tu(999999, 'einreihen')).status, 404);
+});
+test('DJ-Suche: vervollständigt, und Treffer kommen an die gewünschte Stelle der Playlist', async () => {
+  const stand = async () => (await admin('/api/admin/stand')).j;
+  assert.equal((await a('/api/admin/suche?q=abb')).status, 401);
+  assert.deepEqual((await admin('/api/admin/suche?q=a')).j, { lieder: [], woerter: [] });
+  await admin('/api/admin/einstellung', { dienst: 'spotify' });
+  const vorher = spotifyRufe.length, { j } = await admin('/api/admin/suche?q=abb');
+  assert.equal(j.quelle, 'spotify'); assert.deepEqual(j.woerter, ['ABBA']); assert.deepEqual(j.lieder.map((l) => l.titel), ['Waterloo', 'Fernando']);
+  await admin('/api/admin/suche?q=ABB'); assert.equal(spotifyRufe.slice(vorher).filter((r) => r[1] === '/search').length, 1); // zweimal gesucht, einmal gefragt
+  const [w, f] = j.lieder, titel = async () => (await stand()).playlist.map((l) => l.titel);
+  await admin('/api/admin/treffer', { spotify: w.spotify, vor: null }); assert.equal((await titel()).at(-1), 'Waterloo');
+  const ziel = (await stand()).playlist.at(-1).id;
+  await admin('/api/admin/treffer', { spotify: f.spotify, vor: ziel }); assert.deepEqual((await titel()).slice(-2), ['Fernando', 'Waterloo']);
+  const id = (await stand()).playlist.at(-2).id;
+  await admin('/api/admin/treffer', { spotify: f.spotify, vor: id }); assert.deepEqual((await titel()).slice(-2), ['Fernando', 'Waterloo']);
+  await admin('/api/admin/song', { id, aktion: 'fertig' }); assert.ok(!(await titel()).slice(-2).includes('Fernando'));
+  await admin('/api/admin/treffer', { spotify: f.spotify, vor: ziel }); assert.deepEqual((await titel()).slice(-2), ['Fernando', 'Waterloo']); // Gespieltes darf noch einmal
+  assert.equal((await admin('/api/admin/treffer', { spotify: 'spotify:track:fremd' })).status, 404);
+  await admin('/api/admin/einstellung', { dienst: 'deezer' });
+  const d = (await admin('/api/admin/suche?q=dancing')).j; assert.equal(d.quelle, 'deezer'); assert.deepEqual(d.woerter, ['Dancing Queen']);
+  await admin('/api/admin/treffer', { deezer: d.lieder[0].deezer, vor: null }); assert.equal((await titel()).at(-1), 'Dancing Queen');
+  for (const l of (await stand()).playlist.filter((l) => ['Fernando', 'Waterloo', 'Dancing Queen'].includes(l.titel))) await admin('/api/admin/song', { id: l.id, aktion: 'herausnehmen' });
 });
 test('Wand: Cover von Spotify werden durch das von Deezer ersetzt, wenn Titel und Interpret passen', async () => {
   await admin('/api/admin/leeren', {});
