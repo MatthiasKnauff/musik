@@ -1,6 +1,6 @@
 export const $ = (s, von = document) => von.querySelector(s);
 export const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (z) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[z]);
-export const WURZEL = location.pathname.replace(/\/(wand|dj|admin)?\/?$/, ''); // '' oder '/geburtstag'
+export const WURZEL = location.pathname.replace(/\/(wand|dj|admin|kamera)?\/?$/, ''); // '' oder '/geburtstag'
 export async function api(weg, daten) {
   const r = await fetch(WURZEL + '/api/' + weg, daten === undefined ? {} : daten instanceof Blob
     ? { method: 'POST', body: daten, headers: { 'content-type': 'image/jpeg' } }

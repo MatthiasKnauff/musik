@@ -71,7 +71,7 @@ test('Nur mit Kennwort, Eingaben werden geprüft', async () => {
 test('Neue Veranstaltung: leer, eigene Adresse, nichts vermischt sich', async () => {
   assert.equal((await tu('neu', { name: 'Annas <30.>', datum: '2027-05-08', kennung: 'geburtstag' })).status, 200);
   assert.match((await gast('/geburtstag')).j, /<title>Annas &#60;30\.&#62;/);
-  for (const w of ['/geburtstag/', '/geburtstag/wand', '/geburtstag/dj', '/geburtstag/qr.svg']) assert.equal((await gast(w)).status, 200, w);
+  for (const w of ['/geburtstag/', '/geburtstag/wand', '/geburtstag/dj', '/geburtstag/kamera', '/geburtstag/qr.svg', '/geburtstag/qr-kamera.svg']) assert.equal((await gast(w)).status, 200, w);
   const leer = (await gast('/geburtstag/api/wand')).j;
   assert.equal(leer.songs.length + leer.fotos.length, 0); assert.equal(leer.mitternacht, null); assert.match(leer.adresse, /\/geburtstag$/);
   await gast('/geburtstag/api/wunsch', { titel: 'Neulied', interpret: 'Band' });

@@ -118,6 +118,16 @@ test('Fotos: sofort sichtbar, ausblenden, Freigabe, nur Bilder', async () => {
   await admin('/api/admin/einstellung', { fotos: false, freigabe: false });
   assert.equal((await a('/api/foto', JPEG, 'image/jpeg')).status, 403);
 });
+test('Partykamera: wer nur /kamera öffnet, kann sofort Fotos schicken', async () => {
+  await admin('/api/admin/einstellung', { fotos: true });
+  const c = handy();
+  assert.equal((await c('/kamera')).status, 200);
+  const { status, j } = await c('/api/foto?name=Mia', JPEG, 'image/jpeg');
+  assert.equal(status, 200); assert.equal((await b('/api/wand')).j.fotos[0].id, j.id);
+  assert.notEqual((await b('/qr-kamera.svg')).j, (await b('/qr.svg')).j);
+  await admin('/api/admin/foto', { id: j.id, aktion: 'loeschen' });
+  await admin('/api/admin/einstellung', { fotos: false });
+});
 test('Spotify: verbinden und Rangliste schreiben', async () => {
   assert.equal((await a('/api/spotify/verbinden')).status, 401);
   const zu = new URL((await admin('/api/spotify/verbinden')).ort);

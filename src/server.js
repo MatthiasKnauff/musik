@@ -17,8 +17,8 @@ const DATEN = process.env.DATEN || './daten';
 const VERSION = process.env.APP_VERSION || 'Entwicklung';
 const TEST = process.env.APP_ENV === 'test';
 const KENNWORT = process.env.ADMIN_KENNWORT || '';
-const WEGE = { '/': '/index.html', '/wand': '/wand.html', '/dj': '/admin.html', '/admin': '/veranstaltungen.html' };
-const feste = veranstaltungen(DATEN, new Set(['api', 'fotos', 'schrift', 'gesund', 'wand', 'dj', 'admin']));
+const WEGE = { '/': '/index.html', '/wand': '/wand.html', '/dj': '/admin.html', '/kamera': '/kamera.html', '/admin': '/veranstaltungen.html' };
+const feste = veranstaltungen(DATEN, new Set(['api', 'fotos', 'schrift', 'gesund', 'wand', 'dj', 'admin', 'kamera']));
 const { ablage, haupt } = feste;
 const { lesen, merken } = ablage;
 const db = { prepare: (q) => ablage.db.prepare(q), exec: (q) => ablage.db.exec(q) }; // immer die Veranstaltung der laufenden Anfrage
@@ -370,8 +370,8 @@ async function bearbeiten(req, res, url, weg) {
   if (!post) {
     if (weg === '/gesund') return antwort(res, { ok: true, version: VERSION });
     if (weg === '/robots.txt') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('User-agent: *\nDisallow: /\n'); }
-    if (weg === '/qr.svg') {
-      const q = qrcode(0, 'M'); q.addData(eigeneAdresse(req)); q.make();
+    if (weg === '/qr.svg' || weg === '/qr-kamera.svg') {
+      const q = qrcode(0, 'M'); q.addData(eigeneAdresse(req) + (weg === '/qr-kamera.svg' ? '/kamera' : '')); q.make();
       const n = q.getModuleCount(); let d = '';
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`;
       res.writeHead(200, { 'content-type': TYP['.svg'], 'cache-control': 'no-cache' });
@@ -380,7 +380,7 @@ async function bearbeiten(req, res, url, weg) {
     if (weg === '/admin' && ablage.kennung !== ERSTE) { res.writeHead(302, { location: grundadresse(req) + '/admin' }); return res.end(); }
     const f = dateien.get(WEGE[weg] || weg);
     if (f) {
-      if (weg === '/') gastHolen(req, res);
+      if (weg === '/' || weg === '/kamera') gastHolen(req, res);
       res.writeHead(200, { 'content-type': f.typ, 'cache-control': weg.startsWith('/schrift/') ? 'public, max-age=604800' : 'no-cache' });
       return res.end(f.typ.startsWith('text/html') ? String(f.inhalt).replace('<title>Silvesterparty', () => '<title>' + html(feste.eintrag(ablage.kennung).name)) : f.inhalt);
     }
