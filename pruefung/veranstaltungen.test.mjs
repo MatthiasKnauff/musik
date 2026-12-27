@@ -113,6 +113,14 @@ test('Spotify: teilen sich zwei doch ein Konto, steuert nur die zuletzt gestarte
   assert.equal((await admin('/api/admin/steuern', { aktion: 'start' })).status, 200); // holt Spotify zurück und setzt das eigene Lied fort
   await ruhe(); assert.deepEqual(gestartet, ['matthias Drittlied', 'matthias Altlied']);
 });
+test('Adresse unter dem QR-Code: aus, bis sie für eine Veranstaltung eingeschaltet wird', async () => {
+  const zeigt = async (wo) => (await gast(wo + '/api/wand')).j.adresseZeigen;
+  assert.equal(await zeigt(''), false); assert.equal(await zeigt('/geburtstag'), false);
+  assert.equal((await gast('/api/veranstaltungen/adresszeile', { kennung: 'geburtstag', an: true })).status, 401);
+  assert.equal((await tu('adresszeile', { kennung: 'geburtstag', an: true })).j.veranstaltungen[1].adresseZeigen, true);
+  assert.equal(await zeigt(''), false); assert.equal(await zeigt('/geburtstag'), true);
+  await tu('adresszeile', { kennung: 'geburtstag', an: false }); assert.equal(await zeigt('/geburtstag'), false);
+});
 test('Beenden, ändern, löschen', async () => {
   assert.equal((await gast('/silvester/api/stand')).j.name, 'Silvesterparty');
   assert.equal((await tu('loeschen', { kennung: 'geburtstag' })).status, 409); // erst beenden
