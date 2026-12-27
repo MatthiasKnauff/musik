@@ -1,4 +1,4 @@
-import { $, esc, api, uhrzeit, feuerwerk } from './gemeinsam.js';
+import { WURZEL, $, esc, api, uhrzeit, feuerwerk } from './gemeinsam.js';
 const buehne = $('#buehne');
 let d = null, versatz = 0, art = '', fotoReihe = [], bekannt = new Set(), wechselAb = 0, nr = -1, gezeichnet = '', schon = 0, offline = false;
 
@@ -8,7 +8,7 @@ addEventListener('dblclick', () => document.fullscreenElement ? document.exitFul
 const wach = () => { if (!document.hidden) navigator.wakeLock?.request('screen').catch(() => {}); };
 document.addEventListener('visibilitychange', wach); wach();
 
-const qr = (px) => `<img src="/qr.svg" width="${px}" height="${px}" alt="QR-Code zur Party-App">`;
+const qr = (px) => `<img src="${WURZEL}/qr.svg" width="${px}" height="${px}" alt="QR-Code zur Party-App">`;
 const karte = (px, text) => `<div class="karte"><div class="gross">${text}</div>${qr(px)}<span class="kurz">${esc(d.adresse)}</span></div>`;
 const grund = (x, y, mehr = '') => `<svg class="grund" aria-hidden="true" viewBox="0 0 1920 1080"><circle cx="${x}" cy="${y}" r="640" fill="#4b1642"/><circle cx="${x}" cy="${y}" r="410" fill="#5e1d50"/>${mehr}</svg>`;
 const STADT = '<g transform="translate(0 70)"><path fill="#260920" d="M0 1080V985H90V945H130V985H230L300 930L370 985H470V950H590V985H690L750 940L810 985H900V915H1010V985H1090L1160 935L1230 985H1330V950H1370V920H1400V950H1450V985H1560L1620 930L1680 985H1790V945H1920V1080z"/><path fill="#ffd66b" d="M290 970h20v26h-20zM500 975h18v24h-18zM540 975h18v24h-18zM740 975h20v26h-20zM925 940h18v24h-18zM965 940h18v24h-18zM965 985h18v24h-18zM1150 975h20v26h-20zM1610 970h20v26h-20zM1820 970h18v24h-18zM1865 970h18v24h-18zM1400 975h18v24h-18z"/></g>';
@@ -26,12 +26,12 @@ const BILD = {
   fotowand() {
     const f = fotoReihe.slice(0, 3), ort = [[90, 52, 920, 576, -2], [1090, 56, 420, 280, 3], [1410, 344, 420, 280, -3]];
     return `<div class="petrol bild"><svg class="grund" aria-hidden="true" viewBox="0 0 1920 1080"><circle cx="260" cy="1000" r="620" fill="#14716b"/><g fill="none" stroke-width="22" stroke-linecap="round"><path stroke="#ff8a7c" d="M1180 -20C1240 60 1140 100 1210 170"/><path stroke="#ffd66b" d="M1880 380C1800 420 1900 480 1820 540S1890 640 1830 700"/><path stroke="#7fe0cf" d="M30 40C110 70 60 150 20 190"/></g></svg>
-      ${f.map((p, i) => { const [x, y, b, h, w] = ort[i]; return `<div class="polaroid" style="left:${x}px;top:${y}px;width:${b}px;transform:rotate(${w}deg);${i ? 'padding:18px 18px 14px' : ''}"><img src="/fotos/${p.id}.jpg" style="height:${h}px" alt=""><div>${i ? '' : `<span class="gross kurz">${esc(p.text)}</span>`}<span class="kurz">${p.name ? `von ${esc(p.name)}, ` : ''}${uhrzeit(p.zeit)} Uhr</span></div></div>`; }).join('')}
+      ${f.map((p, i) => { const [x, y, b, h, w] = ort[i]; return `<div class="polaroid" style="left:${x}px;top:${y}px;width:${b}px;transform:rotate(${w}deg);${i ? 'padding:18px 18px 14px' : ''}"><img src="${WURZEL}/fotos/${p.id}.jpg" style="height:${h}px" alt=""><div>${i ? '' : `<span class="gross kurz">${esc(p.text)}</span>`}<span class="kurz">${p.name ? `von ${esc(p.name)}, ` : ''}${uhrzeit(p.zeit)} Uhr</span></div></div>`; }).join('')}
       <div class="leiste"><div class="qr">${qr(232)}</div><div class="gross" style="flex:none;font-size:56px">Scannen und<br>mitmachen</div>${d.laeuft ? `<div><small>Läuft gerade</small><strong class="zwei">${esc(d.laeuft.titel)}, ${esc(d.laeuft.interpret)}</strong></div>` : ''}${d.songs[0] ? `<div><small style="color:#ffd66b">Platz 1 der Wunschliste</small><strong class="zwei">${esc(d.songs[0].titel)}, ${esc(d.songs[0].interpret)}</strong></div>` : ''}</div></div>`;
   },
   foto() {
     const p = fotoReihe[0];
-    return `<div class="bild" style="background:#1d0719"><img src="/fotos/${p.id}.jpg" alt="" style="position:absolute;left:-40px;top:-40px;width:1520px;height:1160px;object-fit:cover;filter:blur(28px) brightness(.6)"><img src="/fotos/${p.id}.jpg" alt="" style="position:absolute;left:0;top:0;width:1440px;height:1080px;object-fit:contain">
+    return `<div class="bild" style="background:#1d0719"><img src="${WURZEL}/fotos/${p.id}.jpg" alt="" style="position:absolute;left:-40px;top:-40px;width:1520px;height:1160px;object-fit:cover;filter:blur(28px) brightness(.6)"><img src="${WURZEL}/fotos/${p.id}.jpg" alt="" style="position:absolute;left:0;top:0;width:1440px;height:1080px;object-fit:contain">
       <div class="petrol" style="position:absolute;left:1440px;top:0;width:480px;height:1080px;padding:56px 40px 48px;display:flex;flex-direction:column;justify-content:space-between"><div>${p.text ? `<div class="gross" style="font-size:60px;line-height:1.05;overflow-wrap:anywhere;margin-bottom:14px">${esc(p.text)}</div>` : ''}<div style="font-size:34px;font-weight:700">${p.name ? `von ${esc(p.name)}, ` : ''}${uhrzeit(p.zeit)} Uhr</div></div>
       ${d.laeuft ? `<div style="font-size:30px;font-weight:700"><div style="font-size:28px;color:#ffd66b">Läuft gerade</div><div class="zwei" style="font-size:40px;font-weight:800;line-height:1.15">${esc(d.laeuft.titel)}</div><div class="kurz">${esc(d.laeuft.interpret)}</div></div>` : ''}${karte(330, 'Dein Foto hier zeigen')}</div></div>`;
   },

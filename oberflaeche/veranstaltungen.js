@@ -1,0 +1,76 @@
+import { $, esc, api } from './gemeinsam.js';
+let s = null, uhr, offen = null, eigene = false; // offen: gerade bearbeitete Veranstaltung, eigene: Adresse selbst getippt
+function melden(t) { const m = $('#meldung'); m.textContent = t; m.hidden = false; clearTimeout(uhr); uhr = setTimeout(() => { m.hidden = true; }, 4500); }
+
+async function laden() {
+  try { s = await api('veranstaltungen'); } catch (e) {
+    if (e.status !== 401) return s || melden(e.message);
+    $('#seite').hidden = true; $('#anmelden').hidden = false; $('#ohne').hidden = !e.daten.kennwortFehlt; return;
+  }
+  $('#anmelden').hidden = true; $('#seite').hidden = false; zeichnen();
+}
+async function tun(was, daten) {
+  try { s.veranstaltungen = (await api('veranstaltungen/' + was, daten)).veranstaltungen; zeichnen(); return true; }
+  catch (e) { melden(e.message); if (e.status === 401) laden(); return false; }
+}
+
+const tag = (d) => new Date(d + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const zahl = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
+const setze = (ziel, html) => { const e = $(ziel); if (e.dataset.html !== html) { e.dataset.html = html; e.innerHTML = html; } };
+function fest(v) {
+  const w = v.wurzel, k = `data-kennung="${v.kennung}"`;
+  if (offen === v.kennung) return `<article class="fest"><form class="bearbeiten" ${k}><div><label for="b-name">Name</label><input id="b-name" type="text" maxlength="60" value="${esc(v.name)}" required></div><div><label for="b-datum">Datum</label><input id="b-datum" type="date" value="${v.datum}" required></div><button>Speichern</button><button type="button" class="rand" data-was="abbrechen">Abbrechen</button></form></article>`;
+  return `<article class="fest"><img class="qr" src="${w}/qr.svg?${v.kennung}" alt="QR-Code für die Gäste von ${esc(v.name)}"><div class="inhalt">
+    <div class="kopf"><h3>${esc(v.name)}</h3><p>${tag(v.datum)}</p><a href="${w || '/'}" target="_blank">${esc(v.adresse.replace(/^https?:\/\//, ''))}</a>
+    <p class="wer">${v.gaeste ? `${zahl(v.gaeste, 'Gast', 'Gäste')}, ${zahl(v.wuensche, 'Musikwunsch', 'Musikwünsche')}, ${zahl(v.fotos, 'Foto', 'Fotos')}` : 'Noch keine Wünsche und Fotos'}</p></div>
+    <div class="reihe"><a class="knopf" href="${w}/dj" target="_blank">DJ-Seite</a><a class="knopf rand" href="${w}/wand" target="_blank">Beamer</a><button class="rand" data-was="kopieren" data-adresse="${esc(v.adresse)}">Gäste-Link kopieren</button></div>
+    <div class="reihe"><button class="text" data-was="bearbeiten" ${k}>Name und Datum ändern</button>${v.beendet
+    ? `<button class="text" data-was="oeffnen" ${k}>Wieder öffnen</button>${v.erste || v.start ? '' : `<button class="text" data-was="loeschen" data-frage="Samt Fotos endgültig löschen?" ${k}>Löschen</button>`}`
+    : `${v.start ? '' : `<button class="text" data-was="start" data-frage="Startadresse wirklich umstellen?" ${k}>Auf ${esc(s.grundadresse)} legen</button>`}<button class="text" data-was="beenden" data-frage="Wünsche und Fotos schließen?" ${k}>Beenden</button>`}</div>
+  </div></article>`;
+}
+function zeichnen() {
+  const nachDatum = (a, b) => a.datum.localeCompare(b.datum), alle = [...s.veranstaltungen].sort(nachDatum);
+  const da = alle.filter((v) => !v.beendet), alt = alle.filter((v) => v.beendet).reverse();
+  setze('#liste', da.map(fest).join('') || '<p>Gerade ist keine Veranstaltung offen.</p>');
+  setze('#beendet', alt.map(fest).join(''));
+  $('#alte').hidden = !alt.length; $('#altezahl').textContent = alt.length;
+  $('#grund').textContent = s.grundadresse + '/';
+  $('#version').textContent = `${s.test ? 'Testserver, ' : ''}Version ${s.version}`;
+}
+
+const kurz = (t) => t.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').slice(0, 30).replace(/^-|-$/g, '');
+$('#name').addEventListener('input', () => { if (!eigene) $('#kennung').value = kurz($('#name').value); });
+$('#kennung').addEventListener('input', () => { eigene = $('#kennung').value !== ''; });
+$('#neu').addEventListener('submit', async (e) => {
+  e.preventDefault(); const k = $('button', e.target), name = $('#name').value; k.disabled = true;
+  if (await tun('neu', { name, datum: $('#datum').value, kennung: $('#kennung').value.trim().toLowerCase() })) { e.target.reset(); eigene = false; melden(`„${name}“ ist offen.`); }
+  k.disabled = false;
+});
+$('main').addEventListener('submit', async (e) => {
+  e.preventDefault(); const kennung = offen; offen = null;
+  if (!await tun('aendern', { kennung, name: $('#b-name').value, datum: $('#b-datum').value })) offen = kennung;
+});
+
+// Folgenreiches braucht einen zweiten Druck
+function bestaetigt(k) {
+  if (k.dataset.sicher) return true;
+  const alt = k.textContent; k.dataset.sicher = 1; k.textContent = k.dataset.frage;
+  setTimeout(() => { delete k.dataset.sicher; k.textContent = alt; }, 4000);
+  return false;
+}
+$('main').addEventListener('click', async (e) => {
+  const k = e.target.closest('button[data-was]'); if (!k) return;
+  const { was, kennung, adresse, frage } = k.dataset;
+  if (frage && !bestaetigt(k)) return;
+  if (was === 'abbrechen') { offen = null; return zeichnen(); }
+  if (was === 'bearbeiten') { offen = kennung; zeichnen(); return $('#b-name').focus(); }
+  if (was === 'kopieren') return navigator.clipboard ? navigator.clipboard.writeText(adresse).then(() => melden('Der Link ist kopiert.'), () => melden('Kopieren hat nicht geklappt.')) : melden('Kopieren geht nur über https.');
+  if (was === 'beenden' || was === 'oeffnen') return tun('beenden', { kennung, an: was === 'beenden' });
+  tun(was, { kennung });
+});
+$('#anmelden').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try { await api('admin/anmelden', { kennwort: $('#kennwort').value }); $('#kennwort').value = ''; laden(); } catch (f) { melden(f.message); }
+});
+laden(); setInterval(() => { if (!document.hidden && !$('#seite').hidden && !offen) laden(); }, 10000);

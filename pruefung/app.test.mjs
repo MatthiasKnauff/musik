@@ -58,7 +58,7 @@ const a = handy(), b = handy(), admin = handy();
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(300)]);
 
 test('Seiten, Vorschläge und Suche', async () => {
-  for (const w of ['/', '/wand', '/admin', '/gast.js', '/wand.js', '/admin.js', '/stil.css', '/qr.svg']) assert.equal((await a(w)).status, 200, w);
+  for (const w of ['/', '/wand', '/dj', '/admin', '/gast.js', '/wand.js', '/admin.js', '/stil.css', '/qr.svg']) assert.equal((await a(w)).status, 200, w);
   assert.ok((await a('/api/suche?q=')).j.treffer.length > 15);
   const { treffer } = (await a('/api/suche?q=september')).j;
   assert.equal(treffer.length, 1); // dasselbe Lied aus Vorschlägen und Deezer erscheint nur einmal
@@ -119,7 +119,7 @@ test('Spotify: verbinden und Rangliste schreiben', async () => {
   assert.equal((await a('/api/spotify/verbinden')).status, 401);
   const zu = new URL((await admin('/api/spotify/verbinden')).ort);
   assert.equal(zu.searchParams.get('redirect_uri'), app + '/api/spotify/zurueck');
-  assert.equal((await admin('/api/spotify/zurueck?code=c&state=' + zu.searchParams.get('state'))).ort, '/admin');
+  assert.equal((await admin('/api/spotify/zurueck?code=c&state=' + zu.searchParams.get('state'))).ort, '/dj');
   const r = await admin('/api/admin/spotify', {});
   assert.equal(r.j.anzahl, 1);
   assert.equal(spotifyRufe.at(-1)[1], '/playlists/liste/items'); assert.match(spotifyRufe.at(-1)[2], /spotify:track/);

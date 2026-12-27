@@ -30,20 +30,20 @@ export async function angemeldet(ablage, code, state, rueckweg) {
   zustand = '';
   const j = await schluessel({ grant_type: 'authorization_code', code, redirect_uri: rueckweg });
   zugang = null;
-  ablage.merken('spotify', { ...ablage.lesen('spotify', {}), refresh: j.refresh_token, rechte: j.scope || '' });
+  ablage.konto.merken('spotify', { ...ablage.konto.lesen('spotify', {}), refresh: j.refresh_token, rechte: j.scope || '' });
 }
 
 // Wer sich vor dem Abspielen-Knopf verbunden hat, dem fehlen Rechte: dann einmal neu verbinden.
-const darf = (ablage, rechte) => { const k = ablage.lesen('spotify', {}); return Boolean(k.refresh) && rechte.split(' ').every((r) => (k.rechte || '').split(' ').includes(r)); };
+const darf = (ablage, rechte) => { const k = ablage.konto.lesen('spotify', {}); return Boolean(k.refresh) && rechte.split(' ').every((r) => (k.rechte || '').split(' ').includes(r)); };
 export const verbunden = (ablage) => darf(ablage, RECHTE);
 export const darfListen = (ablage) => darf(ablage, LISTEN);
 
 export async function ruf(ablage, weg, methode = 'GET', daten) {
   if (!verbunden(ablage)) throw new Error('Bitte zuerst mit Spotify verbinden.');
   if (!zugang || zugang.bis < Date.now()) {
-    const konto = ablage.lesen('spotify', {});
+    const konto = ablage.konto.lesen('spotify', {});
     const j = await schluessel({ grant_type: 'refresh_token', refresh_token: konto.refresh });
-    if (j.refresh_token) ablage.merken('spotify', { ...konto, refresh: j.refresh_token });
+    if (j.refresh_token) ablage.konto.merken('spotify', { ...konto, refresh: j.refresh_token });
     zugang = { wort: j.access_token, bis: Date.now() + ((j.expires_in || 3600) - 60) * 1000 };
   }
   const r = await fetch(API + weg, {
@@ -96,13 +96,13 @@ export async function abspielen(ablage, s, wunsch) {
   return ziel.name;
 }
 
-export async function abgleichen(ablage) {
+export async function abgleichen(ablage, name) {
   const songs = ablage.db.prepare(`SELECT s.id, schluessel, titel, interpret, spotify FROM song s JOIN stimme t ON t.song = s.id
     WHERE status = 'offen' GROUP BY s.id ORDER BY COUNT(*) DESC, s.angelegt LIMIT 100`).all();
   const adressen = [], fehlt = [];
   for (const s of songs) { const a = await titelFinden(ablage, s); if (a) adressen.push(a); else fehlt.push(s.titel); }
   const anlegen = async () => {
-    const p = await ruf(ablage, '/me/playlists', 'POST', { name: 'Silvester – Wunschliste', public: false, description: 'Rangliste der Musikwünsche' });
+    const p = await ruf(ablage, '/me/playlists', 'POST', { name: `${name} – Wunschliste`, public: false, description: 'Rangliste der Musikwünsche' });
     ablage.merken('spotify', { ...ablage.lesen('spotify', {}), playlist: p.id, link: p.external_urls?.spotify });
   };
   const schreiben = () => ruf(ablage, `/playlists/${ablage.lesen('spotify', {}).playlist}/items`, 'PUT', { uris: adressen });

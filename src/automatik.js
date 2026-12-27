@@ -5,13 +5,16 @@ import { schluessel } from './musik.js';
 
 const ANLAUF = Number(process.env.AUTOMATIK_ANLAUF ?? 8000); // so lange meldet Spotify nach einem Start noch das alte Lied
 
-export function automatik({ ablage, an, geraet, kandidaten, laeuftJetzt, alsLaufend, alsFertig }) {
+// Zwei Veranstaltungen teilen sich ein Spotify-Konto. Es steuert immer die, die zuletzt ein Lied gestartet hat (uebernehmen).
+export function automatik({ ablage, uebernehmen, an, geraet, kandidaten, laeuftJetzt, alsLaufend, alsFertig }) {
   let wache = null, beschaeftigt = false;
   const lied = (id) => ablage.db.prepare('SELECT * FROM song WHERE id = ?').get(id);
   const gleich = (s, item) => Boolean(s && item) && ([item.uri, item.linked_from?.uri].includes(s.spotify) || item.artists?.some((a) => schluessel(item.name, a.name) === s.schluessel));
 
   async function starten(s) {
-    const name = await abspielen(ablage, s, geraet());
+    const zurueckgeben = uebernehmen();
+    let name;
+    try { name = await abspielen(ablage, s, geraet()); } catch (e) { zurueckgeben(); throw e; }
     wache = { id: s.id, seit: Date.now(), vor: null };
     alsLaufend(s.id);
     return name;

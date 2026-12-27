@@ -1,4 +1,4 @@
-import { $, esc, api, uhrzeit } from './gemeinsam.js';
+import { WURZEL, $, esc, api, uhrzeit } from './gemeinsam.js';
 let s = null, uhr, geraete = [], gesucht = false;
 async function geraeteSuchen() {
   gesucht = true;
@@ -14,7 +14,7 @@ async function laden() {
     $('#seite').hidden = true; $('#anmelden').hidden = false; $('#ohne').hidden = !e.daten.kennwortFehlt; return;
   }
   $('#anmelden').hidden = true; $('#seite').hidden = false;
-  if ($('#wand').getAttribute('src') !== '/wand') $('#wand').src = '/wand';
+  if ($('#wand').getAttribute('src') !== WURZEL + '/wand') { $('#wand').src = WURZEL + '/wand'; $('#wandlink').href = WURZEL + '/wand'; }
   zeichnen();
 }
 const MODI = [['wechsel', 'Beides im Wechsel', 'Wunschliste, Fotos und Top 3'], ['liste', 'Nur Wunschliste', 'bleibt fest stehen'], ['fotos', 'Nur Partyfotos', 'laufen durch'], ['countdown', 'Countdown', 'ab 23:45 Uhr von selbst']];
@@ -25,7 +25,7 @@ const PLAY = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"
 const GRIFF = '<span class="griff" aria-hidden="true"><svg width="14" height="20" viewBox="0 0 14 20" fill="currentColor"><circle cx="3" cy="3" r="2"/><circle cx="11" cy="3" r="2"/><circle cx="3" cy="10" r="2"/><circle cx="11" cy="10" r="2"/><circle cx="3" cy="17" r="2"/><circle cx="11" cy="17" r="2"/></svg></span>';
 function zeichnen() {
   if (zug?.an) return; // nicht unter der Hand umbauen
-  setze('#modi', MODI.map(([w, n, u]) => `<button data-modus="${w}" aria-pressed="${s.modus === w}" class="${s.modus === w ? 'an' : ''}">${n}<small>${u}</small></button>`).join(''));
+  setze('#modi', MODI.filter(([w]) => s.mitternacht || w !== 'countdown').map(([w, n, u]) => `<button data-modus="${w}" aria-pressed="${s.modus === w}" class="${s.modus === w ? 'an' : ''}">${n}<small>${u}</small></button>`).join(''));
   setze('#takte', '<b>Wechsel alle</b>' + TAKTE.map(([w, n]) => `<button data-takt="${w}" aria-pressed="${s.takt === w}" class="rand ${s.takt === w ? 'an' : ''}">${n}</button>`).join(''));
   setze('#jetzt', s.laeuft ? `<div class="jetzt"><div>Läuft gerade<b>${esc(s.laeuft.titel)}</b>${esc(s.laeuft.interpret)}</div>${s.dienst === 'spotify' && s.spotify.verbunden ? '<button class="rand" id="weiter">Nächstes Lied</button>' : `<button class="rand" data-song="${s.laeuft.id}" data-aktion="fertig">Fertig</button>`}</div>` : '');
   const spielen = (l) => s.dienst === 'spotify'
@@ -36,12 +36,12 @@ function zeichnen() {
   setze('#songs', s.songs.map((l) => `<li class="lied ${l.stelle ? 'drin' : ''}" data-id="${l.id}">${GRIFF}<span class="platz" title="Stimmen">${l.stimmen}</span><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${l.stelle ? `, in der Playlist auf Platz ${l.stelle}` : ''}${fehlt(l)}</div></div><button class="rund rand" data-vorn="${l.id}" aria-label="${esc(l.titel)} als Nächstes in die Playlist" title="Als Nächstes in die Playlist">+</button><button class="zu" data-song="${l.id}" data-aktion="entfernen" data-frage="Weg?" aria-label="${esc(l.titel)} löschen">×</button></li>`).join('') || '<li class="leer">Noch keine Wünsche.</li>');
   $('#gespieltzahl').textContent = s.gespielt.length;
   setze('#gespielt', s.gespielt.map((l) => `<div class="zeile"><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}</div></div><button class="rand" data-song="${l.id}" data-aktion="zurueck">Zurück auf die Liste</button></div>`).join(''));
-  setze('#fotos', s.fotoliste.map((f) => `<div class="${f.sichtbar ? '' : 'aus'}"><img src="/fotos/${f.id}.jpg" alt="Foto von ${esc(f.name || 'einem Gast')}" loading="lazy"><b>${esc(f.name || 'Ohne Namen')}, ${uhrzeit(f.zeit)}</b>${f.text ? `<span class="wer">${esc(f.text)}</span>` : ''}<button class="${f.sichtbar ? 'rand' : 'an'}" data-foto="${f.id}" data-aktion="${f.sichtbar ? 'ausblenden' : 'zeigen'}">${f.sichtbar ? 'Ausblenden' : 'Zeigen'}</button><button class="rand" data-foto="${f.id}" data-aktion="loeschen" data-frage="Wirklich löschen?">Löschen</button></div>`).join('') || '<p>Noch keine Fotos.</p>');
+  setze('#fotos', s.fotoliste.map((f) => `<div class="${f.sichtbar ? '' : 'aus'}"><img src="${WURZEL}/fotos/${f.id}.jpg" alt="Foto von ${esc(f.name || 'einem Gast')}" loading="lazy"><b>${esc(f.name || 'Ohne Namen')}, ${uhrzeit(f.zeit)}</b>${f.text ? `<span class="wer">${esc(f.text)}</span>` : ''}<button class="${f.sichtbar ? 'rand' : 'an'}" data-foto="${f.id}" data-aktion="${f.sichtbar ? 'ausblenden' : 'zeigen'}">${f.sichtbar ? 'Ausblenden' : 'Zeigen'}</button><button class="rand" data-foto="${f.id}" data-aktion="loeschen" data-frage="Wirklich löschen?">Löschen</button></div>`).join('') || '<p>Noch keine Fotos.</p>');
   const k = s.spotify, mitSpotify = s.dienst === 'spotify';
   setze('#dienst', '<b>Abspielen mit</b>' + [['deezer', 'Deezer'], ['spotify', 'Spotify']].map(([w, n]) => `<button data-dienst="${w}" aria-pressed="${s.dienst === w}" class="rand ${s.dienst === w ? 'an' : ''}">${n}</button>`).join(''));
   const wahl = [...geraete]; if (s.geraet && !wahl.some((g) => g.name === s.geraet.name)) wahl.push({ ...s.geraet, fehlt: true });
   setze('#spielort', !mitSpotify ? '' : !k.eingerichtet ? '<p>In der Deploy-Automatik fehlen noch SPOTIFY_CLIENT_ID und SPOTIFY_CLIENT_SECRET.</p>'
-    : !k.verbunden ? (k.https ? '<a class="knopf" href="/api/spotify/verbinden">Mit Spotify verbinden</a>' : '<p>Verbinden geht nur über die https-Adresse, also auf dem Produktivserver.</p>')
+    : !k.verbunden ? (k.https ? `<a class="knopf" href="${WURZEL}/api/spotify/verbinden">Mit Spotify verbinden</a>` : '<p>Verbinden geht nur über die https-Adresse, also auf dem Produktivserver.</p>')
     : `<label for="geraet"><b>Gerät</b></label><div class="reihe"><select id="geraet"><option value="">Das gerade aktive</option>${wahl.map((g) => `<option value="${esc(g.name)}" ${s.geraet?.name === g.name ? 'selected' : ''}>${esc(g.name)}${g.fehlt ? ' (nicht erreichbar)' : ''}</option>`).join('')}</select><button class="rand" id="geraetesuchen">Geräte suchen</button></div>${geraete.length ? '' : '<p class="wer">Kein Gerät gefunden. Öffne Spotify dort, wo die Musik laufen soll, und such noch einmal.</p>'}<label class="schalter"><input type="checkbox" id="automatik" ${s.automatik ? 'checked' : ''}> Automatisch weiter: erst die Playlist, dann die Wünsche nach Stimmen</label>`);
   setze('#spotify', k.verbunden ? `<div class="reihe"><button class="rand" id="abgleich">Rangliste als Spotify-Playlist speichern</button>${k.link ? `<a class="knopf rand" href="${esc(k.link)}" target="_blank" rel="noopener">Playlist öffnen</a>` : ''}</div>` : '');
   const wo = { deezer: 'Deezer', spotify: 'Spotify', text: 'Text' };
@@ -55,7 +55,7 @@ function zeichnen() {
 async function kontoZeigen(dienst) {
   const k = s.spotify, ziel = $('#konto');
   if (dienst === 'spotify' && !k.darfListen) {
-    ziel.innerHTML = !k.eingerichtet ? '<p>In der Deploy-Automatik fehlen noch SPOTIFY_CLIENT_ID und SPOTIFY_CLIENT_SECRET.</p>' : k.https ? `<p>${k.verbunden ? 'Damit die App deine Playlists sehen darf, verbinde Spotify einmal neu.' : 'Verbinde zuerst dein Spotify-Konto.'}</p><a class="knopf" href="/api/spotify/verbinden">Mit Spotify verbinden</a>` : '<p>Verbinden geht nur über die https-Adresse, also auf dem Produktivserver.</p>';
+    ziel.innerHTML = !k.eingerichtet ? '<p>In der Deploy-Automatik fehlen noch SPOTIFY_CLIENT_ID und SPOTIFY_CLIENT_SECRET.</p>' : k.https ? `<p>${k.verbunden ? 'Damit die App deine Playlists sehen darf, verbinde Spotify einmal neu.' : 'Verbinde zuerst dein Spotify-Konto.'}</p><a class="knopf" href="${WURZEL}/api/spotify/verbinden">Mit Spotify verbinden</a>` : '<p>Verbinden geht nur über die https-Adresse, also auf dem Produktivserver.</p>';
     return;
   }
   const profil = '<form id="profilform"><label for="profil"><b>Link zu deinem Deezer-Profil</b></label><input id="profil" type="text" required><p class="wer">In Deezer: Profil öffnen, Teilen, Link kopieren. Es erscheinen deine öffentlichen Playlists.</p><button>Merken</button></form>';

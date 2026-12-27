@@ -1,4 +1,4 @@
-import { $, esc, api, cover } from './gemeinsam.js';
+import { WURZEL, $, esc, api, cover } from './gemeinsam.js';
 let stand = null, treffer = [], suchnr = 0, bild = null, laedt = false;
 
 let uhr;
@@ -29,7 +29,7 @@ function zeichnen() {
     || '<li>Noch keine Wünsche. Der erste Platz ist frei: <a href="#wuenschen">Lied wünschen</a></li>';
   $('#gespielt').innerHTML = stand.gespielt.length ? `<h2 class="klein">Schon gespielt</h2>${stand.gespielt.map((s) => `<div class="zeile"><div class="inhalt"><div class="titel">${esc(s.titel)}</div><div class="wer">${esc(s.interpret)}</div></div></div>`).join('')}` : '';
   $('#zuletztkopf').hidden = !stand.fotos.length;
-  $('#zuletzt').innerHTML = stand.fotos.map((f) => `<img src="/fotos/${f.id}.jpg" alt="Foto von ${esc(f.name || 'einem Gast')}" loading="lazy">`).join('');
+  $('#zuletzt').innerHTML = stand.fotos.map((f) => `<img src="${WURZEL}/fotos/${f.id}.jpg" alt="Foto von ${esc(f.name || 'einem Gast')}" loading="lazy">`).join('');
 }
 
 // ---- Suche mit Vorschlägen

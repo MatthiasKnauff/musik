@@ -6,7 +6,8 @@ Musikwünsche mit Rangliste, Partyfotos und Beamer-Ansicht in einer App.
 |---|---|
 | `/` | Gäste am Handy: Lieder wünschen, abstimmen, Fotos schicken |
 | `/wand` | Beamer. Doppelklick schaltet auf Vollbild |
-| `/admin` | Beamer steuern, Lieder in Deezer öffnen, Fotos ausblenden |
+| `/dj` | Musik und Beamer steuern, Fotos ausblenden |
+| `/admin` | Veranstaltungen anlegen, ändern, beenden und löschen |
 
 ## Anlegen in der Deploy-Automatik
 
@@ -16,9 +17,15 @@ Umgebungsvariablen (die Compose-Vorlage reicht sie weiter):
 
 | Name | Zweck |
 |---|---|
-| `ADMIN_KENNWORT` | Kennwort für `/admin`. Ohne Kennwort bleibt der Bereich gesperrt |
+| `ADMIN_KENNWORT` | Kennwort für `/admin` und `/dj`. Ohne Kennwort bleiben beide gesperrt |
 | `ADRESSE` | Adresse im QR-Code. Produktiv: `https://silvester.knauff.info`. Leer: die Adresse, unter der die Seite gerade geöffnet ist |
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | freiwillig, zum Abspielen mit Spotify. Rückweg im Spotify-Dashboard: `<ADRESSE>/api/spotify/zurueck` |
+
+## Veranstaltungen
+
+Jede Veranstaltung hat eigene Wünsche, Playlist, Fotos und Einstellungen und eine eigene Adresse, zum Beispiel `/geburtstag`, `/geburtstag/wand` und `/geburtstag/dj`. Eine davon liegt auf der Startadresse `/`.
+Die erste (`silvester`) speichert direkt im Datenordner, alle weiteren unter `veranstaltungen/<adresse>`.
+Das Spotify-Konto gilt für alle. Automatisch weiter spielt nur die Veranstaltung, die zuletzt ein Lied gestartet hat.
 
 ## Musikdienste
 
@@ -28,13 +35,13 @@ Umgebungsvariablen (die Compose-Vorlage reicht sie weiter):
 
 ## Playlists
 
-In der Admin-Ansicht per Link (Deezer, Spotify), aus dem eigenen Konto oder als Textliste laden. Die Lieder kommen ans Ende der Playlist und erscheinen den Gästen als Vorschläge.
+Auf der DJ-Seite per Link (Deezer, Spotify), aus dem eigenen Konto oder als Textliste laden. Die Lieder kommen ans Ende der Playlist und erscheinen den Gästen als Vorschläge.
 Musikwünsche stehen rechts daneben und lassen sich an jede Stelle der Playlist ziehen.
 Deezer: nur öffentliche Playlists, die eigenen über den Profil-Link. Spotify: Konto verbinden; von Spotify selbst erstellte Playlists sind gesperrt.
 
 ## Regeln
 
 Eine Stimme je Lied und Handy (Kennung im Cookie), kein Gesamtlimit. Fotos erscheinen sofort, außer die Freigabe ist eingeschaltet.
-Der Countdown übernimmt ab 23:45 Uhr am 31.12.2026 die Wand.
+Liegt eine Veranstaltung auf dem 31.12., übernimmt der Countdown ab 23:45 Uhr die Wand.
 
 Prüfen: `npm ci && npm test`
