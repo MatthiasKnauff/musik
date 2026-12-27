@@ -11,8 +11,9 @@ select{height:48px;max-width:100%;padding:0 12px;border:2px solid var(--tinte);b
 .groesse{display:flex;align-items:center;border:2px solid var(--tinte);border-radius:24px}.regler{align-items:center}.groesse button{flex:none;background:none;color:var(--tinte);min-height:36px;padding:0 12px}.groesse button:nth-child(2){min-width:70px;padding:0}
 .telefon{flex:none;width:395px;max-width:100%;height:min(760px,calc(100dvh / var(--groesse) - 120px));min-height:420px;border:10px solid var(--tinte);border-radius:40px;overflow:hidden;background:#fff}
 .pult{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px}
-#pult{position:fixed;z-index:6;top:60px;right:20px;width:min(560px,calc(100vw / var(--groesse) - 40px));max-height:calc(100dvh / var(--groesse) - 80px);overflow-y:auto;display:flex;flex-direction:column;align-items:flex-start;gap:14px;padding:20px;border-radius:20px;background:#fff;box-shadow:0 10px 40px #2b0d2655}
+#pult{position:fixed;z-index:6;top:var(--oben,60px);right:20px;width:min(560px,calc(100vw / var(--groesse) - 40px));max-height:calc(100dvh / var(--groesse) - var(--oben,60px) - 20px);overflow-y:auto;display:flex;flex-direction:column;align-items:flex-start;gap:14px;padding:20px;border-radius:20px;background:#fff;box-shadow:0 10px 40px #2b0d2655}
 #pult #spielort{display:flex;flex-direction:column;gap:10px}
+.anleitung{padding:14px 16px;border-radius:14px;background:#ffe3de}.anleitung ol{margin:8px 0 0;padding-left:22px;display:flex;flex-direction:column;gap:8px}.anleitung a{color:inherit;font-weight:700}
 .breit{grid-column:1/-1}.unten{grid-column:1/-1;padding-top:24px;border-top:2px solid var(--linie)}#linkform{width:100%;max-width:640px}
 h3{margin:8px 0 0;font-size:18px;font-weight:800}section p{margin:0}
 #linkform,#profilform{display:flex;flex-direction:column;align-items:flex-start;gap:10px}

@@ -69,7 +69,7 @@ function zeichnen() {
   setze('#dienst', '<b>Abspielen mit</b>' + [['deezer', 'Deezer'], ['spotify', 'Spotify']].map(([w, n]) => `<button data-dienst="${w}" aria-pressed="${s.dienst === w}" class="rand ${s.dienst === w ? 'an' : ''}">${n}</button>`).join(''));
   const wahl = [...geraete]; if (s.geraet && !wahl.some((g) => g.name === s.geraet.name)) wahl.push({ ...s.geraet, fehlt: true });
   const weiter = `<label class="schalter"><input type="checkbox" id="automatik" ${s.automatik ? 'checked' : ''}> Automatisch weiter: erst die Playlist, dann die Wünsche nach Stimmen</label><label class="schalter"><input type="checkbox" id="blenden" ${s.blenden ? 'checked' : ''}> Beim Liedwechsel von Hand aus- und einblenden</label>`;
-  setze('#spielort', !mitSpotify ? '<p class="wer">Deezer spielt ganze Lieder nur in seinem eigenen Fenster. Vor und Zurück wechseln dort das Lied, Pause drückst du im Deezer-Fenster. Alles von hier aus steuern und automatisch weiter geht nur mit Spotify.</p><p class="wer"><b>Deezer spielt nach dem Wechsel noch das alte Lied?</b> Klick im Deezer-Fenster unten rechts auf das Regler-Symbol und schalte „Synchronisierte Warteschlange“ aus. Gegen die Frage „Website verlassen?“ nimm auf <a href="https://www.deezer.com/account/share" target="_blank" rel="noopener">dieser Deezer-Seite</a> das unterste Häkchen unter „Ich möchte“ heraus.</p>' : !k.eingerichtet ? '<p>In der Deploy-Automatik fehlen noch SPOTIFY_CLIENT_ID und SPOTIFY_CLIENT_SECRET.</p>'
+  setze('#spielort', !mitSpotify ? '<p class="wer">Deezer spielt ganze Lieder nur in seinem eigenen Fenster. Vor und Zurück wechseln dort das Lied, Pause drückst du im Deezer-Fenster. Alles von hier aus steuern und automatisch weiter geht nur mit Spotify.</p><div class="anleitung"><b>Einmal bei Deezer einstellen</b><ol><li><b>Damit das richtige Lied spielt:</b> Klick im Deezer-Fenster unten rechts auf das Regler-Symbol und schalte „Synchronisierte Warteschlange“ aus. Sonst holt Deezer nach dem Wechsel das alte Lied zurück.</li><li><b>Damit Deezer nicht „Website verlassen?“ fragt:</b> Öffne <a href="https://www.deezer.com/account/share" target="_blank" rel="noopener">deine Deezer-Einstellungen, Reiter „Teilen“</a>. Nimm unter „Ich möchte“ das Häkchen „Benachrichtigt werden, wenn ich Deezer verlasse, während noch Musik abgespielt wird“ heraus.</li><li>Lade danach das Deezer-Fenster neu.</li></ol></div>' : !k.eingerichtet ? '<p>In der Deploy-Automatik fehlen noch SPOTIFY_CLIENT_ID und SPOTIFY_CLIENT_SECRET.</p>'
     : !k.verbunden ? (k.https ? `<a class="knopf" href="${WURZEL}/api/spotify/verbinden">Mit Spotify verbinden</a>` : '<p>Verbinden geht nur über die https-Adresse, also auf dem Produktivserver.</p>')
     : `<label for="geraet"><b>Gerät</b></label><div class="reihe"><select id="geraet"><option value="">Das gerade aktive</option>${wahl.map((g) => `<option value="${esc(g.name)}" ${s.geraet?.name === g.name ? 'selected' : ''}>${esc(g.name)}${g.fehlt ? ' (nicht erreichbar)' : ''}</option>`).join('')}</select><button class="rand" id="geraetesuchen">Geräte suchen</button></div>${geraete.length ? '' : '<p class="wer">Kein Gerät gefunden. Öffne Spotify dort, wo die Musik laufen soll, und such noch einmal.</p>'}${weiter}`);
   setze('#spotify', k.verbunden ? `<div class="reihe"><button class="rand" id="abgleich">Rangliste als Spotify-Playlist speichern</button>${k.link ? `<a class="knopf rand" href="${esc(k.link)}" target="_blank" rel="noopener">Playlist öffnen</a>` : ''}<a class="knopf rand" href="${WURZEL}/api/spotify/verbinden">Anderes Spotify-Konto verbinden</a></div>` : '');
@@ -128,7 +128,7 @@ function groesseSetzen(g) {
   $('#seitengroesse').hidden = innerWidth <= 560 && groesse === 100; // am Handy geht das mit zwei Fingern
   $('#groesse').textContent = groesse + ' %'; $('[data-groesse="-1"]').disabled = groesse <= 50; $('[data-groesse="1"]').disabled = groesse >= 200;
 }
-groesseSetzen(groesse); addEventListener('resize', () => groesseSetzen(groesse));
+groesseSetzen(groesse); addEventListener('resize', () => { groesseSetzen(groesse); if (!$('#pult').hidden) pultZeigen(true); });
 
 // ---- Größe von Beamer und Handyseite: gilt überall, deshalb merkt sie sich der Server
 const SPANNE = { beamergroesse: [70, 130], handygroesse: [80, 140] };
@@ -322,7 +322,7 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => { if (e.key === ' ' && musiktaste(e)) e.preventDefault(); }); // Firefox drückt Knöpfe erst beim Loslassen
 
 // ---- Einstellungen für die Musik: klappen unter der Leiste auf, damit die Listen den Platz haben
-function pultZeigen(an) { $('#pult').hidden = !an; $('#mehr').setAttribute('aria-expanded', an); }
+function pultZeigen(an) { if (an) $('#pult').style.setProperty('--oben', $('#reiter').getBoundingClientRect().bottom / groesse * 100 + 4 + 'px'); $('#pult').hidden = !an; $('#mehr').setAttribute('aria-expanded', an); }
 addEventListener('pointerdown', (e) => { if (!$('#pult').hidden && !e.target.closest('#pult,#mehr,#einrichten,dialog')) pultZeigen(false); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('dialog[open]')) pultZeigen(false); });
 
@@ -344,7 +344,7 @@ document.addEventListener('click', async (e) => {
   if (k.id === 'ausgangfragen') return ausgangFragen();
   if (k.id === 'ausgangzu') { wartet = ''; return $('#ausgang').close(); }
   if (d.ausgang !== undefined) return ausgangNehmen(d.ausgang, d.name);
-  if (d.groesse) return groesseSetzen(Number(d.groesse) ? groesse + 10 * Number(d.groesse) : 100);
+  if (d.groesse) { groesseSetzen(Number(d.groesse) ? groesse + 10 * Number(d.groesse) : 100); return pultZeigen(true); }
   if (d.regler) return regeln(d.regler, Number(d.schritt));
   if (d.handyseite) return handySeite(d.handyseite);
   if (d.reiter) return reiter(d.reiter);
