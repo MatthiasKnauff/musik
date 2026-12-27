@@ -20,6 +20,7 @@ async function laden() {
 }
 function zeichnen() {
   $('#testband').hidden = !stand.test;
+  $('#version').textContent = stand.version;
   $('#zu-wuensche').hidden = stand.wuenscheOffen;
   $('#zu-fotos').hidden = stand.fotosOffen; $('#fotoform').hidden = !stand.fotosOffen;
   const l = stand.laeuft, farben = ['#f0b92e', '#f0776a', '#3fb5a4'], max = stand.songs[0]?.stimmen || 1;
