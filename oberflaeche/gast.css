@@ -15,9 +15,10 @@ main{position:relative;max-width:560px;margin:auto}
 .zeile button{flex:none;min-width:104px}
 #liste{margin:0;padding:0;list-style:none}
 .platz{flex:none;width:32px;font:400 30px/1 "Lilita One",sans-serif;text-align:center}
+#liste button{width:134px}
 .balken{height:8px;margin-top:5px;border-radius:4px;transition:width .4s}
 .zeile .stimme{min-width:76px;min-height:48px;border:2px solid var(--gruen);background:#fff;color:var(--gruen);font-weight:800;font-size:18px}
-.zeile .stimme.an{background:var(--gruen);color:#fff}
+.zeile .zurueck{min-height:48px;padding:0 12px;border:2px solid var(--rot);background:#fff;color:var(--rot);font-size:15px}
 #laeuft:empty,#gespielt:empty{display:none}
 .jetzt{padding:14px 18px;border-radius:18px;background:#d8443a;color:#fff}
 .jetzt b{display:block;font:400 26px/1.1 "Lilita One",sans-serif}

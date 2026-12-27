@@ -18,6 +18,12 @@ async function laden() {
   if (laedt) return; laedt = true;
   try { stand = await api('stand'); zeichnen(); } catch { /* nächster Versuch folgt */ } finally { laedt = false; }
 }
+// Zahl der Stimmen neben dem Interpreten; beim eigenen Wunsch steht sie nicht im Knopf
+const stimmentext = (s) => !s.stimmen ? '' : s.meine && s.stimmen === 1 ? ' · dein Wunsch' : ` · ${s.stimmen} ${s.stimmen === 1 ? 'Stimme' : 'Stimmen'}${s.meine ? ', auch deine' : ''}`;
+async function zuruecknehmen(s) {
+  await api('stimme', { id: s.id, an: false });
+  melden(s.stimmen > 1 ? `Deine Stimme für „${s.titel}“ ist zurückgenommen.` : `Dein Wunsch „${s.titel}“ ist zurückgenommen.`);
+}
 function zeichnen() {
   $('#testband').hidden = !stand.test;
   $('#version').textContent = stand.version;
@@ -25,8 +31,10 @@ function zeichnen() {
   $('#zu-fotos').hidden = stand.fotosOffen; $('#fotoform').hidden = !stand.fotosOffen;
   const l = stand.laeuft, farben = ['#f0b92e', '#f0776a', '#3fb5a4'], max = stand.songs[0]?.stimmen || 1;
   $('#laeuft').innerHTML = l ? `<div class="jetzt">Läuft gerade<b>${esc(l.titel)}</b>${esc(l.interpret)}</div>` : '';
-  $('#liste').innerHTML = stand.songs.map((s, i) => `<li class="zeile"><span class="platz">${s.platz}</span><div class="inhalt"><div class="titel">${esc(s.titel)}</div><div class="wer">${esc(s.interpret)}</div><div class="balken" style="width:${Math.round(s.stimmen / max * 100)}%;background:${farben[i] || '#d3a9c3'}"></div></div>
-    <button class="stimme${s.meine ? ' an' : ''}" data-id="${s.id}" aria-pressed="${s.meine}" aria-label="Stimme für ${esc(s.titel)}, ${s.stimmen} Stimmen" ${stand.wuenscheOffen ? '' : 'disabled'}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 14V3M3 8l5-5 5 5"/></svg>${s.stimmen}</button></li>`).join('')
+  $('#liste').innerHTML = stand.songs.map((s, i) => `<li class="zeile"><span class="platz">${s.platz}</span><div class="inhalt"><div class="titel">${esc(s.titel)}</div><div class="wer">${esc(s.interpret)}${s.meine ? stimmentext(s) : ''}</div><div class="balken" style="width:${Math.round(s.stimmen / max * 100)}%;background:${farben[i] || '#d3a9c3'}"></div></div>
+    ${s.meine
+    ? `<button class="zurueck" data-id="${s.id}" aria-label="${s.stimmen > 1 ? 'Stimme' : 'Wunsch'} zurücknehmen: ${esc(s.titel)}" ${stand.wuenscheOffen ? '' : 'disabled'}>Zurücknehmen</button>`
+    : `<button class="stimme" data-id="${s.id}" aria-label="Stimme für ${esc(s.titel)}, ${s.stimmen} Stimmen" ${stand.wuenscheOffen ? '' : 'disabled'}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 14V3M3 8l5-5 5 5"/></svg>${s.stimmen}</button>`}</li>`).join('')
     || '<li>Noch keine Wünsche. Der erste Platz ist frei: <a href="#wuenschen">Lied wünschen</a></li>';
   $('#gespielt').innerHTML = stand.gespielt.length ? `<h2 class="klein">Schon gespielt</h2>${stand.gespielt.map((s) => `<div class="zeile"><div class="inhalt"><div class="titel">${esc(s.titel)}</div><div class="wer">${esc(s.interpret)}</div></div></div>`).join('')}` : '';
   $('#zuletztkopf').hidden = !stand.fotos.length;
@@ -48,18 +56,18 @@ async function suchen() {
 function trefferZeichnen(gesucht, ausfall) {
   $('#trefferkopf').textContent = gesucht ? 'Treffer' : 'Vorschläge';
   $('#treffer').innerHTML = treffer.map((t, i) => {
-    const wort = t.status === 'laeuft' ? 'Läuft' : t.status === 'gespielt' ? 'Lief schon' : t.meine ? 'Dabei' : t.stimmen ? 'Mitstimmen' : 'Wünschen';
-    return `<div class="zeile">${cover(t, i)}<div class="inhalt"><div class="titel">${esc(t.titel)}</div><div class="wer">${esc(t.interpret)}${t.stimmen ? ` · ${t.stimmen} ${t.stimmen === 1 ? 'Stimme' : 'Stimmen'}` : ''}</div></div>
-      <button data-nr="${i}" class="${t.meine ? 'an' : ''}" aria-label="${esc(t.titel)}: ${wort}" ${['laeuft', 'gespielt'].includes(t.status) ? 'disabled' : ''}>${wort}</button></div>`;
+    const wort = t.status === 'laeuft' ? 'Läuft' : t.status === 'gespielt' ? 'Lief schon' : t.meine ? 'Zurücknehmen' : t.stimmen ? 'Mitstimmen' : 'Wünschen';
+    return `<div class="zeile">${cover(t, i)}<div class="inhalt"><div class="titel">${esc(t.titel)}</div><div class="wer">${esc(t.interpret)}${stimmentext(t)}</div></div>
+      <button data-nr="${i}" class="${wort === 'Zurücknehmen' ? 'zurueck' : ''}" aria-label="${esc(t.titel)}: ${wort}" ${['laeuft', 'gespielt'].includes(t.status) ? 'disabled' : ''}>${wort}</button></div>`;
   }).join('') || `<p>${ausfall ? 'Die Musiksuche ist gerade nicht erreichbar.' : 'Nichts gefunden.'} Trag dein Lied unten selbst ein.</p>`;
-  $('#selbst').hidden = treffer.length > 0; // nur wenn die Suche nichts findet
-  if (gesucht && !treffer.length) $('#selbst').open = true;
+  $('#selbst').hidden = !gesucht && treffer.length > 0; // erst nach einer Suche, nicht unter den Vorschlägen
+  $('#selbst').open = !treffer.length;
 }
 $('#treffer').addEventListener('click', async (e) => {
   const k = e.target.closest('button'); if (!k) return;
   const t = treffer[k.dataset.nr]; k.disabled = true;
   try {
-    if (t.meine) await api('stimme', { id: t.id, an: false });
+    if (t.meine) await zuruecknehmen(t);
     else { await api('wunsch', { titel: t.titel, interpret: t.interpret, deezer: t.deezer }); melden(`„${t.titel}“ hat deine Stimme.`); }
   } catch (f) { melden(f.message); }
   suchen(); laden();
@@ -72,7 +80,8 @@ $('#selbstform').addEventListener('submit', async (e) => {
 $('#liste').addEventListener('click', async (e) => {
   const k = e.target.closest('button'); if (!k) return;
   k.disabled = true;
-  try { await api('stimme', { id: Number(k.dataset.id), an: k.getAttribute('aria-pressed') !== 'true' }); } catch (f) { melden(f.message); }
+  const s = stand.songs.find((x) => x.id === Number(k.dataset.id));
+  try { if (s.meine) await zuruecknehmen(s); else await api('stimme', { id: s.id, an: true }); } catch (f) { melden(f.message); }
   laden(); suchen();
 });
 
