@@ -24,7 +24,7 @@
   <p id="kontotext"></p>
   <form id="kontoform">
     <div><label for="k-mail">E-Mail-Adresse (Benutzername)</label><input id="k-mail" type="email" maxlength="200" autocomplete="username" required></div>
-    <div><label for="k-mail2" id="k-mail2-name"></label><input id="k-mail2" class="tippen" type="email" maxlength="200" autocomplete="off"></div>
+    <div><label for="k-mail2">E-Mail-Adresse wiederholen</label><input id="k-mail2" class="tippen" type="email" maxlength="200" autocomplete="off"></div>
     <div><label for="k-passwort" id="k-passwort-name"></label><input id="k-passwort" type="password" minlength="8" maxlength="200" autocomplete="new-password"></div>
     <div class="reihe"><button>Speichern</button><button type="button" class="rand" id="kontozu">Abbrechen</button></div>
   </form>
@@ -48,8 +48,12 @@
   <h2>Veranstaltungen</h2>
   <p id="gesendet" class="wer" role="status" hidden></p>
   <div id="liste"></div>
-  <details id="alte" hidden><summary>Beendet (<span id="altezahl"></span>)</summary><div id="beendet"></div></details>
-  <div class="reihe"><span class="wer" id="version"></span><span class="wer" id="wer"></span><button class="text" id="kontoauf">Zugang ändern</button><button class="text" id="abmelden">Abmelden</button></div>
+  <details id="alte" open hidden><summary>Beendet (<span id="altezahl"></span>)</summary><div id="beendet"></div></details>
+  <h2>Admins</h2>
+  <p class="wer">Admins verwalten alle Veranstaltungen und kommen auf jede DJ-Seite.</p>
+  <ul id="admins" class="nutzer"></ul>
+  <div class="reihe"><button class="rand" id="kontoauf">Admin hinzufügen</button></div>
+  <div class="reihe"><span class="wer" id="version"></span><span class="wer" id="wer"></span><button class="text" id="abmelden">Abmelden</button></div>
 </main>
 </div>
 <div id="meldung" class="meldung" role="status" hidden></div>

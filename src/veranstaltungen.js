@@ -13,7 +13,7 @@ function neuanfang(haupt, daten) {
   if (haupt.lesen('neuanfang', false)) return;
   for (const f of readdirSync(join(daten, 'fotos'))) rmSync(join(daten, 'fotos', f), { recursive: true, force: true });
   haupt.db.exec(`BEGIN; DELETE FROM stimme; DELETE FROM song; DELETE FROM foto; DELETE FROM playlisttitel; DELETE FROM playlist;
-    DELETE FROM einstellung WHERE name NOT IN ('geheim', 'adminkonto', 'hauptadresse', 'veranstaltungen') AND name NOT LIKE 'spielt%';
+    DELETE FROM einstellung WHERE name NOT IN ('geheim', 'adminkonto', 'adminkonten', 'hauptadresse', 'veranstaltungen') AND name NOT LIKE 'spielt%';
     DELETE FROM einstellung WHERE name LIKE 'spielt%' AND wert = '"silvester"'`);
   haupt.merken('veranstaltungen', haupt.lesen('veranstaltungen', []).filter((v) => v.kennung !== 'silvester'));
   haupt.merken('neuanfang', true);

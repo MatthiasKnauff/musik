@@ -9,7 +9,7 @@ import { VORSCHLAEGE, deezer, schluessel, suchen, ausSuche, nachschlagen, appleP
 import * as spotify from './spotify.js';
 import * as subdomain from './subdomain.js';
 import * as mail from './mail.js';
-import { zugangAus, anmelden, neuesPasswort, mailForm } from './zugang.js';
+import { zugangAus, anmeldenBei, finden, neuesPasswort, mailForm } from './zugang.js';
 import * as playlists from './playlists.js';
 import { automatik } from './automatik.js';
 
@@ -81,16 +81,32 @@ function gastPflicht(req) {
 
 const adminMarke = () => createHmac('sha256', haupt.lesen('geheim')).update('admin|' + KENNWORT).digest('hex');
 const gleich = (a, b) => { const h = (x) => createHmac('sha256', 'v').update(String(x)).digest(); return timingSafeEqual(h(a), h(b)); };
-// Der Admin meldet sich mit E-Mail und Passwort an. ADMIN_KENNWORT gilt, bis er sich die gibt, und danach als Notschlüssel, damit sich niemand aussperrt.
-const adminKonto = () => haupt.lesen('adminkonto', null);
+// Admins melden sich mit E-Mail und Passwort an. ADMIN_KENNWORT gilt, bis der erste angelegt ist, und danach als Notschlüssel, damit sich niemand aussperrt.
+// Früher gab es genau einen Admin (adminkonto) und je Veranstaltung genau einen Zugang (zugang). Die gelten weiter, bis die Liste das erste Mal gespeichert wird.
+const admins = () => haupt.lesen('adminkonten', null) || [haupt.lesen('adminkonto', null)].filter(Boolean);
+const adminsMerken = (nutzer) => { haupt.merken('adminkonten', nutzer); haupt.merken('adminkonto', null); };
+const djs = (v) => v?.zugaenge || [v?.zugang].filter(Boolean);
+const djsMerken = (kennung, nutzer) => feste.aendern(kennung, { zugaenge: nutzer, zugang: undefined });
+const ersetzt = (nutzer, alt, neu) => nutzer.map((z) => z.mail === alt.mail && z.wert === alt.wert ? neu : z); // hat inzwischen jemand das Passwort geändert, bleibt das
+// Legt einen Nutzer an oder ändert den mit der Adresse d.alt. Die Liste wird erst nach dem Rechnen gelesen, damit zwei gleichzeitige Änderungen sich nicht überschreiben.
+async function nutzerSpeichern(d, lesen, speichern) {
+  const bisher = d.alt ? finden(lesen(), d.alt) : null;
+  if (d.alt && !bisher) throw new Fehler(404, 'Diesen Nutzer gibt es nicht mehr.');
+  const z = await zugangAus(d, bisher, klage), nutzer = lesen();
+  if (z.mail !== bisher?.mail && finden(nutzer, z.mail)) throw new Fehler(409, 'Diese E-Mail-Adresse hat hier schon einen Zugang.');
+  if (bisher && !finden(nutzer, bisher.mail)) throw new Fehler(404, 'Diesen Nutzer gibt es nicht mehr.');
+  speichern(bisher ? nutzer.map((x) => x.mail === bisher.mail ? z : x) : [...nutzer, z]);
+  return z;
+}
 const kontoMarke = (z) => createHmac('sha256', haupt.lesen('geheim')).update(`adminkonto|${z.mail}|${z.wert}`).digest('hex');
-const istAdmin = (req) => { const k = kekse(req).admin || '', z = adminKonto(); return Boolean(KENNWORT) && gleich(k, adminMarke()) || Boolean(z) && gleich(k, kontoMarke(z)); };
-const kennwortFehlt = () => !KENNWORT && !adminKonto();
+const adminVon = (req) => { const k = kekse(req).admin || ''; return admins().find((z) => gleich(k, kontoMarke(z))); };
+const istAdmin = (req) => Boolean(KENNWORT) && gleich(kekse(req).admin || '', adminMarke()) || Boolean(adminVon(req));
+const kennwortFehlt = () => !KENNWORT && !admins().length;
 // Wer eine Veranstaltung ausrichtet, darf mit E-Mail und Passwort auf ihre DJ-Seite, aber nicht auf andere und nicht auf die Admin-Seite.
 const djKeks = () => 'dj_' + ablage.kennung;
 const djMarke = (z) => createHmac('sha256', haupt.lesen('geheim')).update(`dj|${ablage.kennung}|${z.mail}|${z.wert}`).digest('hex');
-const istDj = (req) => { const z = feste.eintrag(ablage.kennung).zugang; return istAdmin(req) || Boolean(z) && gleich(kekse(req)[djKeks()] || '', djMarke(z)); };
-const fehlversuche = new Map(), verschickt = new Map(); // je Veranstaltung die Zeitpunkte, für den Admin unter ''
+const istDj = (req) => { const k = kekse(req)[djKeks()] || ''; return istAdmin(req) || djs(feste.eintrag(ablage.kennung)).some((z) => gleich(k, djMarke(z))); };
+const fehlversuche = new Map(), verschickt = new Map(); // Zeitpunkte je Veranstaltung (Verwaltung: ''), verschickte Mails je Nutzer
 const zuOft = (wo, anzahl, spanne, wer = ablage.kennung) => { const z = (wo.get(wer) || []).filter((t) => Date.now() - t < spanne); wo.set(wer, z); return z.length >= anzahl; };
 
 // ---------------------------------------------------------------- Lieder
@@ -428,8 +444,8 @@ const angaben = (d) => {
   if (!/^20\d\d-\d\d-\d\d$/.test(datum) || !Date.parse(datum) || new Date(datum).toISOString().slice(0, 10) !== datum) throw new Fehler(400, 'Bitte ein Datum angeben.');
   return { name, datum };
 };
-const uebersicht = (req) => feste.liste().map(({ zugang, ...v }) => feste.in(v.kennung, () => ({
-  ...v, mail: zugang?.mail || '', wurzel: ablage.wurzel, adresse: eigeneAdresse(req),
+const uebersicht = (req) => feste.liste().map(({ zugang, zugaenge, ...v }) => feste.in(v.kennung, () => ({
+  ...v, nutzer: djs({ zugang, zugaenge }).map((z) => z.mail), wurzel: ablage.wurzel, adresse: eigeneAdresse(req),
   wuensche: db.prepare('SELECT COUNT(DISTINCT song) AS n FROM stimme').get().n, fotos: db.prepare('SELECT COUNT(*) AS n FROM foto').get().n,
   gaeste: db.prepare('SELECT COUNT(*) AS n FROM (SELECT gast FROM stimme UNION SELECT gast FROM foto)').get().n,
 })));
@@ -452,7 +468,7 @@ async function zugangSchicken(an, betreff, text) {
 const zugangsdaten = (an, passwort) => `Benutzername: ${an}\nPasswort: ${passwort}\n`;
 const VERANSTALTUNG = {
   async neu(d) {
-    const kennung = String(d.kennung || ''), v = { ...angaben(d), zugang: await zugangAus(d, null, klage) }, fehler = await belegt(kennung);
+    const kennung = String(d.kennung || ''), v = { ...angaben(d), zugaenge: [await zugangAus(d, null, klage)] }, fehler = await belegt(kennung);
     if (fehler) throw new Fehler(400, fehler);
     await allein(kennung, async () => { if (feste.eintrag(kennung)) throw new Fehler(409, 'Diese Adresse ist schon vergeben.'); feste.anlegen({ kennung, ...v, beendet: false, ...(subdomain.eingerichtet() && await proxy(subdomain.einrichten(kennung))) }); });
   },
@@ -461,11 +477,9 @@ const VERANSTALTUNG = {
     const fehler = await proxy(subdomain.belegt(v.kennung)); if (fehler) throw new Fehler(409, fehler);
     await allein(v.kennung, async () => { feste.aendern(v.kennung, await proxy(subdomain.einrichten(v.kennung))); });
   },
-  async aendern(d, v) { // ältere Veranstaltungen haben noch keinen Zugang und dürfen ohne bleiben
-    const neu = angaben(d);
-    if (v.zugang || d.mail || d.passwort) neu.zugang = await zugangAus(d, v.zugang, klage);
-    feste.aendern(v.kennung, neu);
-  },
+  aendern: (d, v) => feste.aendern(v.kennung, angaben(d)),
+  async nutzer(d, v) { await nutzerSpeichern(d, () => djs(feste.eintrag(v.kennung)), (nutzer) => djsMerken(v.kennung, nutzer)); },
+  nutzerweg: (d, v) => djsMerken(v.kennung, djs(v).filter((z) => z.mail !== mailForm(d.mail))), // auch der letzte darf weg, Admins kommen immer auf die DJ-Seite
   adresszeile: (d, v) => feste.aendern(v.kennung, { adresseZeigen: d.an === true }), // Adresse unter dem QR-Code auf dem Beamer
   beenden(d, v) { // schließt Wünsche und Fotos, alles bleibt gespeichert
     feste.in(v.kennung, () => ADMIN.einstellung({ wuensche: d.an !== true, fotos: d.an !== true }));
@@ -475,7 +489,8 @@ const VERANSTALTUNG = {
   async loeschen(d, v) {
     if (!v.beendet) throw new Fehler(409, 'Bitte die Veranstaltung zuerst beenden.');
     await allein(v.kennung, async () => { if (v.host && subdomain.eingerichtet()) await proxy(subdomain.entfernen(v)); });
-    feste.loeschen(v.kennung); for (const m of [alleSpieler, fehlversuche, verschickt]) m.delete(v.kennung);
+    feste.loeschen(v.kennung); for (const m of [alleSpieler, fehlversuche]) m.delete(v.kennung);
+    for (const k of verschickt.keys()) if (k.startsWith(v.kennung + '|')) verschickt.delete(k);
   },
 };
 
@@ -558,7 +573,7 @@ async function bearbeiten(req, res, url, weg) {
       return antwort(res, { version: VERSION, modus: p.modus, takt: p.takt, countdownAn: countdownAn(), countdownAb: countdownAb(), countdownMal: p.countdownzwischen ? p.countdownmal : 0, groesse: p.beamergroesse, jetzt: Date.now(), name: feste.eintrag(ablage.kennung).name, mitternacht: mitternacht(), adresse: eigeneAdresse(req).replace(/^https?:\/\//, ''), adresseZeigen: feste.eintrag(ablage.kennung).adresseZeigen === true, songs: songs.slice(0, 11), stimmen: songs.reduce((n, s) => n + s.stimmen, 0), laeuft, gleich, fotos: fotos(60) });
     }
     if (weg === '/api/admin/stand') {
-      const mitMail = Boolean(feste.eintrag(ablage.kennung).zugang || adminKonto());
+      const mitMail = djs(feste.eintrag(ablage.kennung)).length + admins().length > 0;
       if (!istDj(req)) return antwort(res, { angemeldet: false, kennwortFehlt: !mitMail && kennwortFehlt(), mitMail }, 401);
       return antwort(res, { angemeldet: true, ...adminStand(req) });
     }
@@ -572,8 +587,8 @@ async function bearbeiten(req, res, url, weg) {
       return antwort(res, { grund: await belegt(url.searchParams.get('kennung') || '') });
     }
     if (weg === '/api/veranstaltungen') {
-      if (!istAdmin(req)) return antwort(res, { angemeldet: false, kennwortFehlt: kennwortFehlt(), mitMail: Boolean(adminKonto()) }, 401);
-      return antwort(res, { konto: adminKonto()?.mail || '', veranstaltungen: uebersicht(req), grundadresse: grundadresse(req).replace(/^https?:\/\//, ''), basis: subdomain.eingerichtet() ? subdomain.basis : '', version: VERSION, test: TEST });
+      if (!istAdmin(req)) return antwort(res, { angemeldet: false, kennwortFehlt: kennwortFehlt(), mitMail: admins().length > 0 }, 401);
+      return antwort(res, { admins: admins().map((z) => z.mail), ich: adminVon(req)?.mail || '', veranstaltungen: uebersicht(req), grundadresse: grundadresse(req).replace(/^https?:\/\//, ''), basis: subdomain.eingerichtet() ? subdomain.basis : '', version: VERSION, test: TEST });
     }
     if (weg === '/api/admin/konto') {
       if (!istDj(req)) throw new Fehler(401, 'Bitte anmelden.');
@@ -633,40 +648,49 @@ async function bearbeiten(req, res, url, weg) {
 
   const keks = (name, wert, dauer = 1209600) => res.setHeader('set-cookie', `${name}=${wert}; Path=/; Max-Age=${dauer}; HttpOnly; SameSite=Lax${sicher(req) ? '; Secure' : ''}`);
   if (weg === '/api/admin/anmelden') { // seite 'admin': Dort hilft der Zugang einer Veranstaltung nicht
-    const d = await daten(req), v = feste.eintrag(ablage.kennung), konto = adminKonto(), eigener = d.seite === 'admin' ? null : v?.zugang;
+    const d = await daten(req), v = feste.eintrag(ablage.kennung), chefs = admins(), eigene = d.seite === 'admin' ? [] : djs(v);
     if (zuOft(fehlversuche, 10, 60000)) throw new Fehler(429, 'Zu viele Versuche. Bitte eine Minute warten.');
     if (KENNWORT && gleich(d.kennwort || '', KENNWORT)) { keks('admin', adminMarke()); return antwort(res, { ok: true }); }
     fehlversuche.get(ablage.kennung).push(Date.now()); // vor dem Rechnen, sonst hilft gleichzeitiges Probieren
-    const a = konto && await anmelden(konto, d.mail, d.kennwort), z = !a && eigener && await anmelden(eigener, d.mail, d.kennwort);
-    if (!a && !z) throw new Fehler(401, konto || eigener ? 'E-Mail-Adresse oder Passwort stimmt nicht.' : 'Das Passwort stimmt nicht.');
+    const a = await anmeldenBei(chefs, d.mail, d.kennwort), z = !a && await anmeldenBei(eigene, d.mail, d.kennwort);
+    if (!a && !z) throw new Fehler(401, chefs.length || eigene.length ? 'E-Mail-Adresse oder Passwort stimmt nicht.' : 'Das Passwort stimmt nicht.');
     fehlversuche.get(ablage.kennung).pop();
-    if (a) { if (a !== konto) haupt.merken('adminkonto', a); keks('admin', kontoMarke(a)); }
-    else { if (z !== eigener) feste.aendern(v.kennung, { zugang: z }); keks(djKeks(), djMarke(z)); }
+    if (a) { if (a.neu !== a.alt) adminsMerken(ersetzt(admins(), a.alt, a.neu)); keks('admin', kontoMarke(a.neu)); }
+    else { if (z.neu !== z.alt) djsMerken(v.kennung, ersetzt(djs(feste.eintrag(v.kennung)), z.alt, z.neu)); keks(djKeks(), djMarke(z.neu)); }
     return antwort(res, { ok: true });
   }
   if (weg === '/api/admin/vergessen') {
-    const d = await daten(req), v = feste.eintrag(ablage.kennung), konto = adminKonto(), eigener = d.seite === 'admin' ? null : v?.zugang;
-    if (!konto && !eigener) throw new Fehler(404, 'Hier gibt es noch keinen Zugang mit E-Mail-Adresse.');
+    const d = await daten(req), v = feste.eintrag(ablage.kennung), chefs = admins(), eigene = d.seite === 'admin' ? [] : djs(v);
+    if (!chefs.length && !eigene.length) throw new Fehler(404, 'Hier gibt es noch keinen Zugang mit E-Mail-Adresse.');
     if (!mail.eingerichtet) throw new Fehler(503, 'Der Mailversand ist noch nicht eingerichtet.');
-    const schicken = async (wer, alt, speichern, name, ort) => {
-      if (mailForm(d.mail) !== alt?.mail || zuOft(verschickt, 3, 3600000, wer)) return;
+    const schicken = async (bereich, alt, speichern, name, ort) => {
+      const wer = `${bereich}|${alt?.mail}`;
+      if (!alt || zuOft(verschickt, 3, 3600000, wer)) return;
       verschickt.get(wer).push(Date.now());
       const { passwort, zugang } = await neuesPasswort(alt), wo = ort ? `Anmelden: ${ort}\n\n` : '';
       speichern(zugang);
       mail.senden(zugang.mail, `Neues Passwort für ${name}`, `Hallo,\n\ndein neues Passwort für „${name}“ lautet:\n\n${passwort}\n\n${wo}Es gilt ab deiner ersten Anmeldung damit und muss innerhalb von 24 Stunden benutzt werden. Bis dahin gilt auch das alte.\n\nHast du kein neues Passwort angefordert, dann kannst du diese Mail ignorieren.\n`)
         .catch((e) => { verschickt.get(wer)?.pop(); console.error('Mail:', e.message); });
     }; // nie eine Adresse aus der Anfrage verschicken
-    if (eigener && mailForm(d.mail) === eigener.mail) await schicken(v.kennung, eigener, (zugang) => feste.aendern(v.kennung, { zugang }), v.name, eigenerHost() || subdomain.hauptadresse ? eigeneAdresse(req) + '/dj' : '');
-    else await schicken('', konto, (z) => haupt.merken('adminkonto', z), 'Music', subdomain.hauptadresse && subdomain.hauptadresse + '/admin');
+    const eigener = finden(eigene, d.mail), chef = finden(chefs, d.mail);
+    if (eigener) await schicken(v.kennung, eigener, (z) => djsMerken(v.kennung, ersetzt(djs(feste.eintrag(v.kennung)), eigener, z)), v.name, eigenerHost() || subdomain.hauptadresse ? eigeneAdresse(req) + '/dj' : '');
+    else await schicken('', chef, (z) => adminsMerken(ersetzt(admins(), chef, z)), 'Music', subdomain.hauptadresse && subdomain.hauptadresse + '/admin');
     return antwort(res, { ok: true }); // dieselbe Antwort, ob die Adresse stimmt oder nicht
   }
   if (weg === '/api/admin/abmelden') { await daten(req); keks('admin', '', 0); return antwort(res, { ok: true }); }
   if (weg === '/api/veranstaltungen/konto') {
     if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');
-    const d = await daten(req), bisher = adminKonto(), z = await zugangAus(d, bisher, klage);
-    haupt.merken('adminkonto', z); keks('admin', kontoMarke(z)); // andere Geräte melden sich damit neu an
-    const post = bisher ? null : await zugangSchicken(z.mail, 'Dein Zugang zu Music', `Hallo,\n\ndein Benutzer für die Admin-Seite ist eingerichtet.\n\n${zugangsdaten(z.mail, d.passwort)}\nAdmin-Seite: ${grundadresse(req)}/admin\n\nDamit kommst du auch auf jede DJ-Seite. Dein Passwort kannst du auf der Admin-Seite unter „Zugang ändern“ ändern.\n`);
-    return antwort(res, { konto: z.mail, post });
+    const d = await daten(req), ich = adminVon(req)?.mail, z = await nutzerSpeichern(d, admins, adminsMerken), selbst = Boolean(ich) && mailForm(d.alt) === ich;
+    if (selbst || admins().length === 1) keks('admin', kontoMarke(z)); // andere Geräte melden sich damit neu an
+    const post = selbst || !d.passwort ? null : await zugangSchicken(z.mail, 'Dein Zugang zu Music', `Hallo,\n\ndein Benutzer für die Admin-Seite ist eingerichtet.\n\n${zugangsdaten(z.mail, d.passwort)}\nAdmin-Seite: ${grundadresse(req)}/admin\n\nDamit kommst du auch auf jede DJ-Seite. Dein Passwort kannst du auf der Admin-Seite unter „Zugang ändern“ ändern.\n`);
+    return antwort(res, { admins: admins().map((x) => x.mail), ich: selbst || admins().length === 1 ? z.mail : ich || '', post });
+  }
+  if (weg === '/api/veranstaltungen/kontoweg') {
+    if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');
+    const wen = mailForm((await daten(req)).mail), ich = adminVon(req)?.mail || '';
+    if (wen === ich) throw new Fehler(409, 'Dich selbst kannst du nicht entfernen.'); // so bleibt immer einer übrig
+    adminsMerken(admins().filter((z) => z.mail !== wen));
+    return antwort(res, { admins: admins().map((z) => z.mail), ich });
   }
   if (weg.startsWith('/api/veranstaltungen/')) {
     if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');
@@ -674,8 +698,8 @@ async function bearbeiten(req, res, url, weg) {
     if (!Object.hasOwn(VERANSTALTUNG, was)) throw new Fehler(404, 'Diese Aktion gibt es nicht.');
     if (was !== 'neu' && !v) throw new Fehler(404, 'Diese Veranstaltung gibt es nicht.');
     await VERANSTALTUNG[was](d, v);
-    const veranstaltungen = uebersicht(req), n = (was === 'neu' || was === 'aendern') && d.passwort && veranstaltungen.find((x) => x.kennung === d.kennung); // ohne neues Passwort gibt es nichts zu verschicken
-    const post = n ? await zugangSchicken(n.mail, `Dein Zugang zu ${n.name}`, `Hallo,\n\ndein Zugang für „${n.name}“ am ${n.datum.split('-').reverse().join('.')} ist eingerichtet.\n\n${zugangsdaten(n.mail, d.passwort)}\nDJ-Seite, hier meldest du dich an: ${n.adresse}/dj\nBeamer: ${n.adresse}/wand\nFür deine Gäste: ${n.adresse}\n\nHast du das Passwort vergessen, bekommst du auf der DJ-Seite ein neues per Mail.\n`) : null;
+    const veranstaltungen = uebersicht(req), n = (was === 'neu' || was === 'nutzer') && d.passwort && veranstaltungen.find((x) => x.kennung === d.kennung); // ohne neues Passwort gibt es nichts zu verschicken
+    const post = n ? await zugangSchicken(mailForm(d.mail), `Dein Zugang zu ${n.name}`, `Hallo,\n\ndein Zugang für „${n.name}“ am ${n.datum.split('-').reverse().join('.')} ist eingerichtet.\n\n${zugangsdaten(mailForm(d.mail), d.passwort)}\nDJ-Seite, hier meldest du dich an: ${n.adresse}/dj\nBeamer: ${n.adresse}/wand\nFür deine Gäste: ${n.adresse}\n\nHast du das Passwort vergessen, bekommst du auf der DJ-Seite ein neues per Mail.\n`) : null;
     return antwort(res, { veranstaltungen, post });
   }
   if (weg.startsWith('/api/admin/')) {

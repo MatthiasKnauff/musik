@@ -20,7 +20,7 @@ Umgebungsvariablen (die Compose-Vorlage reicht sie weiter):
 
 | Name | Zweck |
 |---|---|
-| `ADMIN_KENNWORT` | Kennwort für die erste Anmeldung auf `/admin`. Dort legt der Admin E-Mail-Adresse und Passwort an und meldet sich künftig damit an, auch auf jeder DJ-Seite. Das Kennwort bleibt als Notschlüssel gültig, das Feld für die E-Mail-Adresse dabei leer lassen. Ohne Kennwort bleibt `/admin` bis dahin gesperrt. Neue Veranstaltungen haben für ihre DJ-Seite zusätzlich E-Mail-Adresse und Passwort |
+| `ADMIN_KENNWORT` | Kennwort für die erste Anmeldung auf `/admin`. Dort legt der Admin E-Mail-Adresse und Passwort an und meldet sich künftig damit an, auch auf jeder DJ-Seite. Das Kennwort bleibt als Notschlüssel gültig, das Feld für die E-Mail-Adresse dabei leer lassen. Ohne Kennwort bleibt `/admin` bis dahin gesperrt. Weitere Admins kommen auf `/admin` unter „Admins“ dazu. Jede Veranstaltung hat unter „Nutzer“ beliebig viele eigene Zugänge für ihre DJ-Seite |
 | `MAIL_SERVER`, `MAIL_PORT`, `MAIL_BENUTZER`, `MAIL_KENNWORT`, `MAIL_ABSENDER` | freiwillig, für die Zugangsdaten nach dem Einrichten und „Passwort vergessen“: Mailserver (SMTP). Port leer: 587 mit STARTTLS, 465 geht auch. Absender leer: der Benutzer |
 | `ADRESSE` | Adresse im QR-Code. Produktiv: `https://musik.knauff.info`. Dort liegt nur die Admin-Seite. Leer: die Adresse, unter der die Seite gerade geöffnet ist, für Subdomains die der Admin-Seite |
 | `PROXY_URL`, `PROXY_EMAIL`, `PROXY_KENNWORT` | freiwillig, für eigene Subdomains: Nginx Proxy Manager. `PROXY_URL` ist die Adresse seiner Verwaltung, lokal reicht, etwa `http://192.168.1.20:81`. Am besten ein eigenes Konto mit Sicht auf alle Einträge und Rechten nur für Proxy-Hosts und Zertifikate, dazu Lesen von Weiterleitungen und 404-Hosts |
@@ -28,7 +28,7 @@ Umgebungsvariablen (die Compose-Vorlage reicht sie weiter):
 
 ## Veranstaltungen
 
-Jede Veranstaltung hat eigene Wünsche, Playlist, Fotos und Einstellungen und eine eigene Adresse. Alle sind gleich, jede lässt sich anlegen, beenden und löschen. Am Anfang ist die Liste leer.
+Jede Veranstaltung hat eigene Wünsche, Playlist, Fotos und Einstellungen und eine eigene Adresse. Alle sind gleich, jede lässt sich anlegen, beenden und danach unter „Beendet“ endgültig löschen. Am Anfang ist die Liste leer.
 Auf der Hauptadresse (`ADRESSE`) liegt nur die Admin-Seite, `/`, `/dj`, `/wand` und `/kamera` führen dort zu ihr.
 Eine Veranstaltung bekommt eine Subdomain daneben, zum Beispiel `geburtstag.knauff.info` mit `/wand` und `/dj`. Die App prüft, ob der Name im Proxy Manager und im DNS frei ist, und legt den Proxy-Host selbst an. Ziel und Zertifikat übernimmt sie vom Eintrag der Hauptadresse; gilt das Zertifikat nicht für `*.knauff.info`, fordert sie ein eigenes bei Let's Encrypt an.
 Nötig sind ein DNS-Eintrag `*.knauff.info` und die drei `PROXY_…`-Werte. Ohne sie (etwa auf dem Testserver) liegen neue Veranstaltungen unter `/geburtstag`, `/geburtstag/wand` und `/geburtstag/dj`.
