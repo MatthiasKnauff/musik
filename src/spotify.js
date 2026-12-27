@@ -89,6 +89,12 @@ export async function titelFinden(ablage, s) {
   return s.spotify;
 }
 
+export async function laenge(ablage, s) {
+  const adresse = await titelFinden(ablage, s);
+  if (!adresse) throw new Error(`Spotify findet „${s.titel}“ nicht.`);
+  return (await ruf(ablage, '/tracks/' + adresse.split(':').at(-1))).duration_ms || 0;
+}
+
 // Freie Suche für die DJ-Seite. Spotify gibt höchstens zehn Treffer her und zählt jeden Abruf, deshalb der Zwischenspeicher.
 const gesucht = new Map(), treffer = new Map();
 const kappen = (m, n) => { while (m.size > n) m.delete(m.keys().next().value); };

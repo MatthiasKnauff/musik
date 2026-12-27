@@ -30,6 +30,7 @@ export function oeffnen(ordner) {
     UPDATE song SET herkunft = (SELECT CASE WHEN t.spotify IS NOT NULL THEN 'spotify' WHEN t.deezer IS NOT NULL THEN 'deezer' END FROM playlisttitel t WHERE t.schluessel = song.schluessel ORDER BY t.id LIMIT 1);
     UPDATE song SET herkunft = 'deezer' WHERE deezer IS NOT NULL AND schluessel NOT IN (SELECT schluessel FROM playlisttitel); PRAGMA user_version = 3`);
   if (db.prepare('PRAGMA user_version').get().user_version < 4) db.exec('ALTER TABLE song ADD COLUMN misch REAL; PRAGMA user_version = 4'); // Reihenfolge beim gemischten Wiederholen, platz bleibt dabei erhalten
+  if (db.prepare('PRAGMA user_version').get().user_version < 5) db.exec('ALTER TABLE song ADD COLUMN anfang INTEGER; ALTER TABLE song ADD COLUMN ende INTEGER; ALTER TABLE song ADD COLUMN dauer INTEGER; PRAGMA user_version = 5'); // gekürzt: von hier bis da, in Millisekunden, leer = ganz
   const holen = db.prepare('SELECT wert FROM einstellung WHERE name = ?');
   const setzen = db.prepare('INSERT INTO einstellung VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert');
   return {

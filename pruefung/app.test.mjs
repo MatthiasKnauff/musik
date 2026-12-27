@@ -33,6 +33,7 @@ const dienste = createServer(async (req, res) => {
   if (u.pathname === '/me/player/play') { spotifyRufe.at(-1)[1] += u.search; res.writeHead(204); return res.end(); }
   if (u.pathname === '/search' && u.searchParams.get('type') === 'track,artist') return j({ artists: { items: [{ name: 'ABBA' }] }, tracks: { items: katalog.filter((t) => (t.name + t.artists[0].name).toLowerCase().includes(u.searchParams.get('q').toLowerCase())) } });
   if (u.pathname === '/search') { const q = u.searchParams.get('q'); return j({ tracks: { items: [{ uri: 'spotify:track:falsch', name: 'Karaoke Hits', artists: [{ name: 'Andere' }] }, ...katalog.filter((t) => q.includes(t.name)).map((t) => ({ ...t, name: t.name + ' - Remastered 2011' }))] } }); }
+  if (u.pathname.startsWith('/tracks/')) return j({ duration_ms: 200000 });
   if (u.pathname === '/me/player') return j(spielt);
   if (u.pathname === '/me/player/seek') { spielt = { ...spielt, progress_ms: Number(u.searchParams.get('position_ms')) }; res.writeHead(204); return res.end(); }
   if (u.pathname === '/me/player/queue') { schlange.push(u.searchParams.get('uri')); res.writeHead(204); return res.end(); }
@@ -340,6 +341,51 @@ test('Gespielte Lieder bleiben unten stehen und kommen nur beim Wiederholen noch
   const { laeuft } = await st(); if (laeuft) await admin('/api/admin/song', { id: laeuft.id, aktion: 'entfernen' });
   for (const l of (await st()).playlist) await admin('/api/admin/song', { id: l.id, aktion: 'entfernen' });
   await admin('/api/admin/einstellung', { dienst: 'spotify' });
+});
+test('Lieder kürzen: anspielen, eigener Anfang, eigenes Ende', async () => {
+  const st = async () => (await admin('/api/admin/stand')).j, kurz = (id, anfang, ende) => admin('/api/admin/song', { id, aktion: 'kuerzen', anfang, ende }), probe = (d) => admin('/api/admin/anspielen', d);
+  const warte = async (was, f) => { for (let i = 0; i < 100; i++) { if (await f()) return; await new Promise((r) => setTimeout(r, 20)); } assert.fail(was); };
+  const gestartet = () => spotifyRufe.filter((r) => r[1].startsWith('/me/player/play')).map((r) => r[2]), laeuft = async () => (await st()).laeuft?.titel;
+  await admin('/api/admin/leeren', {}); for (const l of (await st()).playlist) await admin('/api/admin/song', { id: l.id, aktion: 'entfernen' });
+  await admin('/api/admin/einstellung', { dienst: 'spotify', blenden: false, automatik: true, wiederholen: 'aus' });
+  spielt = {}; schlange.length = 0;
+  await admin('/api/admin/playlist', { text: 'ABBA - Waterloo\nABBA - Fernando\nEarth, Wind & Fire - September' });
+  const [w, f, x] = (await st()).playlist;
+  for (const l of [w, f]) assert.equal((await admin('/api/admin/laenge', { id: l.id })).status, 200);
+  assert.equal((await st()).playlist[0].dauer, 200000);
+  for (const [von, bis] of [[195000, null], [5000, 9000], [null, 200001], [-1, null], ['5', null]]) assert.equal((await kurz(w.id, von, bis)).status, 400);
+  assert.equal((await kurz(999999, null, null)).status, 404);
+  assert.equal((await kurz(w.id, 30000, 90000)).status, 200); assert.equal((await kurz(f.id, 20000, null)).status, 200);
+  assert.deepEqual((({ anfang, ende }) => [anfang, ende])((await st()).playlist[0]), [30000, 90000]);
+
+  assert.equal((await probe({ id: w.id, stelle: 42000 })).status, 200); assert.match(gestartet().at(-1), /Waterloo.*"position_ms":42000/);
+  spielt = { is_playing: true, progress_ms: 42000, item: katalog[1], device: { id: 'l', name: 'Laptop' } };
+  await probe({ id: w.id, stelle: 50000 }); assert.equal(spielt.progress_ms, 50000); // dasselbe Lied: nur springen
+  await new Promise((r) => setTimeout(r, 100)); assert.equal(await laeuft(), undefined); // die Automatik hält still
+  await probe({ aus: true }); assert.equal(spielt.is_playing, false);
+
+  await admin('/api/admin/steuern', { aktion: 'vor' }); assert.match(gestartet().at(-1), /Waterloo.*"position_ms":30000/); // beginnt am eigenen Anfang
+  spielt = { ...spielt, is_playing: true, progress_ms: 40000 };
+  assert.equal((await probe({ id: f.id, stelle: 1000 })).status, 409); // nicht in die laufende Musik hinein
+  await admin('/api/admin/steuern', { aktion: 'pause' }); assert.equal((await probe({ id: f.id, stelle: 1000 })).status, 200);
+  spielt = { ...spielt, is_playing: true, item: katalog[2] }; await probe({ aus: true }); await new Promise((r) => setTimeout(r, 120)); assert.equal(await laeuft(), 'Waterloo');
+  await admin('/api/admin/steuern', { aktion: 'start' }); assert.match(gestartet().at(-1), /Waterloo.*"position_ms":40000/); // nach dem Anspielen geht das angehaltene Lied dort weiter, wo es war
+  spielt = { is_playing: true, progress_ms: 60000, item: katalog[1], device: { id: 'l', name: 'Laptop' } }; await new Promise((r) => setTimeout(r, 150)); assert.equal(await laeuft(), 'Waterloo');
+  spielt = { ...spielt, progress_ms: 89900 };
+  await warte('Schnitt', async () => await laeuft() === 'Fernando'); assert.equal(schlange.length, 0); assert.match(gestartet().at(-1), /Fernando.*"position_ms":20000/);
+  assert.equal((await kurz(x.id, 15000, null)).status, 200); // das nächste hat einen Anfang: nicht in die Warteschlange, sondern von Hand hinüber
+  spielt = { ...spielt, item: katalog[2], progress_ms: 185000 }; await new Promise((r) => setTimeout(r, 200)); assert.equal(schlange.length, 0); assert.equal(await laeuft(), 'Fernando');
+  spielt = { ...spielt, progress_ms: 199400 }; await new Promise((r) => setTimeout(r, 0));
+  await admin('/api/admin/springen', { id: f.id, stelle: 199000 }); spielt = { ...spielt, progress_ms: 199400 };
+  await warte('Übergang', async () => await laeuft() === 'September'); assert.match(gestartet().at(-1), /September.*"position_ms":15000/);
+
+  // Automatik aus: am Ende steht die Musik, Start spielt den Rest
+  await kurz(x.id, null, 100000); await admin('/api/admin/einstellung', { automatik: false }); spielt = { ...spielt, item: katalog[0], progress_ms: 99900 };
+  await warte('Halt am Ende', async () => !spielt.is_playing && (await st()).pausiert); assert.equal(await laeuft(), 'September');
+  await admin('/api/admin/steuern', { aktion: 'start' }); spielt = { ...spielt, is_playing: true, progress_ms: 101000 }; await new Promise((r) => setTimeout(r, 200)); assert.equal(spielt.is_playing, true);
+  await admin('/api/admin/einstellung', { blenden: true }); spielt = { ...spielt, is_playing: false };
+  for (const l of [(await st()).laeuft, ...(await st()).playlist, ...(await st()).vorbei]) if (l) await admin('/api/admin/song', { id: l.id, aktion: 'entfernen' });
+  for (const p of (await st()).playlists) await admin('/api/admin/playlistweg', { id: p.id });
 });
 test('Spotify: beim Wechsel aus- und einblenden, die Lautstärke kommt immer zurück', async () => {
   const st = async () => (await admin('/api/admin/stand')).j, tu = (aktion) => admin('/api/admin/steuern', { aktion });

@@ -232,6 +232,7 @@ function trefferEinreihen(d) {
   if (d.vor !== id || !playlist().some((s) => s.id === id)) einreihen(id, d.vor); // sonst steht es schon genau dort
 }
 function fassung(id, t) {
+  if (t.spotify) db.prepare('UPDATE song SET anfang = NULL, ende = NULL, dauer = NULL WHERE id = ? AND spotify IS NOT ?').run(id, t.spotify); // eine andere Aufnahme: die gekürzten Stellen passen nicht mehr
   // Gab es das Lied schon, gilt jetzt genau die gewählte Fassung. Schon Gespieltes darf noch einmal kommen.
   db.prepare("UPDATE song SET status = 'offen', gespielt = NULL, spotify = COALESCE(?, spotify), deezer = COALESCE(?, deezer), cover = COALESCE(cover, ?), herkunft = COALESCE(?, herkunft) WHERE id = ?").run(t.spotify, t.deezer, t.cover, herkunft(t), id);
 }
@@ -294,8 +295,8 @@ function adminStand(req) {
   return {
     ...einstellungen(), name: feste.eintrag(ablage.kennung).name, mitternacht: mitternacht(), jetzt: Date.now(), version: VERSION, test: TEST, adresse: eigeneAdresse(req),
     songs: rangliste().map((s) => ({ ...s, stelle: stelle.get(s.id) ?? null, link: deezerLink({ ...s, deezer: db.prepare('SELECT deezer FROM song WHERE id = ?').get(s.id).deezer }) })),
-    playlist: reihe.map((s) => ({ id: s.id, titel: s.titel, interpret: s.interpret, fehlt: s.spotify === '', herkunft: s.herkunft, link: deezerLink(s) })),
-    vorbei: vorbei().map((s) => ({ id: s.id, titel: s.titel, interpret: s.interpret, fehlt: s.spotify === '', herkunft: s.herkunft, link: deezerLink(s) })),
+    playlist: reihe.map((s) => ({ id: s.id, titel: s.titel, interpret: s.interpret, fehlt: s.spotify === '', herkunft: s.herkunft, anfang: s.anfang, ende: s.ende, dauer: s.dauer, link: deezerLink(s) })),
+    vorbei: vorbei().map((s) => ({ id: s.id, titel: s.titel, interpret: s.interpret, fehlt: s.spotify === '', herkunft: s.herkunft, anfang: s.anfang, ende: s.ende, dauer: s.dauer, link: deezerLink(s) })),
     laeuft: mitStatus('laeuft')[0] || null, pausiert: spieler().pausiert(), verlauf: einstellungen().dienst === 'spotify' ? spieler().verlauf(mitStatus('laeuft')[0]?.id) : null, gespielt: mitStatus('gespielt'),
     playlists: db.prepare('SELECT p.id, p.dienst, p.name, COUNT(t.id) AS anzahl FROM playlist p JOIN playlisttitel t ON t.playlist = p.id GROUP BY p.id ORDER BY p.zeit').all(), deezerprofil: Boolean(lesen('deezerprofil', '')),
     fotoliste: db.prepare('SELECT id, name, text, sichtbar, zeit FROM foto ORDER BY zeit DESC').all(),
@@ -310,6 +311,7 @@ const PRUEFEN = {
   beamergroesse: (w) => Number.isInteger(w) && w >= 70 && w <= 130, handygroesse: (w) => Number.isInteger(w) && w >= 80 && w <= 140,
   countdown: (w) => typeof w === 'boolean', countdownab: (w) => /^([01]\d|2[0-3]):[0-5]\d$/.test(w), countdownzwischen: (w) => typeof w === 'boolean', countdownmal: (w) => [1, 2, 5, 10, 15, 30].includes(w),
 };
+const KUERZESTES = 10000;
 const ADMIN = {
   einstellung(d) {
     const neu = Object.entries(d);
@@ -327,6 +329,12 @@ const ADMIN = {
       if (db.prepare('SELECT 1 FROM song WHERE id = ? AND (platz IS NOT NULL OR NOT EXISTS (SELECT 1 FROM stimme WHERE song = song.id))').get(d.id)) einreihen(d.id); // ohne Stimmen gehört es in die Playlist
     } else if (d.aktion === 'einreihen') verschieben(d.id, d.vor);
     else if (d.aktion === 'hoch') hochschieben(d.id, d.position);
+    else if (d.aktion === 'kuerzen') { // null = ganz vom Anfang oder bis zum Schluss
+      const gut = (w) => w === null || (Number.isInteger(w) && w > 0), s = db.prepare('SELECT dauer FROM song WHERE id = ?').get(d.id);
+      if (!s) throw new Fehler(404, 'Dieses Lied steht nicht mehr auf der Liste.');
+      if (!gut(d.anfang) || !gut(d.ende) || (d.ende ?? s.dauer ?? Infinity) - (d.anfang || 0) < KUERZESTES || d.ende > (s.dauer || Infinity)) throw new Fehler(400, 'So kurz darf das Lied nicht werden.');
+      db.prepare('UPDATE song SET anfang = ?, ende = ? WHERE id = ?').run(d.anfang, d.ende, d.id);
+    }
     else if (d.aktion === 'herausnehmen') {
       db.prepare('UPDATE song SET platz = NULL WHERE id = ?').run(d.id);
       db.prepare('DELETE FROM song WHERE id = ? AND NOT EXISTS (SELECT 1 FROM stimme WHERE song = ?)').run(d.id, d.id);
@@ -677,6 +685,18 @@ async function bearbeiten(req, res, url, weg) {
       try { geraet = await spieler().springen(Number(d.id), stelle); } catch (e) { throw new Fehler(502, e.message); }
       if (!geraet) throw new Fehler(409, 'Inzwischen läuft ein anderes Lied.');
       return antwort(res, { geraet });
+    }
+    if (was === 'laenge' || was === 'anspielen') { // zum Kürzen: wie lang ist das Lied, und wie klingt es ab dieser Stelle
+      if (einstellungen().dienst === 'deezer') throw new Fehler(409, 'Kürzen geht nur mit Spotify.');
+      try {
+        if (d.aus) { await spieler().probeAus(); return antwort(res, { ok: true }); }
+        const lied = db.prepare('SELECT * FROM song WHERE id = ?').get(Number(d.id) || 0);
+        if (!lied) throw new Error('Dieses Lied steht nicht mehr auf der Liste.');
+        if (was === 'laenge') { db.prepare('UPDATE song SET dauer = ? WHERE id = ?').run(await spotify.laenge(ablage, lied) || null, lied.id); return antwort(res, { ok: true }); }
+        if (!Number.isFinite(d.stelle) || d.stelle < 0) throw new Error('Diese Stelle gibt es nicht.');
+        await spieler().anspielen(lied.id, d.stelle);
+      } catch (e) { throw new Fehler(e.laeuft ? 409 : 502, e.message); }
+      return antwort(res, { ok: true });
     }
     if (was === 'abspielen') {
       const lied = db.prepare('SELECT * FROM song WHERE id = ?').get(Number(d.id) || 0);
