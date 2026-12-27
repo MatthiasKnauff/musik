@@ -36,10 +36,11 @@ Das Spotify-Konto gilt für alle. Automatisch weiter spielt nur die Veranstaltun
 
 - **Suche:** Deezer ohne Zugang. Antwortet Deezer nicht, sucht die App bei Apple. Selbst eintragen geht immer.
 - **Deezer:** spielt in einem eigenen Browserfenster. Vor und Zurück auf der DJ-Seite wechseln dort das Lied, Pause geht nur im Deezer-Fenster. Der einbettbare Deezer-Player taugt nicht, er spielt auch mit Abo nur 30 Sekunden.
-- **Spotify:** unter „Abspielen mit“ umschalten. Die App startet das Lied direkt auf einem Gerät, auf dem Spotify mit dem verbundenen Konto offen ist (Premium nötig), und speichert auf Wunsch die Rangliste als private Playlist. Nach jedem Lied geht es automatisch weiter, erst mit der Playlist, dann mit den Wünschen nach Stimmen (abschaltbar).
+- **Spotify:** unter „Abspielen mit“ umschalten. Die App startet das Lied direkt auf einem Gerät, auf dem Spotify mit dem verbundenen Konto offen ist (Premium nötig), und speichert auf Wunsch die Rangliste als private Playlist. Nach jedem Lied geht es automatisch weiter, erst mit der Playlist, dann mit den Wünschen nach Stimmen (abschaltbar). Wechselst du das Lied von Hand, blendet die App über die Lautstärke des Geräts aus und wieder ein (abschaltbar; manche Geräte, etwa Handys, lassen das nicht zu).
 
 ## Playlists
 
+In der Mitte der DJ-Seite lässt sich ganz Spotify durchsuchen (ohne Verbindung Deezer), Treffer kommen per Ziehen oder „+“ in die Playlist.
 Auf der DJ-Seite per Link (Deezer, Spotify), aus dem eigenen Konto oder als Textliste laden. Die Lieder kommen ans Ende der Playlist und erscheinen den Gästen als Vorschläge.
 Musikwünsche stehen rechts daneben und lassen sich an jede Stelle der Playlist ziehen.
 Deezer: nur öffentliche Playlists, die eigenen über den Profil-Link. Spotify: Konto verbinden; von Spotify selbst erstellte Playlists sind gesperrt.

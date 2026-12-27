@@ -4,10 +4,12 @@ import { ruf, titelFinden, abspielen } from './spotify.js';
 import { schluessel } from './musik.js';
 
 const ANLAUF = Number(process.env.AUTOMATIK_ANLAUF ?? 8000); // so lange meldet Spotify nach einem Start noch das alte Lied
+const BLENDE = Number(process.env.BLENDE ?? 1500), STUFEN = 6; // so lange dauert das Ausblenden, danach noch einmal das Einblenden
+const warten = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Zwei Veranstaltungen können dasselbe Spotify-Konto benutzen. Dann steuert es immer die, die zuletzt ein Lied gestartet hat (dran, uebernehmen).
-export function automatik({ ablage, dran, uebernehmen, an, automatisch, geraet, kandidaten, zuletzt, laeuftJetzt, alsLaufend, alsFertig, zurueckstellen }) {
-  let wache = null, beschaeftigt = false, haende = 0, griffe = 0;
+export function automatik({ ablage, dran, uebernehmen, an, automatisch, blenden, geraet, kandidaten, zuletzt, laeuftJetzt, alsLaufend, alsFertig, zurueckstellen }) {
+  let wache = null, beschaeftigt = false, haende = 0, griffe = 0, blende = null;
   const neu = (id) => ({ id, seit: Date.now(), vor: null, pausiert: false, halt: false, stelle: 0 }); // halt: von Hand angehalten, stelle: dort geht es weiter
   const lied = (id) => ablage.db.prepare('SELECT * FROM song WHERE id = ?').get(id);
   const gleich = (s, item) => Boolean(s && item) && ([item.uri, item.linked_from?.uri].includes(s.spotify) || item.artists?.some((a) => schluessel(item.name, a.name) === s.schluessel));
@@ -35,7 +37,36 @@ export function automatik({ ablage, dran, uebernehmen, an, automatisch, geraet, 
     const zurueckgeben = uebernehmen(); let name;
     try { return name = await tun(...was); } finally { if (!name) zurueckgeben(); }
   });
-  async function wechseln(s) {
+
+  // Aus- und Einblenden über die Lautstärke des Geräts. Die richtige Lautstärke steht so lange in der Datenbank, damit sie auch nach einem Neustart mittendrin zurückkommt.
+  const laut = (b, wert) => ruf(ablage, `/me/player/volume?${new URLSearchParams({ volume_percent: Math.round(wert), device_id: b.geraet })}`, 'PUT');
+  async function rampe(b, von, bis) {
+    for (let i = 1; i <= STUFEN && blende === b; i++) {
+      const seit = Date.now();
+      await laut(b, von + (bis - von) * i / STUFEN).catch((e) => console.warn('Blenden:', e.message));
+      await warten(Math.max(0, BLENDE / STUFEN - (Date.now() - seit)));
+    }
+  }
+  async function voll(b) {
+    for (let i = 0; i < 3 && blende === b; i++) {
+      try { await laut(b, b.ziel); if (blende === b) { blende = null; ablage.merken('blende', null); } return; } catch (e) { console.warn('Lautstärke zurückstellen:', e.message); await warten(BLENDE); }
+    }
+    if (blende === b) blende = null; // pruefen versucht es weiter
+  }
+  async function mitBlende(tun) {
+    if (!blenden()) return tun();
+    const p = await ruf(ablage, '/me/player').catch(() => ({})), g = p.device, offen = ablage.lesen('blende', null);
+    const ziel = offen && offen.geraet === g?.id ? offen.ziel : g?.volume_percent; // mitten im Einblenden gilt die gemerkte Lautstärke
+    if (!p.is_playing || !g?.id || !g.supports_volume || !ziel) return tun();
+    const b = blende = { geraet: g.id, ziel }; ablage.merken('blende', b);
+    await rampe(b, Math.min(g.volume_percent, ziel), 0);
+    let name;
+    try { return name = await tun(); } finally { // eingeblendet wird nebenher, sonst wartet das Pult darauf
+      if (blende === b) (name === g.name ? rampe(b, 0, ziel) : Promise.resolve()).then(() => voll(b)).catch((e) => console.warn('Einblenden:', e.message));
+    }
+  }
+  const wechseln = (s) => mitBlende(() => umschalten(s));
+  async function umschalten(s) {
     if (wache?.vor) await ruf(ablage, '/me/player/next', 'POST').catch((e) => console.warn('Warteschlange leeren:', e.message)); // sonst liefe das schon eingereihte Lied später noch einmal
     return starten(s);
   }
@@ -79,6 +110,8 @@ export function automatik({ ablage, dran, uebernehmen, an, automatisch, geraet, 
     beschaeftigt = true; const griff = griffe;
     try {
       const p = await ruf(ablage, '/me/player'), jetzt = lied(wache.id);
+      const rest = !blende && ablage.lesen('blende', null);
+      if (rest && rest.geraet === p.device?.id) await voll(blende = rest); // beim Blenden unterbrochen
       if (griff !== griffe || !p.item) return; // inzwischen von Hand geändert, kein Gerät offen oder gerade Werbung
       if (gleich(jetzt, p.item)) {
         wache.pausiert = !p.is_playing; if (p.is_playing) wache.halt = false;

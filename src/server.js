@@ -25,7 +25,7 @@ const db = { prepare: (q) => ablage.db.prepare(q), exec: (q) => ablage.db.exec(q
 if (!process.env.ADRESSE) subdomain.setzeHauptadresse(haupt.lesen('hauptadresse', ''));
 if (!haupt.lesen('geheim')) haupt.merken('geheim', randomBytes(32).toString('hex'));
 
-const VORGABE = { modus: 'wechsel', takt: 30, wuensche: true, fotos: true, freigabe: false, dienst: 'deezer', geraet: null, automatik: true };
+const VORGABE = { modus: 'wechsel', takt: 30, wuensche: true, fotos: true, freigabe: false, dienst: 'deezer', geraet: null, automatik: true, blenden: true };
 const einstellungen = () => ({ ...VORGABE, ...lesen('party', {}) });
 
 class Fehler extends Error { constructor(status, text) { super(text); this.status = status; } }
@@ -148,6 +148,27 @@ function einreihen(id, vor) {
   const ids = playlist().map((s) => s.id).filter((x) => x !== id), stelle = ids.indexOf(vor);
   ids.splice(stelle < 0 ? ids.length : stelle, 0, id); ordnen(ids);
 }
+// Suche auf der DJ-Seite: ganze Lieder und dazu Vorschläge, wie das angefangene Wort weitergeht.
+async function djSuche(q) {
+  const beiSpotify = einstellungen().dienst === 'spotify' && spotify.verbunden(ablage);
+  const { lieder, namen } = beiSpotify ? await spotify.suchen(ablage, q) : { lieder: await suchen(q), namen: [] };
+  const klein = q.toLowerCase(), woerter = new Map();
+  for (const n of [...namen, ...lieder.map((l) => l.interpret), ...lieder.map((l) => l.titel.replace(/ [-(\[].*/, ''))]) {
+    const k = n.toLowerCase();
+    if (k !== klein && (k.startsWith(klein) || k.includes(' ' + klein)) && !woerter.has(k)) woerter.set(k, n);
+  }
+  const vorn = (n) => n.toLowerCase().startsWith(klein) ? 0 : 1;
+  return { quelle: beiSpotify ? 'spotify' : 'deezer', lieder, woerter: [...woerter.values()].sort((a, b) => vorn(a) - vorn(b)).slice(0, 5) };
+}
+function trefferEinreihen(d) {
+  const t = d.spotify ? spotify.ausSuche(d.spotify) : ausSuche(d.deezer);
+  if (!t) throw new Fehler(404, 'Bitte such das Lied noch einmal.');
+  const id = aufnehmen(text(t.titel, 120), text(t.interpret, 120), t);
+  if (db.prepare('SELECT status FROM song WHERE id = ?').get(id).status === 'laeuft') throw new Fehler(409, 'Das läuft gerade.');
+  // Gab es das Lied schon, gilt jetzt genau die gewählte Fassung. Schon Gespieltes darf noch einmal kommen.
+  db.prepare("UPDATE song SET status = 'offen', gespielt = NULL, spotify = COALESCE(?, spotify), deezer = COALESCE(?, deezer), cover = COALESCE(cover, ?) WHERE id = ?").run(t.spotify ?? null, t.deezer ?? null, t.cover ?? null, id);
+  if (d.vor !== id) einreihen(id, d.vor); // sonst steht es schon genau dort
+}
 function anhaengen(nummer) {
   const da = new Set(playlist().map((s) => s.id)), neu = [];
   for (const t of db.prepare('SELECT * FROM playlisttitel WHERE playlist = ? ORDER BY pos').all(nummer)) {
@@ -216,7 +237,7 @@ function adminStand(req) {
 
 const PRUEFEN = {
   modus: (w) => ['wechsel', 'liste', 'fotos', 'countdown'].includes(w), takt: (w) => [15, 30, 60, 120].includes(w),
-  wuensche: (w) => typeof w === 'boolean', automatik: (w) => typeof w === 'boolean', fotos: (w) => typeof w === 'boolean', dienst: (w) => ['deezer', 'spotify'].includes(w),
+  wuensche: (w) => typeof w === 'boolean', automatik: (w) => typeof w === 'boolean', blenden: (w) => typeof w === 'boolean', fotos: (w) => typeof w === 'boolean', dienst: (w) => ['deezer', 'spotify'].includes(w),
   geraet: (w) => w === null || (typeof w?.id === 'string' && typeof w?.name === 'string' && w.id.length < 200 && w.name.length < 200), freigabe: (w) => typeof w === 'boolean',
 };
 const ADMIN = {
@@ -241,6 +262,7 @@ const ADMIN = {
     else if (d.aktion === 'entfernen') db.prepare('DELETE FROM song WHERE id = ?').run(d.id);
     else throw new Fehler(400, 'Unbekannte Aktion.');
   },
+  treffer: trefferEinreihen,
   foto(d) {
     if (d.aktion === 'zeigen' || d.aktion === 'ausblenden') db.prepare('UPDATE foto SET sichtbar = ? WHERE id = ?').run(d.aktion === 'zeigen' ? 1 : 0, d.id);
     else if (d.aktion === 'loeschen') { if (db.prepare('DELETE FROM foto WHERE id = ?').run(d.id).changes) rmSync(fotoWeg(d.id), { force: true }); }
@@ -266,7 +288,7 @@ const uebernehmen = (kennung) => { const wo = spielt(), vorher = haupt.lesen(wo,
 const dran = () => [null, ablage.kennung].includes(haupt.lesen(spielt(), null));
 const neuerSpieler = () => automatik({
   ablage, dran, uebernehmen: () => { const vorher = uebernehmen(ablage.kennung); return () => uebernehmen(vorher); }, kandidaten, geraet: () => einstellungen().geraet,
-  an: () => { const p = einstellungen(); return dran() && p.dienst === 'spotify' && spotify.verbunden(ablage); }, automatisch: () => einstellungen().automatik,
+  an: () => { const p = einstellungen(); return dran() && p.dienst === 'spotify' && spotify.verbunden(ablage); }, automatisch: () => einstellungen().automatik, blenden: () => einstellungen().blenden,
   zuletzt: () => db.prepare("SELECT * FROM song WHERE status = 'gespielt' AND spotify IS NOT '' ORDER BY gespielt DESC LIMIT 20").all(),
   laeuftJetzt: () => db.prepare("SELECT * FROM song WHERE status = 'laeuft'").get(),
   alsLaufend: (id) => ADMIN.song({ id, aktion: 'spielen' }), alsFertig: (id) => ADMIN.song({ id, aktion: 'fertig' }),
@@ -427,6 +449,15 @@ async function bearbeiten(req, res, url, weg) {
     if (weg === '/api/admin/konto') {
       if (!istDj(req)) throw new Fehler(401, 'Bitte anmelden.');
       try { return antwort(res, { playlists: await playlists.ausKonto(ablage, url.searchParams.get('dienst')) }); } catch (e) { throw new Fehler(502, e.message); }
+    }
+    if (weg === '/api/admin/suche') {
+      if (!istDj(req)) throw new Fehler(401, 'Bitte anmelden.');
+      const q = text(url.searchParams.get('q'), 80);
+      if (q.length < 2) return antwort(res, { lieder: [], woerter: [] });
+      try { return antwort(res, await djSuche(q)); } catch (e) {
+        console.warn('DJ-Suche:', e.message);
+        throw new Fehler(502, e.status === 429 ? 'Spotify macht gerade Pause mit der Suche. Bitte gleich noch einmal versuchen.' : 'Die Suche klappt gerade nicht. Bitte gleich noch einmal versuchen.');
+      }
     }
     if (weg === '/api/spotify/zurueck') { // Bei Spotify ist nur die Hauptadresse eingetragen. Von dort geht es zur Veranstaltung, die gefragt hat.
       const code = url.searchParams.get('code'), zustand = url.searchParams.get('state') || '', a = spotify.anfrage(zustand);

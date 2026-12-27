@@ -17,9 +17,11 @@ textarea{width:100%;padding:12px 14px;border:2px solid var(--tinte);border-radiu
 .vorschau>div{aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#1d0719}
 iframe{width:100%;height:100%;border:0;pointer-events:none;display:block}
 main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:32px 56px;max-width:1280px;margin:auto;padding:32px 20px 80px}
-#musik{max-width:1280px;margin:auto;padding:28px 20px 0;display:flex;flex-direction:column;gap:14px}
+#musik{max-width:1560px;margin:auto;padding:28px 20px 0;display:flex;flex-direction:column;gap:14px}
 #jetzt:empty{display:none}
-.listen{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
+.listen{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;align-items:start}
+.suche{display:flex;flex-direction:column;gap:10px;height:560px}.suche .liste{flex:1;height:auto;min-height:0}
+#woerter{display:flex;flex-wrap:wrap;gap:8px}#woerter:empty{display:none}#woerter button{min-height:44px;padding:6px 14px;font-size:16px}
 .liste{list-style:none;margin:0;padding:8px;height:560px;overflow-y:auto;overscroll-behavior:contain;border:2px solid var(--linie);border-radius:18px}
 #playlist.ziel{border-color:var(--gruen);background:#eef9f6}
 .lied{display:flex;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px solid var(--linie);background:#fff;border-radius:8px}
@@ -33,7 +35,8 @@ main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1
 .strich{height:4px;margin:2px 0;border-radius:2px;background:var(--gruen);list-style:none}
 .leer{padding:24px 12px;color:var(--leise)}
 body.zieht{cursor:grabbing;user-select:none;-webkit-user-select:none}
-@media(max-width:760px){.listen{grid-template-columns:1fr}.liste{height:auto;max-height:420px}}
+@media(max-width:1000px){.listen{grid-template-columns:repeat(2,minmax(0,1fr))}.listen section:first-child{grid-row:span 2}.listen section:first-child .liste{height:1120px;max-height:80vh}}
+@media(max-width:760px){.listen{grid-template-columns:minmax(0,1fr)}.listen .liste,.listen section:first-child .liste{height:auto;max-height:420px}.suche{height:auto}}
 section{display:flex;flex-direction:column;gap:14px;align-content:start}
 .platz{flex:none;width:28px;font:400 26px/1 "Lilita One",sans-serif}
 .zeile .knopf,.zeile button{flex:none}

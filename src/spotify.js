@@ -89,6 +89,22 @@ export async function titelFinden(ablage, s) {
   return s.spotify;
 }
 
+// Freie Suche für die DJ-Seite. Spotify gibt höchstens zehn Treffer her und zählt jeden Abruf, deshalb der Zwischenspeicher.
+const gesucht = new Map(), treffer = new Map();
+const kappen = (m, n) => { while (m.size > n) m.delete(m.keys().next().value); };
+export const ausSuche = (uri) => treffer.get(uri);
+export async function suchen(ablage, q) {
+  const wort = q.toLowerCase();
+  if (gesucht.has(wort)) return gesucht.get(wort);
+  const j = await ruf(ablage, `/search?${new URLSearchParams({ type: 'track,artist', limit: '10', market: 'DE', q })}`);
+  const lieder = (j.tracks?.items || []).filter((t) => t?.uri && t.artists?.length)
+    .map((t) => ({ titel: t.name, interpret: t.artists[0].name, spotify: t.uri, cover: t.album?.images?.at(-2)?.url || t.album?.images?.[0]?.url || null }));
+  for (const t of lieder) treffer.set(t.spotify, t);
+  const ergebnis = { lieder, namen: (j.artists?.items || []).filter(Boolean).map((a) => a.name) };
+  gesucht.set(wort, ergebnis); kappen(gesucht, 300); kappen(treffer, 5000);
+  return ergebnis;
+}
+
 export async function geraete(ablage) {
   const { devices = [] } = await ruf(ablage, '/me/player/devices');
   return devices.filter((g) => g.id && !g.is_restricted).map((g) => ({ id: g.id, name: g.name, aktiv: g.is_active }));
