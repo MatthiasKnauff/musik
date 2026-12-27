@@ -31,9 +31,14 @@ async function json(url) {
   return r.json();
 }
 
-async function deezer(q) {
-  const j = await json(`${DEEZER}/search/track?limit=15&q=${encodeURIComponent(q)}`);
-  if (j.error || !Array.isArray(j.data)) throw new Error(j.error?.message || 'keine Antwort'); // Deezer meldet Fehler mit Status 200
+export async function deezer(weg) {
+  const j = await json(DEEZER + weg);
+  if (j.error) throw new Error(j.error.message || 'keine Antwort'); // Deezer meldet Fehler mit Status 200
+  return j;
+}
+
+async function deezerSuche(q) {
+  const j = await deezer(`/search/track?limit=15&q=${encodeURIComponent(q)}`);
   return j.data.map((t) => ({ titel: t.title, interpret: t.artist.name, deezer: String(t.id), cover: t.album?.cover_medium || null }));
 }
 
@@ -46,7 +51,7 @@ export async function suchen(q) {
   const wort = q.toLowerCase();
   if (zwischen.has(wort)) return zwischen.get(wort);
   let treffer;
-  try { treffer = await deezer(q); }
+  try { treffer = await deezerSuche(q); }
   catch (e) { console.warn('Deezer-Suche:', e.message); treffer = await apple(q); }
   const gesehen = new Set();
   treffer = treffer.filter((t) => { const s = schluessel(t.titel, t.interpret); return !gesehen.has(s) && gesehen.add(s); }).slice(0, 8);

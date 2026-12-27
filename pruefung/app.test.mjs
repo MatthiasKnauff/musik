@@ -16,9 +16,16 @@ const dienste = createServer(async (req, res) => {
     const q = u.searchParams.get('q').toLowerCase();
     return j({ data: alle.filter((t) => q.includes(t.title.slice(0, 5).toLowerCase())) });
   }
+  if (u.pathname === '/playlist/42') return j({ title: 'Deezer-Hits' });
+  if (u.pathname === '/playlist/42/tracks') { const ab = Number(u.searchParams.get('index')); return j({ next: ab ? undefined : 'x', data: Array.from({ length: ab ? 20 : 100 }, (_, i) => ({ id: 1000 + ab + i, title: `Hit ${ab + i}`, artist: { name: 'Star' }, album: { cover_medium: 'https://cdn-images.dzcdn.net/h.jpg' } })) }); }
+  if (u.pathname === '/user/9/playlists') return j({ data: [{ id: 42, title: 'Deezer-Hits', nb_tracks: 120 }] });
+  if (u.pathname.startsWith('/playlist/')) return j({ error: { code: 800, message: 'no data' } });
   if (u.pathname === '/search' && u.searchParams.has('term')) return j({ results: [{ trackName: 'Apfellied', artistName: 'Apple', artworkUrl100: 'https://is1-ssl.mzstatic.com/a.jpg' }] });
   spotifyRufe.push([req.method, u.pathname, k]);
-  if (u.pathname === '/api/token') return j({ access_token: 'z', refresh_token: 'r', expires_in: 3600, scope: 'playlist-modify-private user-read-playback-state user-modify-playback-state' });
+  if (u.pathname === '/api/token') return j({ access_token: 'z', refresh_token: 'r', expires_in: 3600, scope: 'playlist-modify-private user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative' });
+  if (u.pathname === '/me/playlists' && req.method === 'GET') return j({ items: [{ id: 'spotifyliste1', name: 'Meine Party', items: { total: 2 } }], next: null });
+  if (u.pathname === '/playlists/spotifyliste1') return j({ name: 'Meine Party' });
+  if (u.pathname === '/playlists/spotifyliste1/items') return j({ next: null, items: [{ item: { type: 'track', name: 'Spotifylied', uri: 'spotify:track:77', artists: [{ name: 'Band' }], album: { images: [{ url: 'https://i.scdn.co/image/a' }] } } }, { item: null }, { item: { type: 'track', is_local: true, name: 'x', artists: [{ name: 'y' }] } }] });
   if (u.pathname === '/me/player/devices') return j({ devices: geraete });
   if (u.pathname === '/me/player/play') { spotifyRufe.at(-1)[1] += u.search; res.writeHead(204); return res.end(); }
   if (u.pathname === '/search') return j({ tracks: { items: [{ uri: 'spotify:track:' + u.searchParams.get('q').length }] } });
@@ -129,6 +136,32 @@ test('Spotify: Lied auf einem Gerät abspielen', async () => {
   await admin('/api/admin/song', { id, aktion: 'zurueck' });
   await admin('/api/admin/einstellung', { geraet: { id: 'weg', name: 'Box' } });
   assert.match((await admin('/api/admin/abspielen', { id })).j.fehler, /nicht erreichbar/);
+});
+test('Playlists: Link, Konto, Textliste, Vorschläge für Gäste', async () => {
+  const lade = (d) => admin('/api/admin/playlist', d);
+  assert.equal((await a('/api/admin/playlist', { text: 'https://www.deezer.com/de/playlist/42' })).status, 401);
+  assert.deepEqual((await lade({ text: 'Hör mal: https://www.deezer.com/de/playlist/42?utm=1' })).j, { name: 'Deezer-Hits', anzahl: 120 });
+  await lade({ text: 'https://www.deezer.com/playlist/42' }); // nochmal laden verdoppelt nichts
+  assert.equal((await admin('/api/admin/stand')).j.playlists.length, 1);
+  assert.match((await lade({ text: 'https://www.deezer.com/playlist/43' })).j.fehler, /öffentlich/);
+  for (const t of ['https://example.org/playlist/1', 'https://127.0.0.1/x', 'nur Text']) assert.equal((await lade({ text: t })).status, 502, t);
+  const spotifyKonto = (await admin('/api/admin/konto?dienst=spotify')).j.playlists;
+  assert.deepEqual(spotifyKonto, [{ kennung: 'spotifyliste1', name: 'Meine Party', anzahl: 2 }]);
+  assert.equal((await lade({ dienst: 'spotify', kennung: 'spotifyliste1' })).j.anzahl, 1);
+  assert.equal((await admin('/api/admin/deezerprofil', { link: 'https://www.deezer.com/de/profile/9' })).status, 200);
+  assert.equal((await admin('/api/admin/konto?dienst=deezer')).j.playlists[0].kennung, '42');
+  assert.equal((await lade({ text: '1. ABBA - Waterloo\nNena – Irgendwie, irgendwo, irgendwann' })).j.anzahl, 2);
+  const v = (await b('/api/suche?q=')).j.treffer; assert.equal(v[0].titel, 'Hit 0'); assert.ok(v.some((t) => t.titel === 'Spotifylied'));
+  assert.equal((await b('/api/suche?q=spotifyl')).j.treffer[0].titel, 'Spotifylied');
+  await b('/api/wunsch', { titel: 'Spotifylied', interpret: 'Band' });
+  assert.match((await b('/api/stand')).j.songs.find((s) => s.titel === 'Spotifylied').cover, /scdn/);
+  await admin('/api/admin/einstellung', { geraet: null }); geraete = [{ id: 'l', name: 'Laptop', is_active: true }];
+  const p = (await admin('/api/admin/stand')).j.playlists.find((x) => x.dienst === 'spotify');
+  const t = (await admin('/api/admin/playlisttitel?id=' + p.id)).j.titel[0];
+  assert.equal((await admin('/api/admin/abspielen', { titel: t.id })).j.geraet, 'Laptop');
+  assert.match(spotifyRufe.at(-1)[2], /spotify:track:77/);
+  await admin('/api/admin/playlistweg', { id: p.id });
+  assert.equal((await admin('/api/admin/stand')).j.playlists.length, 2);
 });
 test('Alles löschen', async () => {
   await admin('/api/admin/leeren', {});

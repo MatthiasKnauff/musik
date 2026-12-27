@@ -26,6 +26,11 @@ Umgebungsvariablen (die Compose-Vorlage reicht sie weiter):
 - **Abspielen:** „In Deezer öffnen“ öffnet den Titel, markiert ihn als laufend und nimmt ihn aus der Rangliste.
 - **Spotify:** unter „Abspielen mit“ umschalten. Die App startet das Lied direkt auf einem Gerät, auf dem Spotify mit dem verbundenen Konto offen ist (Premium nötig), und speichert auf Wunsch die Rangliste als private Playlist.
 
+## Playlists
+
+In der Admin-Ansicht per Link (Deezer, Spotify), aus dem eigenen Konto oder als Textliste laden. Die Lieder erscheinen den Gästen als Vorschläge.
+Deezer: nur öffentliche Playlists, die eigenen über den Profil-Link. Spotify: Konto verbinden; von Spotify selbst erstellte Playlists sind gesperrt.
+
 ## Regeln
 
 Eine Stimme je Lied und Handy (Kennung im Cookie), kein Gesamtlimit. Fotos erscheinen sofort, außer die Freigabe ist eingeschaltet.

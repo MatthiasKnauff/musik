@@ -7,6 +7,7 @@ import qrcode from 'qrcode-generator';
 import { oeffnen } from './db.js';
 import { VORSCHLAEGE, schluessel, suchen, ausSuche, nachschlagen, deezerLink } from './musik.js';
 import * as spotify from './spotify.js';
+import * as playlists from './playlists.js';
 
 const DATEN = process.env.DATEN || './daten';
 const VERSION = process.env.APP_VERSION || 'Entwicklung';
@@ -104,16 +105,21 @@ function wuenschen(d, gast) {
   if (!titel || !interpret) throw new Fehler(400, 'Bitte Titel und Interpret angeben.');
   const s = schluessel(titel, interpret);
   if (s === '|') throw new Fehler(400, 'Bitte Titel und Interpret angeben.');
-  const bekannt = quelle === d ? {} : quelle;
-  db.prepare('INSERT OR IGNORE INTO song (schluessel, titel, interpret, deezer, cover, angelegt) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(s, titel, interpret, bekannt.deezer ?? null, bekannt.cover ?? null, Date.now());
+  const bekannt = db.prepare('SELECT deezer, spotify, cover FROM playlisttitel WHERE schluessel = ? ORDER BY deezer IS NULL').get(s) || (quelle === d ? {} : quelle);
+  db.prepare('INSERT OR IGNORE INTO song (schluessel, titel, interpret, deezer, spotify, cover, angelegt) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(s, titel, interpret, bekannt.deezer ?? null, bekannt.spotify ?? null, bekannt.cover ?? null, Date.now());
   const { id } = db.prepare('SELECT id FROM song WHERE schluessel = ?').get(s);
-  stimmen(id, gast, true);
+  if (gast) stimmen(id, gast, true);
   if (!bekannt.deezer) nachschlagen(titel, interpret).then((t) => {
     if (t) db.prepare('UPDATE song SET deezer = COALESCE(deezer, ?), cover = COALESCE(cover, ?) WHERE id = ?').run(t.deezer, t.cover, id);
   }).catch((e) => console.warn('Nachschlagen:', e.message));
   return id;
 }
+
+// Vorschläge für die Gäste: zuerst die Playlists der Admins, bei mehreren reihum gemischt, dann die eingebauten Partyhits.
+const ausPlaylists = db.prepare('SELECT titel, interpret, deezer, cover FROM playlisttitel ORDER BY pos, playlist');
+const vorschlaege = () => [...ausPlaylists.all(), ...VORSCHLAEGE];
+const einmal = (treffer) => { const da = new Set(); return treffer.filter((t) => { const s = schluessel(t.titel, t.interpret); return !da.has(s) && da.add(s); }); };
 
 // ---------------------------------------------------------------- Fotos
 const fotoWeg = (id) => join(DATEN, 'fotos', `${id}.jpg`);
@@ -145,8 +151,9 @@ function adminStand(req) {
     ...einstellungen(), version: VERSION, test: TEST, adresse: eigeneAdresse(req),
     songs: rangliste().map((s) => ({ ...s, link: deezerLink({ ...s, deezer: db.prepare('SELECT deezer FROM song WHERE id = ?').get(s.id).deezer }) })),
     laeuft: mitStatus('laeuft')[0] || null, gespielt: mitStatus('gespielt'),
+    playlists: db.prepare('SELECT p.id, p.dienst, p.name, COUNT(t.id) AS anzahl FROM playlist p JOIN playlisttitel t ON t.playlist = p.id GROUP BY p.id ORDER BY p.zeit').all(), deezerprofil: Boolean(lesen('deezerprofil', '')),
     fotoliste: db.prepare('SELECT id, name, text, sichtbar, zeit FROM foto ORDER BY zeit DESC').all(),
-    spotify: { eingerichtet: spotify.eingerichtet, verbunden: spotify.verbunden(ablage), https: eigeneAdresse(req).startsWith('https://'), link: lesen('spotify', {}).link || null },
+    spotify: { eingerichtet: spotify.eingerichtet, verbunden: spotify.verbunden(ablage), darfListen: spotify.darfListen(ablage), https: eigeneAdresse(req).startsWith('https://'), link: lesen('spotify', {}).link || null },
   };
 }
 
@@ -175,6 +182,7 @@ const ADMIN = {
     else if (d.aktion === 'loeschen') { if (db.prepare('DELETE FROM foto WHERE id = ?').run(d.id).changes) rmSync(fotoWeg(d.id), { force: true }); }
     else throw new Fehler(400, 'Unbekannte Aktion.');
   },
+  playlistweg(d) { db.prepare('DELETE FROM playlist WHERE id = ?').run(d.id); },
   leeren() {
     db.exec('DELETE FROM stimme; DELETE FROM song');
     for (const f of db.prepare('SELECT id FROM foto').all()) rmSync(fotoWeg(f.id), { force: true });
@@ -215,14 +223,13 @@ async function bearbeiten(req, res) {
     }
     if (weg === '/api/suche') {
       const gast = gastHolen(req, res), q = text(url.searchParams.get('q'), 80);
-      if (q.length < 2) return antwort(res, { treffer: markieren(VORSCHLAEGE, gast).filter((t) => t.status === 'neu' || t.status === 'offen') });
+      if (q.length < 2) return antwort(res, { treffer: markieren(einmal(vorschlaege()).slice(0, 150), gast).filter((t) => t.status === 'neu' || t.status === 'offen').slice(0, 60) });
       const n = (suchzaehler.get(gast) || 0) + 1; suchzaehler.set(gast, n);
       if (n > 60) throw new Fehler(429, 'Kurz durchatmen, gleich geht die Suche weiter.');
-      const wort = q.toLowerCase(), da = markieren([...rangliste(), ...VORSCHLAEGE].filter((s) => `${s.titel} ${s.interpret}`.toLowerCase().includes(wort)), gast);
+      const wort = q.toLowerCase(), da = markieren([...rangliste(), ...vorschlaege()].filter((s) => `${s.titel} ${s.interpret}`.toLowerCase().includes(wort)).slice(0, 40), gast);
       let neu = [], ausfall = false;
       try { neu = markieren(await suchen(q), gast); } catch (e) { console.warn('Suche:', e.message); ausfall = true; }
-      const gesehen = new Set(), treffer = [...da, ...neu].filter((t) => { const s = schluessel(t.titel, t.interpret); return !gesehen.has(s) && gesehen.add(s); });
-      return antwort(res, { treffer: treffer.slice(0, 12), ausfall });
+      return antwort(res, { treffer: einmal([...da.slice(0, 8), ...neu]).slice(0, 14), ausfall });
     }
     if (weg === '/api/wand') {
       const p = einstellungen(), songs = rangliste();
@@ -231,6 +238,11 @@ async function bearbeiten(req, res) {
     if (weg === '/api/admin/stand') {
       if (!istAdmin(req)) return antwort(res, { angemeldet: false, kennwortFehlt: !KENNWORT }, 401);
       return antwort(res, { angemeldet: true, ...adminStand(req) });
+    }
+    if (weg === '/api/admin/konto' || weg === '/api/admin/playlisttitel') {
+      if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');
+      if (weg.endsWith('titel')) return antwort(res, { titel: db.prepare('SELECT id, titel, interpret, deezer FROM playlisttitel WHERE playlist = ? ORDER BY pos').all(Number(url.searchParams.get('id')) || 0).map((t) => ({ ...t, link: deezerLink(t) })) });
+      try { return antwort(res, { playlists: await playlists.ausKonto(ablage, url.searchParams.get('dienst')) }); } catch (e) { throw new Fehler(502, e.message); }
     }
     if (weg.startsWith('/api/spotify/')) {
       if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');
@@ -270,9 +282,21 @@ async function bearbeiten(req, res) {
     if (was === 'spotify') {
       try { return antwort(res, await spotify.abgleichen(ablage)); } catch (e) { throw new Fehler(502, e.message); }
     }
+    if (was === 'playlist') {
+      try { return antwort(res, await playlists.laden(ablage, d)); } catch (e) { throw new Fehler(502, e.message); }
+    }
+    if (was === 'deezerprofil') {
+      let p;
+      try { p = await playlists.linkLesen(String(d.link || '')); } catch { p = null; }
+      if (!p?.profil) throw new Fehler(400, 'Das ist kein Link zu einem Deezer-Profil.');
+      merken('deezerprofil', p.kennung);
+      return antwort(res, { ok: true });
+    }
     if (was === 'abspielen') {
-      const lied = db.prepare('SELECT * FROM song WHERE id = ?').get(Number(d.id) || 0);
+      const ausListe = d.titel && db.prepare('SELECT titel, interpret FROM playlisttitel WHERE id = ?').get(Number(d.titel) || 0);
+      const lied = db.prepare('SELECT * FROM song WHERE id = ?').get(ausListe ? wuenschen(ausListe) : Number(d.id) || 0);
       if (!lied) throw new Fehler(404, 'Dieses Lied steht nicht mehr auf der Liste.');
+      if (d.nurmerken) { ADMIN.song({ id: lied.id, aktion: 'spielen' }); return antwort(res, { ok: true }); } // Deezer spielt im eigenen Fenster
       let geraet;
       try { geraet = await spotify.abspielen(ablage, lied, einstellungen().geraet); } catch (e) { throw new Fehler(502, e.message); }
       ADMIN.song({ id: lied.id, aktion: 'spielen' }); // erst wenn es wirklich läuft, verschwindet es aus der Rangliste
@@ -289,7 +313,7 @@ export const server = createServer((req, res) => {
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('x-frame-options', 'SAMEORIGIN');
   res.setHeader('referrer-policy', 'same-origin');
-  res.setHeader('content-security-policy', "default-src 'self'; img-src 'self' blob: https://*.dzcdn.net https://*.mzstatic.com; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
+  res.setHeader('content-security-policy', "default-src 'self'; img-src 'self' blob: https://*.dzcdn.net https://*.mzstatic.com https://*.scdn.co; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
   bearbeiten(req, res).catch((e) => {
     if (!e.status) console.error(e);
     if (res.headersSent) return res.destroy();

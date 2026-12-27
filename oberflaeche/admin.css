@@ -6,6 +6,11 @@ header{display:flex;flex-wrap:wrap;gap:28px 48px;padding:32px max(20px,calc((100
 #dienst{align-items:center}#dienst button.an{background:var(--tinte);border-color:var(--tinte);color:#fff}
 #spielort:empty,#spotify:empty{display:none}#spielort p{margin:0}
 select{height:48px;max-width:100%;padding:0 12px;border:2px solid var(--tinte);border-radius:14px;background:#fff;color:var(--tinte);font:500 17px Figtree,sans-serif}
+h3{margin:8px 0 0;font-size:18px;font-weight:800}section p{margin:0}
+#linkform,#profilform{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+textarea{width:100%;padding:12px 14px;border:2px solid var(--tinte);border-radius:14px;background:#fff;color:var(--tinte);font:500 17px/1.4 Figtree,sans-serif;resize:vertical}
+#konto:empty{display:none}#konto{max-height:420px;overflow-y:auto}
+#playlists details>div{max-height:420px;overflow-y:auto}
 #modi small{font-size:15px;font-weight:500}
 #modi button.an,#takte button.an{background:var(--tinte);border-color:var(--tinte);color:#fff}
 #takte{display:flex;flex-wrap:wrap;align-items:center;gap:10px}

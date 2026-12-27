@@ -16,6 +16,12 @@ export function oeffnen(ordner) {
       song INTEGER NOT NULL REFERENCES song(id) ON DELETE CASCADE, gast TEXT NOT NULL, zeit INTEGER NOT NULL, PRIMARY KEY (song, gast));
     CREATE TABLE IF NOT EXISTS foto (
       id TEXT PRIMARY KEY, gast TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, sichtbar INTEGER NOT NULL, zeit INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS playlist (
+      id INTEGER PRIMARY KEY, dienst TEXT NOT NULL, kennung TEXT NOT NULL, name TEXT NOT NULL, zeit INTEGER NOT NULL, UNIQUE (dienst, kennung));
+    CREATE TABLE IF NOT EXISTS playlisttitel (
+      id INTEGER PRIMARY KEY, playlist INTEGER NOT NULL REFERENCES playlist(id) ON DELETE CASCADE, pos INTEGER NOT NULL, schluessel TEXT NOT NULL,
+      titel TEXT NOT NULL, interpret TEXT NOT NULL, deezer TEXT, spotify TEXT, cover TEXT, UNIQUE (playlist, schluessel));
+    CREATE INDEX IF NOT EXISTS playlisttitel_schluessel ON playlisttitel (schluessel);
     CREATE TABLE IF NOT EXISTS einstellung (name TEXT PRIMARY KEY, wert TEXT NOT NULL);
   `);
   const holen = db.prepare('SELECT wert FROM einstellung WHERE name = ?');

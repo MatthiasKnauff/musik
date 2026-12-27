@@ -7,11 +7,12 @@ const ID = process.env.SPOTIFY_CLIENT_ID || '';
 const GEHEIM = process.env.SPOTIFY_CLIENT_SECRET || '';
 export const eingerichtet = Boolean(ID && GEHEIM);
 const RECHTE = 'playlist-modify-private user-read-playback-state user-modify-playback-state';
+const LISTEN = 'playlist-read-private playlist-read-collaborative';
 let zustand = '', zugang = null;
 
 export function anmeldeadresse(rueckweg) {
   zustand = randomBytes(16).toString('hex');
-  return `${KONTO}/authorize?` + new URLSearchParams({ client_id: ID, response_type: 'code', redirect_uri: rueckweg, scope: RECHTE, state: zustand });
+  return `${KONTO}/authorize?` + new URLSearchParams({ client_id: ID, response_type: 'code', redirect_uri: rueckweg, scope: `${RECHTE} ${LISTEN}`, state: zustand });
 }
 
 async function schluessel(felder) {
@@ -32,9 +33,11 @@ export async function angemeldet(ablage, code, state, rueckweg) {
 }
 
 // Wer sich vor dem Abspielen-Knopf verbunden hat, dem fehlen Rechte: dann einmal neu verbinden.
-export const verbunden = (ablage) => { const k = ablage.lesen('spotify', {}); return Boolean(k.refresh) && RECHTE.split(' ').every((r) => (k.rechte || '').split(' ').includes(r)); };
+const darf = (ablage, rechte) => { const k = ablage.lesen('spotify', {}); return Boolean(k.refresh) && rechte.split(' ').every((r) => (k.rechte || '').split(' ').includes(r)); };
+export const verbunden = (ablage) => darf(ablage, RECHTE);
+export const darfListen = (ablage) => darf(ablage, LISTEN);
 
-async function ruf(ablage, weg, methode = 'GET', daten) {
+export async function ruf(ablage, weg, methode = 'GET', daten) {
   if (!verbunden(ablage)) throw new Error('Bitte zuerst mit Spotify verbinden.');
   if (!zugang || zugang.bis < Date.now()) {
     const konto = ablage.lesen('spotify', {});

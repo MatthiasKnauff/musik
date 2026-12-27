@@ -35,6 +35,19 @@
     <div class="reihe"><button class="rand" id="kopieren">Liste als Text kopieren</button></div>
     <details><summary>Schon gespielt (<span id="gespieltzahl">0</span>)</summary><div id="gespielt"></div></details>
     <div id="spotify"></div>
+    <h2>Playlists</h2>
+    <p class="wer">Lieder aus Playlists sehen die Gäste als Vorschläge. In die Rangliste kommen sie erst mit einer Stimme.</p>
+    <form id="linkform">
+      <label for="link"><b>Link zu einer Playlist von Deezer oder Spotify</b></label>
+      <textarea id="link" rows="2" placeholder="https://" required></textarea>
+      <p class="wer">Geht auch: eine Liste als Text, je Zeile „Interpret - Titel“.</p>
+      <button>Playlist laden</button>
+    </form>
+    <h3>Aus meinem Konto</h3>
+    <div class="reihe"><button class="rand" data-konto="spotify">Meine Spotify-Playlists</button><button class="rand" data-konto="deezer">Meine Deezer-Playlists</button></div>
+    <div id="konto"></div>
+    <h3>Geladen</h3>
+    <div id="playlists"></div>
   </section>
   <section>
     <h2>Partyfotos</h2>
