@@ -6,7 +6,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-let deezerAus = false; const spotifyRufe = []; let geraete = [], spielt = {}; const schlange = [];
+let deezerAus = false; const spotifyRufe = []; let geraete = [], spielt = {}; const schlange = [], lautstaerken = [];
 const katalog = [['September', 'Earth, Wind & Fire'], ['Waterloo', 'ABBA'], ['Fernando', 'ABBA']].map(([name, wer]) => ({ uri: 'spotify:track:' + name, name, artists: [{ name: wer }], duration_ms: 200000 }));
 const dienste = createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'); let k = ''; for await (const t of req) k += t;
@@ -33,6 +33,7 @@ const dienste = createServer(async (req, res) => {
   if (u.pathname === '/me/player') return j(spielt);
   if (u.pathname === '/me/player/queue') { schlange.push(u.searchParams.get('uri')); res.writeHead(204); return res.end(); }
   if (u.pathname === '/me/player/pause') { spielt = { ...spielt, is_playing: false }; res.writeHead(204); return res.end(); }
+  if (u.pathname === '/me/player/volume') { lautstaerken.push(Number(u.searchParams.get('volume_percent'))); spielt.device.volume_percent = lautstaerken.at(-1); res.writeHead(204); return res.end(); }
   if (u.pathname === '/me/player/next') { schlange.shift(); res.writeHead(204); return res.end(); }
   if (u.pathname === '/me/player/repeat') { spotifyRufe.pop(); res.writeHead(204); return res.end(); }
   if (u.pathname === '/me/playlists') return j({ id: 'liste', external_urls: { spotify: 'https://open.spotify.com/playlist/liste' } }, 201);
@@ -41,7 +42,7 @@ const dienste = createServer(async (req, res) => {
 });
 await new Promise((r) => dienste.listen(0, r));
 const basis = `http://127.0.0.1:${dienste.address().port}`;
-Object.assign(process.env, { AUTOMATIK_TAKT: '20', AUTOMATIK_ANLAUF: '40', PORT: '0', DATEN: mkdtempSync(join(tmpdir(), 'silvester-')), ADMIN_KENNWORT: 'geheim', DEEZER_API: basis, APPLE_API: basis, SPOTIFY_KONTO: basis, SPOTIFY_API: basis, SPOTIFY_CLIENT_ID: 'a', SPOTIFY_CLIENT_SECRET: 'b' });
+Object.assign(process.env, { AUTOMATIK_TAKT: '20', AUTOMATIK_ANLAUF: '40', BLENDE: '60', PORT: '0', DATEN: mkdtempSync(join(tmpdir(), 'silvester-')), ADMIN_KENNWORT: 'geheim', DEEZER_API: basis, APPLE_API: basis, SPOTIFY_KONTO: basis, SPOTIFY_API: basis, SPOTIFY_CLIENT_ID: 'a', SPOTIFY_CLIENT_SECRET: 'b' });
 const { server } = await import('../src/server.js');
 if (!server.listening) await new Promise((r) => server.once('listening', r));
 const app = `http://127.0.0.1:${server.address().port}`;
@@ -252,6 +253,29 @@ test('DJ: Start, Pause, Vor und Zurück', async () => {
   await warte('Pause direkt in Spotify', async () => (await st()).pausiert);
   await admin('/api/admin/song', { id: (await st()).laeuft.id, aktion: 'entfernen' });
   for (const l of (await st()).playlist) await admin('/api/admin/song', { id: l.id, aktion: 'entfernen' });
+  for (const p of (await st()).playlists) await admin('/api/admin/playlistweg', { id: p.id });
+});
+test('Spotify: beim Wechsel aus- und einblenden, die Lautstärke kommt immer zurück', async () => {
+  const st = async () => (await admin('/api/admin/stand')).j, tu = (aktion) => admin('/api/admin/steuern', { aktion });
+  const warte = async (was, f) => { for (let i = 0; i < 100; i++) { if (await f()) return; await new Promise((r) => setTimeout(r, 20)); } assert.fail(was + ' ' + lautstaerken); };
+  await admin('/api/admin/leeren', {}); await admin('/api/admin/playlist', { text: 'ABBA - Waterloo\nABBA - Fernando' });
+  await admin('/api/admin/einstellung', { geraet: null }); geraete = [{ id: 'l', name: 'Laptop', is_active: true }];
+  const box = { id: 'l', name: 'Laptop', supports_volume: true, volume_percent: 60 };
+  spielt = { is_playing: true, progress_ms: 50000, item: katalog[1], device: box };
+  assert.equal((await tu('vor')).status, 200); assert.deepEqual(lautstaerken.slice(0, 6), [50, 40, 30, 20, 10, 0]); // das neue Lied beginnt leise
+  assert.ok(lautstaerken.length < 12); // die Antwort wartet nicht auf das Einblenden
+  assert.equal((await tu('vor')).status, 200); // mitten im Einblenden noch einmal: 60 bleibt das Ziel
+  await warte('wieder laut', () => lautstaerken.at(-1) === 60); assert.equal(Math.max(...lautstaerken), 60);
+  await new Promise((r) => setTimeout(r, 100));
+  lautstaerken.length = 0; geraete = []; assert.equal((await tu('zurueck')).status, 502); // Start misslingt: das alte Lied wird wieder laut
+  await warte('nach Fehler laut', () => lautstaerken.at(-1) === 60 && lautstaerken.includes(0));
+  geraete = [{ id: 'l', name: 'Laptop', is_active: true }]; await new Promise((r) => setTimeout(r, 100));
+  lautstaerken.length = 0; spielt = { ...spielt, device: { ...box, supports_volume: false } }; await tu('zurueck');
+  await admin('/api/admin/einstellung', { blenden: false }); spielt = { ...spielt, device: box }; await tu('zurueck');
+  assert.equal(lautstaerken.length, 0); // Gerät ohne Lautstärke, und abgeschaltet
+  await admin('/api/admin/einstellung', { blenden: true });
+  const { laeuft } = await st(); if (laeuft) await admin('/api/admin/song', { id: laeuft.id, aktion: 'entfernen' });
+  for (const l of [...(await st()).playlist, ...(await st()).gespielt]) await admin('/api/admin/song', { id: l.id, aktion: 'entfernen' });
   for (const p of (await st()).playlists) await admin('/api/admin/playlistweg', { id: p.id });
 });
 test('DJ: Vor und Zurück mit Deezer', async () => {

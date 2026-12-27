@@ -25,7 +25,7 @@ const db = { prepare: (q) => ablage.db.prepare(q), exec: (q) => ablage.db.exec(q
 if (!process.env.ADRESSE) subdomain.setzeHauptadresse(haupt.lesen('hauptadresse', ''));
 if (!haupt.lesen('geheim')) haupt.merken('geheim', randomBytes(32).toString('hex'));
 
-const VORGABE = { modus: 'wechsel', takt: 30, wuensche: true, fotos: true, freigabe: false, dienst: 'deezer', geraet: null, automatik: true };
+const VORGABE = { modus: 'wechsel', takt: 30, wuensche: true, fotos: true, freigabe: false, dienst: 'deezer', geraet: null, automatik: true, blenden: true };
 const einstellungen = () => ({ ...VORGABE, ...lesen('party', {}) });
 
 class Fehler extends Error { constructor(status, text) { super(text); this.status = status; } }
@@ -216,7 +216,7 @@ function adminStand(req) {
 
 const PRUEFEN = {
   modus: (w) => ['wechsel', 'liste', 'fotos', 'countdown'].includes(w), takt: (w) => [15, 30, 60, 120].includes(w),
-  wuensche: (w) => typeof w === 'boolean', automatik: (w) => typeof w === 'boolean', fotos: (w) => typeof w === 'boolean', dienst: (w) => ['deezer', 'spotify'].includes(w),
+  wuensche: (w) => typeof w === 'boolean', automatik: (w) => typeof w === 'boolean', blenden: (w) => typeof w === 'boolean', fotos: (w) => typeof w === 'boolean', dienst: (w) => ['deezer', 'spotify'].includes(w),
   geraet: (w) => w === null || (typeof w?.id === 'string' && typeof w?.name === 'string' && w.id.length < 200 && w.name.length < 200), freigabe: (w) => typeof w === 'boolean',
 };
 const ADMIN = {
@@ -266,7 +266,7 @@ const uebernehmen = (kennung) => { const wo = spielt(), vorher = haupt.lesen(wo,
 const dran = () => [null, ablage.kennung].includes(haupt.lesen(spielt(), null));
 const neuerSpieler = () => automatik({
   ablage, dran, uebernehmen: () => { const vorher = uebernehmen(ablage.kennung); return () => uebernehmen(vorher); }, kandidaten, geraet: () => einstellungen().geraet,
-  an: () => { const p = einstellungen(); return dran() && p.dienst === 'spotify' && spotify.verbunden(ablage); }, automatisch: () => einstellungen().automatik,
+  an: () => { const p = einstellungen(); return dran() && p.dienst === 'spotify' && spotify.verbunden(ablage); }, automatisch: () => einstellungen().automatik, blenden: () => einstellungen().blenden,
   zuletzt: () => db.prepare("SELECT * FROM song WHERE status = 'gespielt' AND spotify IS NOT '' ORDER BY gespielt DESC LIMIT 20").all(),
   laeuftJetzt: () => db.prepare("SELECT * FROM song WHERE status = 'laeuft'").get(),
   alsLaufend: (id) => ADMIN.song({ id, aktion: 'spielen' }), alsFertig: (id) => ADMIN.song({ id, aktion: 'fertig' }),

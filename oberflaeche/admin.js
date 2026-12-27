@@ -58,7 +58,7 @@ function zeichnen() {
   const k = s.spotify, mitSpotify = s.dienst === 'spotify';
   setze('#dienst', '<b>Abspielen mit</b>' + [['deezer', 'Deezer'], ['spotify', 'Spotify']].map(([w, n]) => `<button data-dienst="${w}" aria-pressed="${s.dienst === w}" class="rand ${s.dienst === w ? 'an' : ''}">${n}</button>`).join(''));
   const wahl = [...geraete]; if (s.geraet && !wahl.some((g) => g.name === s.geraet.name)) wahl.push({ ...s.geraet, fehlt: true });
-  const weiter = `<label class="schalter"><input type="checkbox" id="automatik" ${s.automatik ? 'checked' : ''}> Automatisch weiter: erst die Playlist, dann die Wünsche nach Stimmen</label>`;
+  const weiter = `<label class="schalter"><input type="checkbox" id="automatik" ${s.automatik ? 'checked' : ''}> Automatisch weiter: erst die Playlist, dann die Wünsche nach Stimmen</label><label class="schalter"><input type="checkbox" id="blenden" ${s.blenden ? 'checked' : ''}> Beim Liedwechsel von Hand aus- und einblenden</label>`;
   setze('#spielort', !mitSpotify ? '<p class="wer">Deezer spielt ganze Lieder nur in seinem eigenen Fenster. Vor und Zurück wechseln dort das Lied, Pause drückst du im Deezer-Fenster. Alles von hier aus steuern und automatisch weiter geht nur mit Spotify.</p>' : !k.eingerichtet ? '<p>In der Deploy-Automatik fehlen noch SPOTIFY_CLIENT_ID und SPOTIFY_CLIENT_SECRET.</p>'
     : !k.verbunden ? (k.https ? `<a class="knopf" href="${WURZEL}/api/spotify/verbinden">Mit Spotify verbinden</a>` : '<p>Verbinden geht nur über die https-Adresse, also auf dem Produktivserver.</p>')
     : `<label for="geraet"><b>Gerät</b></label><div class="reihe"><select id="geraet"><option value="">Das gerade aktive</option>${wahl.map((g) => `<option value="${esc(g.name)}" ${s.geraet?.name === g.name ? 'selected' : ''}>${esc(g.name)}${g.fehlt ? ' (nicht erreichbar)' : ''}</option>`).join('')}</select><button class="rand" id="geraetesuchen">Geräte suchen</button></div>${geraete.length ? '' : '<p class="wer">Kein Gerät gefunden. Öffne Spotify dort, wo die Musik laufen soll, und such noch einmal.</p>'}${weiter}`);
@@ -174,7 +174,7 @@ document.addEventListener('click', async (e) => {
   if (k.id === 'kopieren') navigator.clipboard.writeText(s.songs.map((l) => `${l.interpret} - ${l.titel}`).join('\n')).then(() => melden('Die Liste ist kopiert.'), () => melden('Kopieren geht nur über https.'));
   if (k.id === 'leeren' && bestaetigt(k, 'Wirklich alles löschen?')) { if (await tun('leeren', {})) melden('Alles ist leer.'); }
 });
-$('#spielort').addEventListener('change', (e) => { if (e.target.id === 'automatik') return tun('einstellung', { automatik: e.target.checked }); const g = geraete.find((x) => x.name === e.target.value); tun('einstellung', { geraet: g ? { id: g.id, name: g.name } : null }); });
+$('#spielort').addEventListener('change', (e) => { if (['automatik', 'blenden'].includes(e.target.id)) return tun('einstellung', { [e.target.id]: e.target.checked }); const g = geraete.find((x) => x.name === e.target.value); tun('einstellung', { geraet: g ? { id: g.id, name: g.name } : null }); });
 $('#wuensche').addEventListener('change', (e) => tun('einstellung', { wuensche: e.target.checked }));
 $('#fotosoffen').addEventListener('change', (e) => tun('einstellung', { fotos: e.target.checked }));
 $('#freigabe').addEventListener('change', (e) => tun('einstellung', { freigabe: e.target.checked }));
