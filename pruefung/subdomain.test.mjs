@@ -3,6 +3,8 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, request } from 'node:http';
 import { createSocket } from 'node:dgram';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -63,6 +65,17 @@ test('Prüft, ob der Name frei ist', async () => {
   assert.match(await frei('woanders'), /anderen Server/); assert.match(await frei('nichts'), /keinen DNS-Eintrag/);
   assert.match(await frei('silvester'), /vergeben/);
   assert.equal((await neu('cloud')).status, 400); assert.equal(eintraege.length, 2);
+});
+test('Sagt genau, woran der Zugang scheitert', async () => {
+  const zugang = async () => (await ruf(HAUPT, '/api/veranstaltungen/zugang')).j;
+  assert.deepEqual(await zugang(), { hinweis: '', fehler: '' });
+  const frisch = async (env) => { // eigener Prozess, die Werte werden beim Start gelesen
+    const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', "const s = await import('./src/subdomain.js'); console.log(s.hindernis || await s.zugang())"], { env: { ...process.env, ...env } });
+    return stdout.trim();
+  };
+  const [ohne, test, adresse, falsch, weg, gut, blind] = await Promise.all([frisch({ PROXY_EMAIL: '', PROXY_KENNWORT: '' }), frisch({ APP_ENV: 'test' }), frisch({ ADRESSE: '' }), frisch({ PROXY_KENNWORT: 'x' }), frisch({ PROXY_URL: '127.0.0.1:1' }), frisch({}), frisch({ ADRESSE: 'https://fehlt.beispiel.de' })]);
+  assert.match(ohne, /noch PROXY_EMAIL, PROXY_KENNWORT\.$/); assert.match(test, /Testserver/); assert.match(adresse, /ADRESSE/);
+  assert.match(falsch, /nimmt die Anmeldung nicht an/); assert.match(weg, /antwortet nicht unter http:\/\/127\.0\.0\.1:1/); assert.equal(gut, ''); assert.match(blind, /keinen Eintrag/);
 });
 test('Subdomain einrichten: Eintrag wie die Hauptadresse, eigene Daten', async () => {
   assert.equal((await neu('rose')).status, 200);

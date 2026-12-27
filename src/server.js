@@ -392,6 +392,10 @@ async function bearbeiten(req, res, url, weg) {
       if (!istAdmin(req)) return antwort(res, { angemeldet: false, kennwortFehlt: !KENNWORT }, 401);
       return antwort(res, { angemeldet: true, ...adminStand(req) });
     }
+    if (weg === '/api/veranstaltungen/zugang') {
+      if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');
+      return antwort(res, { hinweis: subdomain.hindernis, fehler: subdomain.eingerichtet ? await subdomain.zugang() : '' });
+    }
     if (weg === '/api/veranstaltungen/frei') {
       if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');
       return antwort(res, { grund: await belegt(url.searchParams.get('kennung') || '') });

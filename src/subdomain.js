@@ -3,10 +3,15 @@
 import { Resolver } from 'node:dns/promises';
 
 const PROXY = (process.env.PROXY_URL || '').trim().replace(/\/+$/, '').replace(/^(?!https?:\/\/)(?=.)/, 'http://'); // meist eine lokale Adresse wie 192.168.1.20:81
-const EMAIL = process.env.PROXY_EMAIL || '', KENNWORT = process.env.PROXY_KENNWORT || '';
+const EMAIL = (process.env.PROXY_EMAIL || '').trim(), KENNWORT = process.env.PROXY_KENNWORT || '';
 const HAUPT = /^https:\/\/([a-z0-9-]+\.([a-z0-9-]+(?:\.[a-z0-9-]+)+))\/?$/.exec((process.env.ADRESSE || '').toLowerCase()) || []; // silvester.knauff.info -> knauff.info
 export const basis = HAUPT[2] || '';
-export const eingerichtet = Boolean(basis && PROXY && EMAIL && KENNWORT);
+const fehlt = Object.entries({ PROXY_URL: PROXY, PROXY_EMAIL: EMAIL, PROXY_KENNWORT: KENNWORT }).filter(([, w]) => !w).map(([n]) => n);
+// Der Testserver bekommt keine: Der Eintrag nach dem Vorbild der Hauptadresse würde auf den Produktivserver zeigen.
+export const hindernis = process.env.APP_ENV === 'test' ? 'Das ist der Testserver, hier liegen neue Veranstaltungen hinter seiner Adresse. Eigene Subdomains gibt es auf dem Produktivserver.'
+  : !basis ? 'Für eigene Subdomains fehlt in der Deploy-Automatik beim Produktivserver ADRESSE, zum Beispiel https://silvester.knauff.info.'
+  : fehlt.length ? `Für eigene Subdomains fehlt in der Deploy-Automatik beim Produktivserver noch ${fehlt.join(', ')}.` : '';
+export const eingerichtet = !hindernis;
 export const adresseFuer = (kennung) => `${kennung}.${basis}`;
 
 const namen = new Resolver({ timeout: 3000, tries: 2 });
@@ -23,7 +28,7 @@ let marke = null;
 async function ruf(weg, methode = 'GET', daten, erneut = true) {
   const senden = async (w, m, d, kopf = {}) => {
     try { return await fetch(PROXY + '/api' + w, { method: m, signal: AbortSignal.timeout(m === 'POST' && w !== '/tokens' ? 180000 : 10000), body: d && JSON.stringify(d), headers: { 'content-type': 'application/json', ...kopf } }); }
-    catch { throw new Error('Der Proxy Manager antwortet nicht.'); }
+    catch { throw new Error(`Der Proxy Manager antwortet nicht unter ${PROXY}.`); }
   };
   if (!marke || marke.bis < Date.now()) {
     const r = await senden('/tokens', 'POST', { identity: EMAIL, secret: KENNWORT });
@@ -44,6 +49,9 @@ const hauptEintrag = async () => {
   if (!e) throw new Error(`Der Proxy Manager zeigt keinen Eintrag für ${HAUPT[1]}. Das Konto braucht Sicht auf alle Einträge.`);
   return e;
 };
+
+// Leer heißt: Anmeldung und Rechte stimmen.
+export const zugang = () => hauptEintrag().then(() => '', (e) => e.message);
 
 // Leer heißt frei. Sonst steht da, warum es nicht geht.
 export async function belegt(kennung) {

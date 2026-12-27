@@ -1,5 +1,5 @@
 import { $, esc, api } from './gemeinsam.js';
-let s = null, uhr, offen = null, eigene = false; // offen: gerade bearbeitete Veranstaltung, eigene: Adresse selbst getippt
+let geprueft = false, s = null, uhr, offen = null, eigene = false; // offen: gerade bearbeitete Veranstaltung, eigene: Adresse selbst getippt
 function melden(t) { const m = $('#meldung'); m.textContent = t; m.hidden = false; clearTimeout(uhr); uhr = setTimeout(() => { m.hidden = true; }, 4500); }
 
 async function laden() {
@@ -7,7 +7,14 @@ async function laden() {
     if (e.status !== 401) return s || melden(e.message);
     $('#seite').hidden = true; $('#anmelden').hidden = false; $('#ohne').hidden = !e.daten.kennwortFehlt; return;
   }
-  $('#anmelden').hidden = true; $('#seite').hidden = false; zeichnen();
+  $('#anmelden').hidden = true; $('#seite').hidden = false; zeichnen(); if (!geprueft) zugang();
+}
+async function zugang() { // sagt genau, woran eigene Subdomains gerade scheitern
+  geprueft = true;
+  try {
+    const { hinweis, fehler } = await api('veranstaltungen/zugang'), z = $('#zugang');
+    z.textContent = hinweis || (fehler && 'Eigene Subdomains gehen gerade nicht. ' + fehler); z.hidden = !z.textContent; z.classList.toggle('nein', Boolean(fehler));
+  } catch { geprueft = false; }
 }
 async function tun(was, daten) {
   try { s.veranstaltungen = (await api('veranstaltungen/' + was, daten)).veranstaltungen; zeichnen(); return true; }
@@ -35,7 +42,7 @@ function zeichnen() {
   setze('#liste', da.map(fest).join('') || '<p>Gerade ist keine Veranstaltung offen.</p>');
   setze('#beendet', alt.map(fest).join(''));
   $('#alte').hidden = !alt.length; $('#altezahl').textContent = alt.length;
-  $('#vorn').textContent = s.basis ? '' : s.grundadresse + '/'; $('#hinten').textContent = s.basis ? '.' + s.basis : ''; $('#ohnesub').hidden = Boolean(s.basis);
+  $('#vorn').textContent = s.basis ? '' : s.grundadresse + '/'; $('#hinten').textContent = s.basis ? '.' + s.basis : '';
   $('#version').textContent = `${s.test ? 'Testserver, ' : ''}Version ${s.version}`;
 }
 

@@ -21,4 +21,4 @@ main{max-width:1140px;margin:auto;padding:32px 20px 80px;display:flex;flex-direc
 .bearbeiten{display:grid;grid-template-columns:2fr 1fr auto auto;gap:12px;align-items:end}
 summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer;text-decoration:underline}
 @media(max-width:860px){#neu,.bearbeiten{grid-template-columns:1fr}.fest .qr{width:88px;height:88px}.fest{gap:16px}}
-#hinten{padding-right:14px}#frei,#ohnesub{margin:10px 0 0;font-weight:700}#frei:empty{display:none}#frei.ja{color:#0b524d}#frei.nein{color:#96221a}
+#hinten{padding-right:14px}#frei,#zugang{margin:10px 0 0;font-weight:700}#frei:empty{display:none}#frei.ja{color:#0b524d}#frei.nein,#zugang.nein{color:#96221a}
