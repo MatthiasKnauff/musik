@@ -436,6 +436,14 @@ async function allein(kennung, tun) {
   try { return await tun(); } finally { inArbeit.delete(kennung); }
 }
 const klage = (t) => { throw new Fehler(400, t); };
+// Wer einen Zugang bekommt, erhält Benutzername, Passwort und Links per Mail. Das Ergebnis steht auf der Admin-Seite.
+async function zugangSchicken(an, betreff, text) {
+  if (!mail.eingerichtet) return { ok: false, text: `Keine Mail an ${an}: Der Mailversand ist noch nicht eingerichtet. Bitte gib die Zugangsdaten selbst weiter.` };
+  try { await mail.senden(an, betreff, text); return { ok: true, text: `Die Zugangsdaten sind per Mail an ${an} unterwegs.` }; } catch (e) {
+    console.error('Mail:', e.message); return { ok: false, text: `Die Mail an ${an} ging nicht raus. Bitte gib die Zugangsdaten selbst weiter.` };
+  }
+}
+const zugangsdaten = (an, passwort) => `Benutzername: ${an}\nPasswort: ${passwort}\n`;
 const VERANSTALTUNG = {
   async neu(d) {
     const kennung = String(d.kennung || ''), v = { ...angaben(d), zugang: await zugangAus(d, null, klage) }, fehler = await belegt(kennung);
@@ -645,9 +653,10 @@ async function bearbeiten(req, res, url, weg) {
   if (weg === '/api/admin/abmelden') { await daten(req); keks('admin', '', 0); return antwort(res, { ok: true }); }
   if (weg === '/api/veranstaltungen/konto') {
     if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');
-    const z = await zugangAus(await daten(req), adminKonto(), klage);
+    const d = await daten(req), bisher = adminKonto(), z = await zugangAus(d, bisher, klage);
     haupt.merken('adminkonto', z); keks('admin', kontoMarke(z)); // andere Geräte melden sich damit neu an
-    return antwort(res, { konto: z.mail });
+    const post = bisher ? null : await zugangSchicken(z.mail, 'Dein Zugang zu Music', `Hallo,\n\ndein Benutzer für die Admin-Seite ist eingerichtet.\n\n${zugangsdaten(z.mail, d.passwort)}\nAdmin-Seite: ${grundadresse(req)}/admin\n\nDamit kommst du auch auf jede DJ-Seite. Dein Passwort kannst du auf der Admin-Seite unter „Zugang ändern“ ändern.\n`);
+    return antwort(res, { konto: z.mail, post });
   }
   if (weg.startsWith('/api/veranstaltungen/')) {
     if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');
@@ -655,7 +664,9 @@ async function bearbeiten(req, res, url, weg) {
     if (!Object.hasOwn(VERANSTALTUNG, was)) throw new Fehler(404, 'Diese Aktion gibt es nicht.');
     if (was !== 'neu' && !v) throw new Fehler(404, 'Diese Veranstaltung gibt es nicht.');
     await VERANSTALTUNG[was](d, v);
-    return antwort(res, { veranstaltungen: uebersicht(req) });
+    const veranstaltungen = uebersicht(req), n = (was === 'neu' || was === 'aendern') && d.passwort && veranstaltungen.find((x) => x.kennung === d.kennung); // ohne neues Passwort gibt es nichts zu verschicken
+    const post = n ? await zugangSchicken(n.mail, `Dein Zugang zu ${n.name}`, `Hallo,\n\ndein Zugang für „${n.name}“ am ${n.datum.split('-').reverse().join('.')} ist eingerichtet.\n\n${zugangsdaten(n.mail, d.passwort)}\nDJ-Seite, hier meldest du dich an: ${n.adresse}/dj\nBeamer: ${n.adresse}/wand\nFür deine Gäste: ${n.adresse}\n\nHast du das Passwort vergessen, bekommst du auf der DJ-Seite ein neues per Mail.\n`) : null;
+    return antwort(res, { veranstaltungen, post });
   }
   if (weg.startsWith('/api/admin/')) {
     if (!istDj(req)) throw new Fehler(401, 'Bitte anmelden.');

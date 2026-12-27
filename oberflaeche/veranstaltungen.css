@@ -25,5 +25,5 @@ main{max-width:1140px;margin:auto;padding:20px 20px 40px;display:flex;flex-direc
 .bearbeiten{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:10px 14px;align-items:end}.bearbeiten>:first-child{grid-column:span 2}.bearbeiten>.reihe{grid-column:1/-1}
 summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer;text-decoration:underline}
 @media(max-width:860px){#neu,#kontoform,.bearbeiten{grid-template-columns:1fr 1fr}#neu>:nth-child(n+3),#kontoform>*,.bearbeiten>:nth-child(n+3){grid-column:1/-1}.bearbeiten>:first-child{grid-column:auto}.fest{position:relative}.fest .qr{position:absolute;right:0;top:12px;width:80px;height:80px}.fest .inhalt{display:flex;flex-direction:column}.fest .kopf{min-height:80px;padding-right:92px}.fest .inhalt>.reihe{justify-content:flex-start}.fest .knopf,.fest .rand{padding:0 13px}}
-#hinten{padding-right:14px}#frei,#zugang,#post{margin:6px 0 0;font-weight:700}#frei:empty{display:none}#frei.ja{color:#0b524d}#frei.nein,#zugang.nein{color:#96221a}
+#hinten{padding-right:14px}#frei,#zugang,#post{margin:6px 0 0;font-weight:700}#gesendet{margin:0;font-weight:700}#frei:empty{display:none}#frei.ja,#gesendet.ja{color:#0b524d}#frei.nein,#gesendet.nein,#zugang.nein{color:#96221a}
 #kontoform{margin-top:0}#kontoform .reihe{flex-wrap:nowrap}

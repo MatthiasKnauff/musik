@@ -24,8 +24,9 @@ async function zugang() { // sagt genau, woran eigene Subdomains gerade scheiter
     $('#post').textContent = mail; $('#post').hidden = !mail;
   } catch { geprueft = false; }
 }
+function postZeigen(p) { const z = $('#gesendet'); z.hidden = !p; if (p) { z.textContent = p.text; z.className = 'wer ' + (p.ok ? 'ja' : 'nein'); } } // bleibt stehen, damit niemand vergeblich auf die Mail wartet
 async function tun(was, daten) {
-  try { s.veranstaltungen = (await api('veranstaltungen/' + was, daten)).veranstaltungen; zeichnen(); return true; }
+  try { const a = await api('veranstaltungen/' + was, daten); s.veranstaltungen = a.veranstaltungen; if (was === 'neu' || was === 'aendern') postZeigen(a.post); zeichnen(); return true; }
   catch (e) { melden(e.message); if (e.status === 401) laden(); return false; }
 }
 
@@ -71,7 +72,7 @@ function frei() { // sagt schon beim Tippen, ob der Name noch zu haben ist
   }, 500);
 }
 $('#neu').addEventListener('submit', async (e) => {
-  e.preventDefault(); const k = $('button', e.target), name = $('#name').value; k.disabled = true; k.textContent = s.basis ? 'Wird eingerichtet …' : k.textContent;
+  e.preventDefault(); const k = $('button', e.target), name = $('#name').value; k.disabled = true; k.textContent = 'Wird eingerichtet …';
   if (await tun('neu', { name, datum: $('#datum').value, kennung: $('#kennung').value.trim().toLowerCase(), mail: $('#mail').value, mail2: $('#mail2').value, passwort: $('#passwort').value })) { e.target.reset(); eigene = false; frei(); melden(`„${name}“ ist offen.`); }
   k.disabled = false; k.textContent = 'Veranstaltung öffnen';
 });
@@ -119,7 +120,7 @@ $('#vergessen').addEventListener('click', async (e) => {
 });
 $('#kontoform').addEventListener('submit', async (e) => {
   e.preventDefault();
-  try { s.konto = (await api('veranstaltungen/konto', { mail: $('#k-mail').value, mail2: $('#k-mail2').value, passwort: $('#k-passwort').value })).konto; kontoZeigen(false); zeichnen(); melden('Dein Zugang ist gespeichert.'); }
+  try { const a = await api('veranstaltungen/konto', { mail: $('#k-mail').value, mail2: $('#k-mail2').value, passwort: $('#k-passwort').value }); s.konto = a.konto; postZeigen(a.post); kontoZeigen(false); zeichnen(); melden('Dein Zugang ist gespeichert.'); }
   catch (f) { melden(f.message); if (f.status === 401) laden(); }
 });
 $('#kontoauf').addEventListener('click', () => { kontoZeigen(true); $('#konto').scrollIntoView(); $('#k-mail').focus(); });
