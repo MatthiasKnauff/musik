@@ -87,3 +87,9 @@ test('Nach zehn falschen Versuchen ist eine Minute Pause, aber nur für diese Ve
   const s = await Promise.all(Array.from({ length: 14 }, () => rein(handy(), A, 'geraten12')));
   assert.ok(s.includes(429)); assert.equal(await rein(handy(), 'tim@beispiel.de', 'tulpengelb', '/tulpe'), 200);
 });
+test('Gmail: ohne Portangabe, App-Passwort auch mit Leerzeichen', async () => {
+  const alt = { ...process.env };
+  Object.assign(process.env, { MAIL_SERVER: 'smtp.gmail.com', MAIL_BENUTZER: 'party@gmail.com', MAIL_KENNWORT: 'abcd efgh ijkl mnop' }); delete process.env.MAIL_PORT; delete process.env.MAIL_ABSENDER;
+  const { post } = await import('../src/mail.js?gmail'); Object.assign(process.env, alt); delete process.env.MAIL_BENUTZER; delete process.env.MAIL_KENNWORT;
+  const o = post.options; assert.deepEqual([o.port, o.secure, o.requireTLS, o.auth.pass], [587, false, true, 'abcdefghijklmnop']);
+});
