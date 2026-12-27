@@ -1,0 +1,111 @@
+import { $, esc, api, cover } from './gemeinsam.js';
+let stand = null, treffer = [], suchnr = 0, bild = null, laedt = false;
+
+let uhr;
+function melden(text) { const m = $('#meldung'); m.textContent = text; m.hidden = false; clearTimeout(uhr); uhr = setTimeout(() => { m.hidden = true; }, 3500); }
+
+// ---- Bereiche
+function bereich() {
+  const ziel = ['wuenschen', 'rangliste', 'fotos'].find((b) => '#' + b === location.hash) || 'wuenschen';
+  for (const s of document.querySelectorAll('main section')) s.hidden = s.id !== ziel;
+  for (const a of document.querySelectorAll('nav a')) a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + ziel);
+  scrollTo(0, 0); laden();
+}
+addEventListener('hashchange', bereich);
+
+// ---- Stand vom Server
+async function laden() {
+  if (laedt) return; laedt = true;
+  try { stand = await api('stand'); zeichnen(); } catch { /* nächster Versuch folgt */ } finally { laedt = false; }
+}
+function zeichnen() {
+  $('#testband').hidden = !stand.test;
+  $('#zu-wuensche').hidden = stand.wuenscheOffen;
+  $('#zu-fotos').hidden = stand.fotosOffen; $('#fotoform').hidden = !stand.fotosOffen;
+  const l = stand.laeuft, farben = ['#f0b92e', '#f0776a', '#3fb5a4'], max = stand.songs[0]?.stimmen || 1;
+  $('#laeuft').innerHTML = l ? `<div class="jetzt">Läuft gerade<b>${esc(l.titel)}</b>${esc(l.interpret)}</div>` : '';
+  $('#liste').innerHTML = stand.songs.map((s, i) => `<li class="zeile"><span class="platz">${s.platz}</span><div class="inhalt"><div class="titel">${esc(s.titel)}</div><div class="wer">${esc(s.interpret)}</div><div class="balken" style="width:${Math.round(s.stimmen / max * 100)}%;background:${farben[i] || '#d3a9c3'}"></div></div>
+    <button class="stimme${s.meine ? ' an' : ''}" data-id="${s.id}" aria-pressed="${s.meine}" aria-label="Stimme für ${esc(s.titel)}, ${s.stimmen} Stimmen" ${stand.wuenscheOffen ? '' : 'disabled'}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 14V3M3 8l5-5 5 5"/></svg>${s.stimmen}</button></li>`).join('')
+    || '<li>Noch keine Wünsche. Der erste Platz ist frei: <a href="#wuenschen">Lied wünschen</a></li>';
+  $('#gespielt').innerHTML = stand.gespielt.length ? `<h2 class="klein">Schon gespielt</h2>${stand.gespielt.map((s) => `<div class="zeile"><div class="inhalt"><div class="titel">${esc(s.titel)}</div><div class="wer">${esc(s.interpret)}</div></div></div>`).join('')}` : '';
+  $('#zuletztkopf').hidden = !stand.fotos.length;
+  $('#zuletzt').innerHTML = stand.fotos.map((f) => `<img src="/fotos/${f.id}.jpg" alt="Foto von ${esc(f.name || 'einem Gast')}" loading="lazy">`).join('');
+}
+
+// ---- Suche mit Vorschlägen
+let warten;
+$('#suche').addEventListener('input', () => { clearTimeout(warten); warten = setTimeout(suchen, 250); });
+$('#suche').addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(warten); suchen(); e.target.blur(); } });
+async function suchen() {
+  const nr = ++suchnr, q = $('#suche').value.trim();
+  try {
+    const j = await api('suche?q=' + encodeURIComponent(q));
+    if (nr !== suchnr) return; // eine neuere Suche ist unterwegs
+    treffer = j.treffer; trefferZeichnen(q.length > 1, j.ausfall);
+  } catch (e) { if (nr === suchnr) { treffer = []; trefferZeichnen(true); melden(e.message); } }
+}
+function trefferZeichnen(gesucht, ausfall) {
+  $('#trefferkopf').textContent = gesucht ? 'Treffer' : 'Vorschläge';
+  $('#treffer').innerHTML = treffer.map((t, i) => {
+    const wort = t.status === 'laeuft' ? 'Läuft' : t.status === 'gespielt' ? 'Lief schon' : t.meine ? 'Dabei' : t.id ? 'Mitstimmen' : 'Wünschen';
+    return `<div class="zeile">${cover(t, i)}<div class="inhalt"><div class="titel">${esc(t.titel)}</div><div class="wer">${esc(t.interpret)}${t.stimmen ? ` · ${t.stimmen} ${t.stimmen === 1 ? 'Stimme' : 'Stimmen'}` : ''}</div></div>
+      <button data-nr="${i}" class="${t.meine ? 'an' : ''}" aria-label="${esc(t.titel)}: ${wort}" ${['laeuft', 'gespielt'].includes(t.status) ? 'disabled' : ''}>${wort}</button></div>`;
+  }).join('') || `<p>${ausfall ? 'Die Musiksuche ist gerade nicht erreichbar.' : 'Nichts gefunden.'} Trag dein Lied unten selbst ein.</p>`;
+  if (gesucht && !treffer.length) $('#selbst').open = true;
+}
+$('#treffer').addEventListener('click', async (e) => {
+  const k = e.target.closest('button'); if (!k) return;
+  const t = treffer[k.dataset.nr]; k.disabled = true;
+  try {
+    if (t.meine) await api('stimme', { id: t.id, an: false });
+    else { await api('wunsch', { titel: t.titel, interpret: t.interpret, deezer: t.deezer }); melden(`„${t.titel}“ hat deine Stimme.`); }
+  } catch (f) { melden(f.message); }
+  suchen(); laden();
+});
+$('#selbstform').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try { await api('wunsch', { titel: $('#s-titel').value, interpret: $('#s-wer').value }); melden(`„${$('#s-titel').value}“ steht auf der Liste.`); e.target.reset(); $('#selbst').open = false; suchen(); laden(); }
+  catch (f) { melden(f.message); }
+});
+$('#liste').addEventListener('click', async (e) => {
+  const k = e.target.closest('button'); if (!k) return;
+  k.disabled = true;
+  try { await api('stimme', { id: Number(k.dataset.id), an: k.getAttribute('aria-pressed') !== 'true' }); } catch (f) { melden(f.message); }
+  laden(); suchen();
+});
+
+// ---- Fotos: im Handy verkleinern und neu speichern, damit gehen auch Standortdaten aus dem Bild verloren
+const waehlen = () => $('#datei').click();
+$('#waehlen').addEventListener('click', waehlen); $('#anderes').addEventListener('click', waehlen);
+$('#datei').addEventListener('change', async () => {
+  const d = $('#datei').files[0]; $('#datei').value = ''; if (!d) return;
+  try {
+    const quelle = new Image(); quelle.src = URL.createObjectURL(d); await quelle.decode();
+    const f = Math.min(1, 1920 / Math.max(quelle.naturalWidth, quelle.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(quelle.naturalWidth * f); c.height = Math.round(quelle.naturalHeight * f);
+    c.getContext('2d').drawImage(quelle, 0, 0, c.width, c.height); URL.revokeObjectURL(quelle.src);
+    bild = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+    if (!bild) throw new Error();
+  } catch { return melden('Dieses Bild lässt sich nicht öffnen.'); }
+  if ($('#vorschau').src) URL.revokeObjectURL($('#vorschau').src);
+  $('#vorschau').src = URL.createObjectURL(bild);
+  $('#polaroid').hidden = false; $('#waehlen').hidden = true; $('#anderes').hidden = false; $('#senden').disabled = false;
+});
+$('#f-text').addEventListener('input', () => { $('#vorschautext').textContent = $('#f-text').value; });
+try { $('#f-name').value = localStorage.getItem('name') || ''; } catch { /* ohne Speicher geht es auch */ }
+$('#fotoform').addEventListener('submit', async (e) => {
+  e.preventDefault(); if (!bild) return;
+  $('#senden').disabled = true; $('#senden').textContent = 'Wird geschickt …';
+  try {
+    const j = await api('foto?' + new URLSearchParams({ name: $('#f-name').value, text: $('#f-text').value }), bild);
+    try { localStorage.setItem('name', $('#f-name').value); } catch { /* siehe oben */ }
+    melden(j.wartet ? 'Angekommen. Es erscheint nach der Freigabe.' : 'Dein Foto kommt gleich an die Wand!');
+    bild = null; $('#f-text').value = ''; $('#vorschautext').textContent = '';
+    $('#polaroid').hidden = true; $('#anderes').hidden = true; $('#waehlen').hidden = false; laden();
+  } catch (f) { melden(f.message); $('#senden').disabled = false; }
+  $('#senden').textContent = 'Foto abschicken';
+});
+
+bereich(); suchen();
+setInterval(() => { if (!document.hidden) laden(); }, 8000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) laden(); });

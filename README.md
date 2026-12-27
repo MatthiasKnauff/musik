@@ -1,1 +1,34 @@
-# silvester
+# Silvesterparty-App
+
+Musikwünsche mit Rangliste, Partyfotos und Beamer-Ansicht in einer App.
+
+| Adresse | Für wen |
+|---|---|
+| `/` | Gäste am Handy: Lieder wünschen, abstimmen, Fotos schicken |
+| `/wand` | Beamer. Doppelklick schaltet auf Vollbild |
+| `/admin` | Beamer steuern, Lieder in Deezer öffnen, Fotos ausblenden |
+
+## Anlegen in der Deploy-Automatik
+
+Neues Projekt, Vorlage „Eigenes Programm (ZIP hochladen)“, Port im Container `8080`, Datenordner `/data`.
+
+Umgebungsvariablen (die Compose-Vorlage reicht sie weiter):
+
+| Name | Zweck |
+|---|---|
+| `ADMIN_KENNWORT` | Kennwort für `/admin`. Ohne Kennwort bleibt der Bereich gesperrt |
+| `ADRESSE` | Adresse im QR-Code. Produktiv: `https://silvester.knauff.info`. Leer: die Adresse, unter der die Seite gerade geöffnet ist |
+| `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | freiwillig, zum Testen. Rückweg im Spotify-Dashboard: `<ADRESSE>/api/spotify/zurueck` |
+
+## Musikdienste
+
+- **Suche:** Deezer ohne Zugang. Antwortet Deezer nicht, sucht die App bei Apple. Selbst eintragen geht immer.
+- **Abspielen:** „In Deezer öffnen“ öffnet den Titel, markiert ihn als laufend und nimmt ihn aus der Rangliste.
+- **Spotify:** schreibt die Rangliste als private Playlist ins verbundene Konto (Premium nötig).
+
+## Regeln
+
+Eine Stimme je Lied und Handy (Kennung im Cookie), kein Gesamtlimit. Fotos erscheinen sofort, außer die Freigabe ist eingeschaltet.
+Der Countdown übernimmt ab 23:45 Uhr am 31.12.2026 die Wand.
+
+Prüfen: `npm ci && npm test`

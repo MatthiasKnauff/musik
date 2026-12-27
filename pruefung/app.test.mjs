@@ -1,0 +1,117 @@
+// Spielt die App gegen nachgestellte Dienste (Deezer, Apple, Spotify) durch.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+let deezerAus = false; const spotifyRufe = [];
+const dienste = createServer(async (req, res) => {
+  const u = new URL(req.url, 'http://x'); let k = ''; for await (const t of req) k += t;
+  const j = (o, s = 200) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
+  if (u.pathname === '/search/track') {
+    if (deezerAus) return j({ error: { code: 4, message: 'Quota' } });
+    const alle = [{ id: 1, title: 'September', artist: { name: 'Earth, Wind & Fire' }, album: { cover_medium: 'https://cdn-images.dzcdn.net/a.jpg' } }, { id: 2, title: 'September - Remastered', artist: { name: 'Earth, Wind & Fire' }, album: {} }, { id: 3, title: 'Dancing Queen', artist: { name: 'ABBA' }, album: { cover_medium: 'https://cdn-images.dzcdn.net/b.jpg' } }];
+    const q = u.searchParams.get('q').toLowerCase();
+    return j({ data: alle.filter((t) => q.includes(t.title.slice(0, 5).toLowerCase())) });
+  }
+  if (u.pathname === '/search' && u.searchParams.has('term')) return j({ results: [{ trackName: 'Apfellied', artistName: 'Apple', artworkUrl100: 'https://is1-ssl.mzstatic.com/a.jpg' }] });
+  spotifyRufe.push([req.method, u.pathname, k]);
+  if (u.pathname === '/api/token') return j({ access_token: 'z', refresh_token: 'r' });
+  if (u.pathname === '/search') return j({ tracks: { items: [{ uri: 'spotify:track:' + u.searchParams.get('q').length }] } });
+  if (u.pathname === '/me/playlists') return j({ id: 'liste', external_urls: { spotify: 'https://open.spotify.com/playlist/liste' } }, 201);
+  if (u.pathname === '/playlists/liste/items') return j({ snapshot_id: 'x' });
+  j({}, 404);
+});
+await new Promise((r) => dienste.listen(0, r));
+const basis = `http://127.0.0.1:${dienste.address().port}`;
+Object.assign(process.env, { PORT: '0', DATEN: mkdtempSync(join(tmpdir(), 'silvester-')), ADMIN_KENNWORT: 'geheim', DEEZER_API: basis, APPLE_API: basis, SPOTIFY_KONTO: basis, SPOTIFY_API: basis, SPOTIFY_CLIENT_ID: 'a', SPOTIFY_CLIENT_SECRET: 'b' });
+const { server } = await import('../src/server.js');
+if (!server.listening) await new Promise((r) => server.once('listening', r));
+const app = `http://127.0.0.1:${server.address().port}`;
+after(() => { server.close(); server.closeAllConnections(); dienste.close(); dienste.closeAllConnections(); });
+
+function handy() {
+  let keks = '';
+  return async (weg, daten, typ = 'application/json') => {
+    const r = await fetch(app + weg, { redirect: 'manual', headers: { cookie: keks, ...(daten !== undefined && { 'content-type': typ }) }, ...(daten !== undefined && { method: 'POST', body: Buffer.isBuffer(daten) ? daten : JSON.stringify(daten) }) });
+    for (const k of r.headers.getSetCookie()) keks = [...keks.split('; ').filter((x) => x && x.split('=')[0] !== k.split('=')[0]), k.split(';')[0]].join('; ');
+    const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = t; }
+    return { status: r.status, j, ort: r.headers.get('location') };
+  };
+}
+const a = handy(), b = handy(), admin = handy();
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(300)]);
+
+test('Seiten, Vorschläge und Suche', async () => {
+  for (const w of ['/', '/wand', '/admin', '/gast.js', '/wand.js', '/admin.js', '/stil.css', '/qr.svg']) assert.equal((await a(w)).status, 200, w);
+  assert.ok((await a('/api/suche?q=')).j.treffer.length > 15);
+  const { treffer } = (await a('/api/suche?q=september')).j;
+  assert.equal(treffer.length, 1); // dasselbe Lied aus Vorschlägen und Deezer erscheint nur einmal
+  assert.equal((await a('/api/suche?q=dancing')).j.treffer[0].titel, 'Dancing Queen');
+  assert.equal((await a('/../src/server.js')).status, 404);
+});
+test('20-mal drücken bleibt eine Stimme, zwei Handys sind zwei', async () => {
+  await b('/');
+  for (let i = 0; i < 20; i++) assert.equal((await a('/api/wunsch', { titel: 'x', interpret: 'y', deezer: '1' })).status, 200);
+  await b('/api/wunsch', { titel: 'september (Live)', interpret: 'Earth, Wind and Fire'.replace('and', '&') });
+  await a('/api/wunsch', { titel: 'Dancing Queen', interpret: 'ABBA' });
+  await new Promise((r) => setTimeout(r, 100));
+  const { songs } = (await a('/api/stand')).j;
+  assert.deepEqual(songs.map((s) => [s.titel, s.stimmen, s.meine]), [['September', 2, true], ['Dancing Queen', 1, true]]);
+  assert.match(songs[1].cover, /b\.jpg/); // Cover wurde nachgeschlagen
+  await a('/api/stimme', { id: songs[1].id, an: false });
+  assert.equal((await a('/api/stand')).j.songs.length, 1);
+  assert.equal((await handy()('/api/wunsch', { titel: 'q', interpret: 'w' })).status, 403);
+  assert.equal((await a('/api/wunsch', { titel: '!!', interpret: '' })).status, 400);
+});
+test('Deezer fällt aus: Apple springt ein', async () => {
+  deezerAus = true;
+  assert.equal((await a('/api/suche?q=apfel')).j.treffer[0].titel, 'Apfellied');
+  deezerAus = false;
+});
+test('Admin: nur mit Kennwort, steuert Wand und Lieder', async () => {
+  assert.equal((await admin('/api/admin/stand')).status, 401);
+  assert.equal((await admin('/api/admin/einstellung', { modus: 'liste' })).status, 401);
+  assert.equal((await admin('/api/admin/anmelden', { kennwort: 'falsch' })).status, 401);
+  assert.equal((await admin('/api/admin/anmelden', { kennwort: 'geheim' })).status, 200);
+  await admin('/api/admin/einstellung', { modus: 'liste', takt: 60 });
+  assert.equal((await admin('/api/admin/einstellung', { modus: 'quatsch' })).status, 400);
+  assert.equal((await admin('/api/admin/einstellung', { __proto__x: 1 })).status, 400);
+  const w = (await a('/api/wand')).j; assert.equal(w.modus, 'liste'); assert.equal(w.takt, 60);
+  const l = (await admin('/api/admin/stand')).j.songs[0]; assert.equal(l.link, 'https://www.deezer.com/track/1');
+  await admin('/api/admin/song', { id: l.id, aktion: 'spielen' });
+  assert.equal((await a('/api/wand')).j.laeuft.titel, 'September');
+  assert.equal((await a('/api/wunsch', { titel: 'September', interpret: 'Earth, Wind & Fire' })).status, 409);
+  await admin('/api/admin/song', { id: l.id, aktion: 'zurueck' });
+  assert.equal((await a('/api/stand')).j.songs[0].stimmen, 2);
+});
+test('Fotos: sofort sichtbar, ausblenden, Freigabe, nur Bilder', async () => {
+  const { j } = await a('/api/foto?name=Lena&text=' + encodeURIComponent('<b>Hallo</b>'), JPEG, 'image/jpeg');
+  assert.equal((await b('/api/wand')).j.fotos[0].id, j.id);
+  assert.equal((await b(`/fotos/${j.id}.jpg`)).status, 200);
+  await admin('/api/admin/foto', { id: j.id, aktion: 'ausblenden' });
+  assert.equal((await b('/api/wand')).j.fotos.length, 0);
+  assert.equal((await b(`/fotos/${j.id}.jpg`)).status, 404);
+  assert.equal((await a('/api/foto', Buffer.from('<script>'.repeat(50)), 'image/jpeg')).status, 415);
+  assert.equal((await a('/api/foto', Buffer.alloc(9 * 1024 * 1024, 255), 'image/jpeg').catch(() => ({ status: 413 }))).status, 413);
+  await admin('/api/admin/einstellung', { freigabe: true });
+  assert.equal((await a('/api/foto', JPEG, 'image/jpeg')).j.wartet, true);
+  assert.equal((await b('/api/wand')).j.fotos.length, 0);
+  await admin('/api/admin/einstellung', { fotos: false, freigabe: false });
+  assert.equal((await a('/api/foto', JPEG, 'image/jpeg')).status, 403);
+});
+test('Spotify: verbinden und Rangliste schreiben', async () => {
+  assert.equal((await a('/api/spotify/verbinden')).status, 401);
+  const zu = new URL((await admin('/api/spotify/verbinden')).ort);
+  assert.equal(zu.searchParams.get('redirect_uri'), app + '/api/spotify/zurueck');
+  assert.equal((await admin('/api/spotify/zurueck?code=c&state=' + zu.searchParams.get('state'))).ort, '/admin');
+  const r = await admin('/api/admin/spotify', {});
+  assert.equal(r.j.anzahl, 1);
+  assert.equal(spotifyRufe.at(-1)[1], '/playlists/liste/items'); assert.match(spotifyRufe.at(-1)[2], /spotify:track/);
+});
+test('Alles löschen', async () => {
+  await admin('/api/admin/leeren', {});
+  const w = (await a('/api/wand')).j; assert.equal(w.songs.length + w.fotos.length, 0);
+});

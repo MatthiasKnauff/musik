@@ -1,0 +1,28 @@
+// Datenablage: eine SQLite-Datei plus Ordner "fotos" im Datenordner.
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+export function oeffnen(ordner) {
+  mkdirSync(join(ordner, 'fotos'), { recursive: true });
+  const db = new DatabaseSync(join(ordner, 'silvester.db'));
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+    CREATE TABLE IF NOT EXISTS song (
+      id INTEGER PRIMARY KEY, schluessel TEXT NOT NULL UNIQUE, titel TEXT NOT NULL, interpret TEXT NOT NULL,
+      deezer TEXT, cover TEXT, spotify TEXT, status TEXT NOT NULL DEFAULT 'offen', angelegt INTEGER NOT NULL, gespielt INTEGER);
+    CREATE TABLE IF NOT EXISTS stimme (
+      song INTEGER NOT NULL REFERENCES song(id) ON DELETE CASCADE, gast TEXT NOT NULL, zeit INTEGER NOT NULL, PRIMARY KEY (song, gast));
+    CREATE TABLE IF NOT EXISTS foto (
+      id TEXT PRIMARY KEY, gast TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, sichtbar INTEGER NOT NULL, zeit INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS einstellung (name TEXT PRIMARY KEY, wert TEXT NOT NULL);
+  `);
+  const holen = db.prepare('SELECT wert FROM einstellung WHERE name = ?');
+  const setzen = db.prepare('INSERT INTO einstellung VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert');
+  return {
+    db,
+    lesen: (name, vorgabe) => { const z = holen.get(name); return z ? JSON.parse(z.wert) : vorgabe; },
+    merken: (name, wert) => setzen.run(name, JSON.stringify(wert)),
+  };
+}

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Silvesterparty – Admin</title>
+<link rel="icon" href="/zeichen.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/stil.css">
+<link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+<form id="anmelden" hidden>
+  <h1>Admin</h1>
+  <p id="ohne" hidden>Es ist noch kein Kennwort gesetzt. Trag in der Deploy-Automatik beim Projekt die Umgebungsvariable ADMIN_KENNWORT ein.</p>
+  <label for="kennwort"><b>Kennwort</b></label><input id="kennwort" type="password" autocomplete="current-password" required>
+  <button>Anmelden</button>
+</form>
+<div id="seite" hidden>
+<header>
+  <div class="links">
+    <h1>Was zeigt der Beamer?</h1>
+    <div id="modi"></div>
+    <div id="takte"><b>Wechsel alle</b></div>
+  </div>
+  <div class="vorschau"><div><iframe src="about:blank" id="wand" title="Vorschau der Beamer-Ansicht" tabindex="-1"></iframe></div><a class="knopf rand" href="/wand" target="_blank">Beamer-Ansicht öffnen</a></div>
+</header>
+<main>
+  <section>
+    <h2>Als Nächstes spielen</h2>
+    <div id="jetzt"></div>
+    <div id="songs"></div>
+    <div class="reihe"><button class="rand" id="kopieren">Liste als Text kopieren</button></div>
+    <details><summary>Schon gespielt (<span id="gespieltzahl">0</span>)</summary><div id="gespielt"></div></details>
+    <h2>Spotify</h2>
+    <div id="spotify"></div>
+  </section>
+  <section>
+    <h2>Partyfotos</h2>
+    <div id="fotos"></div>
+    <h2>Schalter</h2>
+    <label class="schalter"><input type="checkbox" id="wuensche"> Musikwünsche und Abstimmung sind offen</label>
+    <label class="schalter"><input type="checkbox" id="fotosoffen"> Gäste können Fotos schicken</label>
+    <label class="schalter"><input type="checkbox" id="freigabe"> Neue Fotos erst nach meiner Freigabe zeigen</label>
+    <div class="reihe"><button class="rand" id="leeren">Alle Wünsche und Fotos löschen</button></div>
+    <p class="wer" id="version"></p>
+  </section>
+</main>
+</div>
+<div id="meldung" class="meldung" role="status" hidden></div>
+<script type="module" src="/admin.js"></script>
+</body>
+</html>

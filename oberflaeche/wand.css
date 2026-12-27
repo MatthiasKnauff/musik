@@ -1,0 +1,57 @@
+html,body{height:100%;overflow:hidden;background:#1d0719}
+#buehne{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;color:#fff}
+.bild{position:absolute;inset:0;overflow:hidden;animation:auf .9s ease-out}
+.bild.still{animation:none}
+@keyframes auf{from{opacity:0;transform:scale(1.03)}}
+.bild>svg.grund{position:absolute;inset:0;width:1920px;height:1080px}
+.nacht{background:#3a0f33}.petrol{background:#0f5b57}
+h1{font-size:92px;white-space:nowrap}
+.kurz{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zwei{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.gross{font-family:"Lilita One",sans-serif;line-height:1.1}
+.rakete,.stern{transform-box:fill-box;transform-origin:center;animation:puls 3.4s ease-in-out infinite}
+.stern{animation-duration:2.4s}
+@keyframes puls{50%{transform:scale(1.1) rotate(8deg)}}
+.knall{transform-box:fill-box;transform-origin:center;animation:knall 2.6s ease-out infinite}
+@keyframes knall{0%{transform:scale(.05);opacity:1}60%{transform:scale(1.15);opacity:1}100%{transform:scale(1.3);opacity:0}}
+.karte{display:flex;flex-direction:column;align-items:center;gap:16px;padding:30px 30px 26px;border-radius:36px;background:#fff;color:var(--tinte);text-align:center}
+.karte .gross{font-size:46px;line-height:1.08}
+.karte img{display:block}
+.karte span{max-width:100%;font-size:28px;font-weight:700}
+.kasten{display:flex;flex-direction:column;gap:6px;padding:28px 36px;border-radius:36px;background:#d8443a;font-size:28px;font-weight:700}
+.kasten .gross{font-size:46px}
+.liste{position:absolute;left:72px;top:52px;width:1224px}
+.liste .kopf{display:flex;align-items:baseline;gap:32px;margin-bottom:26px;font-size:32px;font-weight:700;color:#f3c9de}
+.liste h1{color:#fff}
+.lied{display:flex;align-items:center;gap:28px;height:100px;margin-bottom:16px}
+.lied>b{flex:none;width:74px;text-align:right;font:400 68px/1 "Lilita One",sans-serif}
+.lied>div{flex:1}
+.lied .wort{display:flex;align-items:baseline;gap:18px;font-size:28px;color:#f3c9de;white-space:nowrap}
+.lied .wort strong{flex:0 1 auto;font-size:40px;line-height:1.15;font-weight:800;color:#fff}
+.lied .wort span{flex:0 1 auto}
+.strahl{display:flex;align-items:center;height:52px;font-size:38px;font-weight:800}
+.strahl i{height:14px;border-radius:7px}
+.strahl svg{flex:none;width:58px;height:58px;margin:0 12px 0 -10px}
+.rechts{position:absolute;left:1368px;top:52px;width:480px;display:flex;flex-direction:column;gap:28px}
+.polaroid{position:absolute;padding:28px 28px 22px;background:#fff;color:var(--tinte)}
+.polaroid img{display:block;width:100%;object-fit:cover}
+.polaroid div{display:flex;align-items:baseline;justify-content:space-between;gap:24px;padding-top:14px;font-size:30px;font-weight:700;white-space:nowrap}
+.polaroid .gross{flex:0 1 auto;font-size:46px}
+.leiste{position:absolute;left:0;right:0;bottom:0;height:300px;padding:0 72px;display:flex;align-items:center;gap:56px;background:#3a0f33}
+.leiste>div{flex:1}
+.leiste .qr{flex:none;padding:20px;border-radius:20px;background:#fff}
+.leiste .qr img{display:block}
+.leiste small{display:block;font-size:26px;font-weight:700;color:#f3c9de}
+.leiste strong{font-size:38px;line-height:1.15;font-weight:800}
+.podest{position:absolute;left:72px;bottom:0;width:1236px;display:flex;align-items:flex-end;gap:24px;text-align:center}
+.podest>div{flex:1}
+.podest .t{font-size:42px;font-weight:800;line-height:1.1}
+.podest .w{margin:8px 0 14px;font-size:30px;color:#f3c9de}
+.podest .s{padding-top:22px;border-radius:28px 28px 0 0;color:var(--tinte);font-size:36px;font-weight:800}
+.podest .s b{display:block;font:400 170px/1 "Lilita One",sans-serif}
+.mitte{position:absolute;left:210px;right:210px;top:190px;text-align:center;font-size:40px;font-weight:800}
+.mitte h1{font-size:88px}
+.zahl{font:400 400px/1.08 "Lilita One",sans-serif;color:#ffd66b;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ecke{position:absolute;right:56px;bottom:56px;padding:24px;border-radius:28px;background:#fff}
+.ecke img{display:block}
+.offline{position:absolute;left:24px;top:16px;padding:6px 16px;border-radius:16px;background:#000a;font-size:24px}

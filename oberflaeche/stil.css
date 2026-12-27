@@ -1,0 +1,23 @@
+@font-face{font-family:Lilita One;src:url(schrift/lilita-one-latin-400-normal.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Figtree;font-weight:500;src:url(schrift/figtree-latin-500-normal.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Figtree;font-weight:700;src:url(schrift/figtree-latin-700-normal.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Figtree;font-weight:800;src:url(schrift/figtree-latin-800-normal.woff2) format("woff2");font-display:swap}
+:root{color-scheme:light;--tinte:#2b0d26;--leise:#5a4353;--linie:#ecdfe7;--rot:#b92e25;--gruen:#0f6b64}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:#fff;color:var(--tinte);font:500 17px/1.4 Figtree,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+h1,h2{margin:0;font-family:"Lilita One",sans-serif;font-weight:400;line-height:1.05}
+h1{font-size:42px}h2{font-size:28px}
+button,.knopf{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border:0;border-radius:24px;background:var(--rot);color:#fff;font:700 16px Figtree,sans-serif;text-decoration:none;cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.55;cursor:default}
+button.rand,.knopf.rand{border:2px solid var(--tinte);background:#fff;color:var(--tinte)}
+button.an{background:var(--gruen);border-color:var(--gruen);color:#fff}
+input[type=text],input[type=password],input[type=search]{width:100%;height:50px;padding:0 14px;border:2px solid var(--tinte);border-radius:14px;background:#fff;color:var(--tinte);font:500 17px Figtree,sans-serif;appearance:none}
+:focus-visible{outline:3px solid #1c7fd6;outline-offset:2px}
+.cover{flex:none;width:48px;height:48px;border-radius:10px;object-fit:cover}
+.wer{font-size:15px;color:var(--leise);line-height:1.25}
+.titel{font-weight:800;line-height:1.25;overflow-wrap:anywhere}
+.zeile{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--linie)}
+.zeile>.inhalt{flex:1}
+.meldung{position:fixed;left:16px;right:16px;bottom:calc(100px + env(safe-area-inset-bottom));max-width:440px;margin:auto;padding:14px 18px;border-radius:16px;background:var(--tinte);color:#fff;font-weight:700;text-align:center;z-index:9}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

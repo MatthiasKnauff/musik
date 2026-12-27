@@ -1,0 +1,289 @@
+import { createServer } from 'node:http';
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { readFileSync, readdirSync, existsSync, createReadStream, statSync, writeFileSync, rmSync } from 'node:fs';
+import { join, extname, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import qrcode from 'qrcode-generator';
+import { oeffnen } from './db.js';
+import { VORSCHLAEGE, schluessel, suchen, ausSuche, nachschlagen, deezerLink } from './musik.js';
+import * as spotify from './spotify.js';
+
+const DATEN = process.env.DATEN || './daten';
+const VERSION = process.env.APP_VERSION || 'Entwicklung';
+const TEST = process.env.APP_ENV === 'test';
+const KENNWORT = process.env.ADMIN_KENNWORT || '';
+const MITTERNACHT = Date.parse(process.env.MITTERNACHT || '2027-01-01T00:00:00+01:00');
+const ablage = oeffnen(DATEN);
+const { db, lesen, merken } = ablage;
+if (!lesen('geheim')) merken('geheim', randomBytes(32).toString('hex'));
+
+const VORGABE = { modus: 'wechsel', takt: 30, wuensche: true, fotos: true, freigabe: false };
+const einstellungen = () => ({ ...VORGABE, ...lesen('party', {}) });
+
+class Fehler extends Error { constructor(status, text) { super(text); this.status = status; } }
+
+// ---------------------------------------------------------------- Dateien der Oberfläche
+const TYP = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
+const SEITEN = join(dirname(fileURLToPath(import.meta.url)), '..', 'oberflaeche');
+const dateien = new Map();
+for (const n of readdirSync(SEITEN, { recursive: true })) {
+  const typ = TYP[extname(n)];
+  if (typ) dateien.set('/' + n.replaceAll('\\', '/'), { typ, inhalt: readFileSync(join(SEITEN, n)) });
+}
+const WEGE = { '/': '/index.html', '/wand': '/wand.html', '/admin': '/admin.html' };
+
+// ---------------------------------------------------------------- Hilfen
+const kekse = (req) => Object.fromEntries((req.headers.cookie || '').split(';').map((k) => k.trim().split('=')).filter((k) => k.length === 2));
+const sicher = (req) => req.headers['x-forwarded-proto'] === 'https';
+const eigeneAdresse = (req) => (process.env.ADRESSE || `${sicher(req) ? 'https' : 'http'}://${req.headers.host}`).replace(/\/$/, '');
+const text = (wert, max) => String(wert ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+
+async function koerper(req, max) {
+  const teile = []; let groesse = 0;
+  for await (const t of req) { groesse += t.length; if (groesse > max) throw new Fehler(413, 'Das ist zu groß.'); teile.push(t); }
+  return Buffer.concat(teile);
+}
+async function daten(req) {
+  if (!(req.headers['content-type'] || '').startsWith('application/json')) throw new Fehler(415, 'JSON erwartet.');
+  try { return JSON.parse(await koerper(req, 20000)) || {}; } catch (e) { throw e instanceof Fehler ? e : new Fehler(400, 'Die Anfrage ist unlesbar.'); }
+}
+function antwort(res, wert, status = 200) {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(wert));
+}
+
+// Jedes Handy bekommt beim ersten Öffnen eine Kennung. Darüber zählt je Lied nur eine Stimme.
+const GAST = /^[0-9a-f-]{36}$/;
+function gastHolen(req, res) {
+  let g = kekse(req).gast;
+  if (!GAST.test(g || '')) {
+    g = randomUUID();
+    res.setHeader('set-cookie', `gast=${g}; Path=/; Max-Age=15552000; HttpOnly; SameSite=Lax${sicher(req) ? '; Secure' : ''}`);
+  }
+  return g;
+}
+function gastPflicht(req) {
+  const g = kekse(req).gast;
+  if (!GAST.test(g || '')) throw new Fehler(403, 'Bitte die Seite neu laden und Cookies erlauben.');
+  return g;
+}
+
+const adminMarke = () => createHmac('sha256', lesen('geheim')).update('admin|' + KENNWORT).digest('hex');
+const gleich = (a, b) => { const h = (x) => createHmac('sha256', 'v').update(String(x)).digest(); return timingSafeEqual(h(a), h(b)); };
+const istAdmin = (req) => Boolean(KENNWORT) && gleich(kekse(req).admin || '', adminMarke());
+let fehlversuche = [];
+
+// ---------------------------------------------------------------- Lieder
+const RANG = `SELECT s.*, COUNT(t.gast) AS stimmen, MAX(t.gast = ?) AS meine FROM song s JOIN stimme t ON t.song = s.id
+  WHERE s.status = 'offen' GROUP BY s.id ORDER BY stimmen DESC, s.angelegt, s.id`;
+const rangliste = (gast = '') => db.prepare(RANG).all(gast).map((s, i) => ({ id: s.id, platz: i + 1, titel: s.titel, interpret: s.interpret, cover: s.cover, stimmen: s.stimmen, meine: Boolean(s.meine) }));
+const mitStatus = (status) => db.prepare('SELECT id, titel, interpret, cover, deezer, gespielt FROM song WHERE status = ? ORDER BY gespielt DESC').all(status);
+
+function stimmen(id, gast, an) {
+  const s = db.prepare('SELECT status FROM song WHERE id = ?').get(id);
+  if (!s) throw new Fehler(404, 'Dieses Lied steht nicht mehr auf der Liste.');
+  if (s.status !== 'offen') throw new Fehler(409, s.status === 'laeuft' ? 'Das läuft gerade.' : 'Das lief schon.');
+  if (an) db.prepare('INSERT OR IGNORE INTO stimme VALUES (?, ?, ?)').run(id, gast, Date.now());
+  else {
+    db.prepare('DELETE FROM stimme WHERE song = ? AND gast = ?').run(id, gast);
+    db.prepare('DELETE FROM song WHERE id = ? AND NOT EXISTS (SELECT 1 FROM stimme WHERE song = ?)').run(id, id);
+  }
+}
+
+function markieren(treffer, gast) {
+  const suche = db.prepare('SELECT s.id, s.status, COUNT(t.gast) AS stimmen, MAX(t.gast = ?) AS meine FROM song s LEFT JOIN stimme t ON t.song = s.id WHERE schluessel = ? GROUP BY s.id');
+  return treffer.map((t) => {
+    const s = suche.get(gast, schluessel(t.titel, t.interpret));
+    return { ...t, id: s?.id ?? null, status: s?.status ?? 'neu', stimmen: s?.stimmen ?? 0, meine: Boolean(s?.meine) };
+  });
+}
+
+function wuenschen(d, gast) {
+  const quelle = (d.deezer && ausSuche(d.deezer)) || d;
+  const titel = text(quelle.titel, 120), interpret = text(quelle.interpret, 120);
+  if (!titel || !interpret) throw new Fehler(400, 'Bitte Titel und Interpret angeben.');
+  const s = schluessel(titel, interpret);
+  if (s === '|') throw new Fehler(400, 'Bitte Titel und Interpret angeben.');
+  const bekannt = quelle === d ? {} : quelle;
+  db.prepare('INSERT OR IGNORE INTO song (schluessel, titel, interpret, deezer, cover, angelegt) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(s, titel, interpret, bekannt.deezer ?? null, bekannt.cover ?? null, Date.now());
+  const { id } = db.prepare('SELECT id FROM song WHERE schluessel = ?').get(s);
+  stimmen(id, gast, true);
+  if (!bekannt.deezer) nachschlagen(titel, interpret).then((t) => {
+    if (t) db.prepare('UPDATE song SET deezer = COALESCE(deezer, ?), cover = COALESCE(cover, ?) WHERE id = ?').run(t.deezer, t.cover, id);
+  }).catch((e) => console.warn('Nachschlagen:', e.message));
+  return id;
+}
+
+// ---------------------------------------------------------------- Fotos
+const fotoWeg = (id) => join(DATEN, 'fotos', `${id}.jpg`);
+const fotos = (anzahl) => db.prepare('SELECT id, name, text, zeit FROM foto WHERE sichtbar = 1 ORDER BY zeit DESC LIMIT ?').all(anzahl);
+
+async function fotoAnnehmen(req, url, gast) {
+  const p = einstellungen();
+  if (!p.fotos) throw new Fehler(403, 'Fotos sind gerade geschlossen.');
+  if (db.prepare('SELECT COUNT(*) AS n FROM foto WHERE gast = ?').get(gast).n >= 100) throw new Fehler(429, 'Von diesem Handy sind schon 100 Fotos da.');
+  if (db.prepare('SELECT COUNT(*) AS n FROM foto').get().n >= 3000) throw new Fehler(507, 'Der Fotospeicher ist voll.');
+  const bild = await koerper(req, 8 * 1024 * 1024);
+  if (bild.length < 100 || bild[0] !== 0xff || bild[1] !== 0xd8 || bild[2] !== 0xff) throw new Fehler(415, 'Das ist kein Foto.');
+  const id = randomUUID();
+  writeFileSync(fotoWeg(id), bild);
+  db.prepare('INSERT INTO foto VALUES (?, ?, ?, ?, ?, ?)').run(id, gast, text(url.searchParams.get('name'), 30), text(url.searchParams.get('text'), 40), p.freigabe ? 0 : 1, Date.now());
+  return { id, wartet: p.freigabe };
+}
+
+function fotoZeigen(req, res, id) {
+  const f = db.prepare('SELECT sichtbar, gast FROM foto WHERE id = ?').get(id);
+  if (!f || !(f.sichtbar || f.gast === kekse(req).gast || istAdmin(req)) || !existsSync(fotoWeg(id))) throw new Fehler(404, 'Dieses Foto gibt es nicht.');
+  res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': statSync(fotoWeg(id)).size, 'cache-control': 'private, max-age=3600' });
+  createReadStream(fotoWeg(id)).pipe(res);
+}
+
+// ---------------------------------------------------------------- Admin
+function adminStand(req) {
+  return {
+    ...einstellungen(), version: VERSION, test: TEST, adresse: eigeneAdresse(req),
+    songs: rangliste().map((s) => ({ ...s, link: deezerLink({ ...s, deezer: db.prepare('SELECT deezer FROM song WHERE id = ?').get(s.id).deezer }) })),
+    laeuft: mitStatus('laeuft')[0] || null, gespielt: mitStatus('gespielt'),
+    fotoliste: db.prepare('SELECT id, name, text, sichtbar, zeit FROM foto ORDER BY zeit DESC').all(),
+    spotify: { eingerichtet: spotify.eingerichtet, verbunden: Boolean(lesen('spotify', {}).refresh), link: lesen('spotify', {}).link || null },
+  };
+}
+
+const PRUEFEN = {
+  modus: (w) => ['wechsel', 'liste', 'fotos', 'countdown'].includes(w), takt: (w) => [15, 30, 60, 120].includes(w),
+  wuensche: (w) => typeof w === 'boolean', fotos: (w) => typeof w === 'boolean', freigabe: (w) => typeof w === 'boolean',
+};
+const ADMIN = {
+  einstellung(d) {
+    const neu = Object.entries(d);
+    if (!neu.length || neu.some(([n, w]) => !Object.hasOwn(PRUEFEN, n) || !PRUEFEN[n](w))) throw new Fehler(400, 'Diese Einstellung gibt es nicht.');
+    merken('party', { ...einstellungen(), ...d });
+  },
+  song(d) {
+    if (d.aktion === 'spielen') {
+      db.prepare("UPDATE song SET status = 'gespielt' WHERE status = 'laeuft' AND id <> ?").run(d.id);
+      db.prepare("UPDATE song SET status = 'laeuft', gespielt = ? WHERE id = ?").run(Date.now(), d.id);
+    } else if (d.aktion === 'fertig') db.prepare("UPDATE song SET status = 'gespielt' WHERE id = ?").run(d.id);
+    else if (d.aktion === 'zurueck') db.prepare("UPDATE song SET status = 'offen', gespielt = NULL WHERE id = ?").run(d.id);
+    else if (d.aktion === 'entfernen') db.prepare('DELETE FROM song WHERE id = ?').run(d.id);
+    else throw new Fehler(400, 'Unbekannte Aktion.');
+  },
+  foto(d) {
+    if (d.aktion === 'zeigen' || d.aktion === 'ausblenden') db.prepare('UPDATE foto SET sichtbar = ? WHERE id = ?').run(d.aktion === 'zeigen' ? 1 : 0, d.id);
+    else if (d.aktion === 'loeschen') { if (db.prepare('DELETE FROM foto WHERE id = ?').run(d.id).changes) rmSync(fotoWeg(d.id), { force: true }); }
+    else throw new Fehler(400, 'Unbekannte Aktion.');
+  },
+  leeren() {
+    db.exec('DELETE FROM stimme; DELETE FROM song');
+    for (const f of db.prepare('SELECT id FROM foto').all()) rmSync(fotoWeg(f.id), { force: true });
+    db.exec('DELETE FROM foto');
+  },
+};
+
+// ---------------------------------------------------------------- Wege
+const suchzaehler = new Map();
+setInterval(() => suchzaehler.clear(), 60000).unref();
+
+async function bearbeiten(req, res) {
+  const url = new URL(req.url, 'http://x'), weg = url.pathname, post = req.method === 'POST';
+  if (!post && req.method !== 'GET' && req.method !== 'HEAD') throw new Fehler(405, 'Das geht hier nicht.');
+
+  if (!post) {
+    if (weg === '/gesund') return antwort(res, { ok: true, version: VERSION });
+    if (weg === '/robots.txt') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('User-agent: *\nDisallow: /\n'); }
+    if (weg === '/qr.svg') {
+      const q = qrcode(0, 'M'); q.addData(eigeneAdresse(req)); q.make();
+      const n = q.getModuleCount(); let d = '';
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`;
+      res.writeHead(200, { 'content-type': TYP['.svg'], 'cache-control': 'no-cache' });
+      return res.end(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges"><path fill="#2b0d26" d="${d}"/></svg>`);
+    }
+    const f = dateien.get(WEGE[weg] || weg);
+    if (f) {
+      if (weg === '/') gastHolen(req, res);
+      res.writeHead(200, { 'content-type': f.typ, 'cache-control': weg.startsWith('/schrift/') ? 'public, max-age=604800' : 'no-cache' });
+      return res.end(f.inhalt);
+    }
+    const foto = /^\/fotos\/([0-9a-f-]{36})\.jpg$/.exec(weg);
+    if (foto) return fotoZeigen(req, res, foto[1]);
+
+    if (weg === '/api/stand') {
+      const gast = gastHolen(req, res), p = einstellungen();
+      return antwort(res, { songs: rangliste(gast), laeuft: mitStatus('laeuft')[0] || null, gespielt: mitStatus('gespielt').slice(0, 30), fotos: fotos(6), wuenscheOffen: p.wuensche, fotosOffen: p.fotos, freigabe: p.freigabe, test: TEST });
+    }
+    if (weg === '/api/suche') {
+      const gast = gastHolen(req, res), q = text(url.searchParams.get('q'), 80);
+      if (q.length < 2) return antwort(res, { treffer: markieren(VORSCHLAEGE, gast).filter((t) => t.status === 'neu' || t.status === 'offen') });
+      const n = (suchzaehler.get(gast) || 0) + 1; suchzaehler.set(gast, n);
+      if (n > 60) throw new Fehler(429, 'Kurz durchatmen, gleich geht die Suche weiter.');
+      const wort = q.toLowerCase(), da = markieren([...rangliste(), ...VORSCHLAEGE].filter((s) => `${s.titel} ${s.interpret}`.toLowerCase().includes(wort)), gast);
+      let neu = [], ausfall = false;
+      try { neu = markieren(await suchen(q), gast); } catch (e) { console.warn('Suche:', e.message); ausfall = true; }
+      const gesehen = new Set(), treffer = [...da, ...neu].filter((t) => { const s = schluessel(t.titel, t.interpret); return !gesehen.has(s) && gesehen.add(s); });
+      return antwort(res, { treffer: treffer.slice(0, 12), ausfall });
+    }
+    if (weg === '/api/wand') {
+      const p = einstellungen(), songs = rangliste();
+      return antwort(res, { modus: p.modus, takt: p.takt, jetzt: Date.now(), mitternacht: MITTERNACHT, adresse: eigeneAdresse(req).replace(/^https?:\/\//, ''), songs: songs.slice(0, 7), stimmen: songs.reduce((n, s) => n + s.stimmen, 0), laeuft: mitStatus('laeuft')[0] || null, fotos: fotos(60) });
+    }
+    if (weg === '/api/admin/stand') {
+      if (!istAdmin(req)) return antwort(res, { angemeldet: false, kennwortFehlt: !KENNWORT }, 401);
+      return antwort(res, { angemeldet: true, ...adminStand(req) });
+    }
+    if (weg.startsWith('/api/spotify/')) {
+      if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');
+      const rueckweg = eigeneAdresse(req) + '/api/spotify/zurueck';
+      if (weg === '/api/spotify/verbinden' && spotify.eingerichtet) { res.writeHead(302, { location: spotify.anmeldeadresse(rueckweg) }); return res.end(); }
+      if (weg === '/api/spotify/zurueck') {
+        if (url.searchParams.get('code')) await spotify.angemeldet(ablage, url.searchParams.get('code'), url.searchParams.get('state'), rueckweg);
+        res.writeHead(302, { location: '/admin' }); return res.end();
+      }
+    }
+    throw new Fehler(404, 'Diese Seite gibt es nicht.');
+  }
+
+  if (weg === '/api/wunsch' || weg === '/api/stimme') {
+    const gast = gastPflicht(req), d = await daten(req);
+    if (!einstellungen().wuensche) throw new Fehler(403, 'Musikwünsche sind gerade geschlossen.');
+    if (weg === '/api/wunsch') return antwort(res, { id: wuenschen(d, gast) });
+    stimmen(Number(d.id) || 0, gast, d.an === true);
+    return antwort(res, { ok: true });
+  }
+  if (weg === '/api/foto') return antwort(res, await fotoAnnehmen(req, url, gastPflicht(req)));
+
+  if (weg === '/api/admin/anmelden') {
+    const d = await daten(req), jetzt = Date.now();
+    fehlversuche = fehlversuche.filter((z) => jetzt - z < 60000);
+    if (fehlversuche.length >= 10) throw new Fehler(429, 'Zu viele Versuche. Bitte eine Minute warten.');
+    if (!KENNWORT || !gleich(d.kennwort || '', KENNWORT)) { fehlversuche.push(jetzt); throw new Fehler(401, 'Das Kennwort stimmt nicht.'); }
+    res.setHeader('set-cookie', `admin=${adminMarke()}; Path=/; Max-Age=1209600; HttpOnly; SameSite=Lax${sicher(req) ? '; Secure' : ''}`);
+    return antwort(res, { ok: true });
+  }
+  if (weg.startsWith('/api/admin/')) {
+    if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');
+    const was = weg.slice(11), d = await daten(req);
+    if (was === 'spotify') {
+      try { return antwort(res, await spotify.abgleichen(ablage)); } catch (e) { throw new Fehler(502, e.message); }
+    }
+    if (!Object.hasOwn(ADMIN, was)) throw new Fehler(404, 'Diese Aktion gibt es nicht.');
+    ADMIN[was](d);
+    return antwort(res, { ok: true });
+  }
+  throw new Fehler(404, 'Diese Aktion gibt es nicht.');
+}
+
+export const server = createServer((req, res) => {
+  res.setHeader('x-content-type-options', 'nosniff');
+  res.setHeader('x-frame-options', 'SAMEORIGIN');
+  res.setHeader('referrer-policy', 'same-origin');
+  res.setHeader('content-security-policy', "default-src 'self'; img-src 'self' blob: https://*.dzcdn.net https://*.mzstatic.com; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
+  bearbeiten(req, res).catch((e) => {
+    if (!e.status) console.error(e);
+    if (res.headersSent) return res.destroy();
+    if (e.status === 413) res.setHeader('connection', 'close');
+    antwort(res, { fehler: e.status ? e.message : 'Da ist etwas schiefgegangen.' }, e.status || 500);
+  });
+});
+server.listen(Number(process.env.PORT ?? 8080), () => console.log(`Silvester ${VERSION} läuft auf Port ${server.address().port}`));
+for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { server.close(); server.closeAllConnections(); db.close(); process.exit(0); });
