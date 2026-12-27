@@ -26,6 +26,16 @@
     <h1>Was zeigt der Beamer?</h1>
     <div id="modi"></div>
     <div id="takte"><b>Wechsel alle</b></div>
+    <section id="countdown" aria-labelledby="k5" hidden>
+      <h2 id="k5">Countdown</h2>
+      <div class="reihe"><label class="schalter"><input type="checkbox" id="countdownan"> Bleibt von selbst stehen ab</label><input type="time" id="countdownab" aria-label="Uhrzeit, ab der der Countdown stehen bleibt"></div>
+      <div class="reihe"><label class="schalter"><input type="checkbox" id="countdownzwischen"> Vorher im Wechsel dazwischen, einmal alle</label><select id="countdownmal" aria-label="Abstand zwischen zwei Countdown-Bildern"><option value="1">1 Minute</option><option value="2">2 Minuten</option><option value="5">5 Minuten</option><option value="10">10 Minuten</option><option value="15">15 Minuten</option><option value="30">30 Minuten</option></select></div>
+      <b>Dieses Lied spielt, wenn er abläuft</b>
+      <div id="countdownlied"></div>
+      <p class="wer" id="countdownhinweis"></p>
+      <input id="cwort" type="search" aria-label="Lied für den Countdown suchen" placeholder="Interpret oder Lied" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+      <ol id="ctreffer" class="liste" hidden></ol>
+    </section>
     <div class="reihe regler"><b>Größe auf dem Beamer</b><span class="groesse" role="group" aria-label="Größe auf dem Beamer"><button data-regler="beamergroesse" data-schritt="-1" aria-label="Kleiner" title="Kleiner">−</button><button data-regler="beamergroesse" data-schritt="0" title="Zurück auf 100 %">100 %</button><button data-regler="beamergroesse" data-schritt="1" aria-label="Größer" title="Größer">+</button></span></div>
   </div>
   <div class="vorschau"><div><iframe src="about:blank" id="wand" title="Vorschau der Beamer-Ansicht" tabindex="-1"></iframe></div><a id="wandlink" class="knopf rand" href="/wand" target="_blank">Beamer-Ansicht öffnen</a></div>

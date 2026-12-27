@@ -51,6 +51,6 @@ Deezer: nur öffentliche Playlists, die eigenen über den Profil-Link. Spotify: 
 ## Regeln
 
 Eine Stimme je Lied und Handy (Kennung im Cookie), kein Gesamtlimit. Fotos erscheinen sofort, außer die Freigabe ist eingeschaltet.
-Liegt eine Veranstaltung auf dem 31.12., übernimmt der Countdown ab 23:45 Uhr die Wand.
+Liegt eine Veranstaltung auf dem 31.12., übernimmt der Countdown ab 23:45 Uhr die Wand, vorher erscheint er im Wechsel alle zwei Minuten. Beides stellt der DJ im Reiter „Beamer“ ein, ebenso ein Lied, das beim Ablauf spielt.
 
 Prüfen: `npm ci && npm test`

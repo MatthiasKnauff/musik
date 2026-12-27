@@ -215,6 +215,11 @@ test('Spotify spielt nur die Liste: richtiger Titel, automatisch weiter, nichts 
   const n = spotifyRufe.filter((r) => r[1].startsWith('/me/player/play')).length;
   await new Promise((r) => setTimeout(r, 200)); assert.equal(spotifyRufe.filter((r) => r[1].startsWith('/me/player/play')).length, n); // Pause bleibt Pause
   await admin('/api/admin/einstellung', { automatik: false });
+  spielt = { is_playing: true, progress_ms: 3000, item: katalog[0] }; // in Spotify selbst gewechselt: Beamer und DJ-Seite ziehen nach, ohne einzugreifen
+  await warte('Anzeige folgt Spotify', async () => await laeuft() === 'September');
+  spielt = { is_playing: true, progress_ms: 3000, item: { uri: 'spotify:track:x', name: 'Irgendwas', artists: [{ name: 'Fremd' }], duration_ms: 200000 } };
+  await new Promise((r) => setTimeout(r, 150)); assert.equal(await laeuft(), 'September');
+  assert.equal(spotifyRufe.filter((r) => r[1].startsWith('/me/player/play')).length, n);
 });
 test('DJ: Start, Pause, Vor und Zurück', async () => {
   const st = async () => (await admin('/api/admin/stand')).j, tu = (aktion) => admin('/api/admin/steuern', { aktion });
@@ -361,6 +366,7 @@ test('Spotify: beim Wechsel aus- und einblenden, die Lautstärke kommt immer zur
 });
 test('DJ: Vor und Zurück mit Deezer', async () => {
   const st = async () => (await admin('/api/admin/stand')).j, tu = (aktion, id) => admin('/api/admin/steuern', { aktion, id });
+  spielt = {}; // Spotify ist aus, sonst zöge die Anzeige ihm später nach
   await admin('/api/admin/leeren', {}); await admin('/api/admin/einstellung', { dienst: 'deezer' });
   for (const g of (await st()).gespielt) await admin('/api/admin/song', { id: g.id, aktion: 'entfernen' });
   await admin('/api/admin/playlist', { text: 'Niemand - Unauffindbar\nEarth, Wind & Fire - September\nABBA - Dancing Queen' });
@@ -449,6 +455,33 @@ test('Größe von Beamer und Handyseite stellt der DJ ein', async () => {
   await admin('/api/admin/einstellung', { beamergroesse: 120, handygroesse: 90 }); assert.deepEqual(await wert(), [120, 90]);
   for (const falsch of [60, 140, '100', 100.5]) assert.equal((await admin('/api/admin/einstellung', { beamergroesse: falsch })).status, 400);
   assert.deepEqual(await wert(), [120, 90]); await admin('/api/admin/einstellung', { beamergroesse: 100, handygroesse: 100 });
+});
+test('Countdown: Zeit, Einblenden und das Lied zum Ablauf', async () => {
+  const vorher = process.env.MITTERNACHT, wand = async () => (await a('/api/wand')).j, stelle = (was) => admin('/api/admin/einstellung', was);
+  const warte = async (was, f) => { for (let i = 0; i < 100; i++) { if (await f()) return; await new Promise((r) => setTimeout(r, 20)); } assert.fail(was); };
+  const starts = () => spotifyRufe.filter((r) => r[1].startsWith('/me/player/play')).length, stellen = (ms) => { process.env.MITTERNACHT = new Date(Date.now() + ms).toISOString(); };
+  stellen(3600000); let w = await wand();
+  assert.deepEqual([w.countdownAn, w.mitternacht - w.countdownAb, w.countdownMal], [true, 900000, 2]);
+  await stelle({ countdownab: '22:30', countdownmal: 5 }); w = await wand(); assert.deepEqual([w.mitternacht - w.countdownAb, w.countdownMal], [5400000, 5]);
+  await stelle({ countdown: false, countdownzwischen: false }); w = await wand(); assert.deepEqual([w.countdownAn, w.countdownAb, w.countdownMal], [false, null, 0]);
+  await stelle({ modus: 'countdown' }); assert.equal((await wand()).countdownAn, true); await stelle({ modus: 'wechsel' });
+  for (const falsch of [{ countdownab: '24:00' }, { countdownab: 2345 }, { countdownmal: 3 }, { countdown: 1 }, { countdownlied: { titel: 'x' } }]) assert.equal((await stelle(falsch)).status, 400);
+  await stelle({ dienst: 'spotify' });
+  const treffer = (await admin('/api/admin/suche?q=Waterloo')).j.lieder[0];
+  assert.equal((await admin('/api/admin/countdownlied', { spotify: 'spotify:track:unbekannt' })).status, 404);
+  await admin('/api/admin/countdownlied', { spotify: treffer.spotify }); assert.equal((await admin('/api/admin/stand')).j.countdownlied.titel, 'Waterloo');
+  let n = starts(); stellen(200); await new Promise((r) => setTimeout(r, 700)); assert.equal(starts(), n); // ausgeschaltet: kein Lied
+  await stelle({ countdown: true }); stellen(300);
+  await warte('Lied zum Ablauf', async () => (await wand()).laeuft?.titel === 'Waterloo'); assert.ok(Date.now() >= Date.parse(process.env.MITTERNACHT));
+  await new Promise((r) => setTimeout(r, 600)); assert.equal(starts(), n + 1); // genau einmal
+  await stelle({ dienst: 'deezer' });
+  await admin('/api/admin/countdownlied', { deezer: (await admin('/api/admin/suche?q=September')).j.lieder[0].deezer });
+  stellen(60000); assert.equal((await admin('/api/admin/steuern', { aktion: 'countdown' })).j.deezer, null);
+  stellen(-10); const j = (await admin('/api/admin/steuern', { aktion: 'countdown' })).j; assert.equal(j.deezer.nummer, '1');
+  assert.equal((await admin('/api/admin/steuern', { aktion: 'countdown' })).j.deezer, null); assert.equal((await wand()).laeuft.titel, 'September');
+  await admin('/api/admin/countdownlied', {}); assert.equal((await admin('/api/admin/stand')).j.countdownlied, null);
+  await stelle({ countdownab: '23:45', countdownmal: 2, countdownzwischen: true });
+  if (vorher === undefined) delete process.env.MITTERNACHT; else process.env.MITTERNACHT = vorher;
 });
 test('Alles löschen', async () => {
   await admin('/api/admin/leeren', {});

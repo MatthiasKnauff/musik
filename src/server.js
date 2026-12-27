@@ -25,7 +25,7 @@ const db = { prepare: (q) => ablage.db.prepare(q), exec: (q) => ablage.db.exec(q
 if (!process.env.ADRESSE) subdomain.setzeHauptadresse(haupt.lesen('hauptadresse', ''));
 if (!haupt.lesen('geheim')) haupt.merken('geheim', randomBytes(32).toString('hex'));
 
-const VORGABE = { modus: 'wechsel', takt: 30, wuensche: true, fotos: true, freigabe: false, dienst: 'deezer', geraet: null, automatik: true, wiederholen: 'aus', blenden: true, beamergroesse: 100, handygroesse: 100 };
+const VORGABE = { modus: 'wechsel', takt: 30, wuensche: true, fotos: true, freigabe: false, dienst: 'deezer', geraet: null, automatik: true, wiederholen: 'aus', blenden: true, beamergroesse: 100, handygroesse: 100, countdown: true, countdownab: '23:45', countdownzwischen: true, countdownmal: 2, countdownlied: null };
 const einstellungen = () => ({ ...VORGABE, ...lesen('party', {}) });
 
 class Fehler extends Error { constructor(status, text) { super(text); this.status = status; } }
@@ -139,14 +139,19 @@ const alsNaechstes = (anzahl) => { const p = einstellungen(); return [...playlis
 const coverVersuch = new Map(); let coverSuche = false;
 async function coverTauschen(lieder) {
   if (coverSuche) return;
-  coverSuche = true;
+  coverSuche = true; let n = 0;
   try {
     for (const s of lieder) {
       const wer = `${ablage.kennung}|${s.titel}|${s.interpret}`; // Nummern werden nach dem Leeren wieder vergeben
-      if (s.cover && !new URL(s.cover).hostname.endsWith('.scdn.co') || Date.now() < (coverVersuch.get(wer) || 0)) continue;
-      coverVersuch.set(wer, Date.now() + 600000); // klappt es nicht, erst in zehn Minuten wieder
-      const t = await nachschlagen(s.titel, s.interpret).catch((e) => { console.warn('Cover:', e.message); });
-      if (t?.deezer && t.cover) db.prepare('UPDATE song SET cover = ? WHERE id = ?').run(t.cover, s.id);
+      if (s.cover && new URL(s.cover).hostname.endsWith('.dzcdn.net') || Date.now() < (coverVersuch.get(wer) || 0)) continue;
+      if (++n > 3) return; // der Beamer fragt alle vier Sekunden, dann kommt ein neues laufendes Lied zuerst dran
+      coverVersuch.set(wer, Date.now() + 600000); // gibt es keins, erst in zehn Minuten wieder
+      try {
+        const { deezer: nummer } = db.prepare('SELECT deezer FROM song WHERE id = ?').get(s.id) || {};
+        let neu = nummer && (await deezer('/track/' + nummer).catch(() => null))?.album?.cover_medium;
+        if (!neu) { const t = await nachschlagen(s.titel, s.interpret); neu = t?.deezer && t.cover; }
+        if (neu) db.prepare('UPDATE song SET cover = ? WHERE id = ?').run(neu, s.id);
+      } catch (e) { console.warn('Cover:', e.message); coverVersuch.set(wer, Date.now() + 15000); }
     }
   } finally { coverSuche = false; }
 }
@@ -213,15 +218,21 @@ async function hoerprobe(d) {
   if (!url || new URL(url).protocol !== 'https:') throw new Fehler(404, 'Zu diesem Lied gibt es keine Hörprobe.');
   return url;
 }
-function trefferEinreihen(d) {
+function trefferLesen(d) {
   const t = d.spotify ? spotify.ausSuche(d.spotify) : ausSuche(d.deezer);
   if (!t) throw new Fehler(404, 'Bitte such das Lied noch einmal.');
-  const id = aufnehmen(text(t.titel, 120), text(t.interpret, 120), t);
+  return { titel: text(t.titel, 120), interpret: text(t.interpret, 120), spotify: t.spotify ?? null, deezer: t.deezer ?? null, cover: t.cover ?? null };
+}
+function trefferEinreihen(d) {
+  const t = trefferLesen(d), id = aufnehmen(t.titel, t.interpret, t);
   if (db.prepare('SELECT status FROM song WHERE id = ?').get(id).status === 'laeuft') throw new Fehler(409, 'Das läuft gerade.');
-  // Gab es das Lied schon, gilt jetzt genau die gewählte Fassung. Schon Gespieltes darf noch einmal kommen.
-  db.prepare("UPDATE song SET status = 'offen', gespielt = NULL, spotify = COALESCE(?, spotify), deezer = COALESCE(?, deezer), cover = COALESCE(cover, ?), herkunft = COALESCE(?, herkunft) WHERE id = ?").run(t.spotify ?? null, t.deezer ?? null, t.cover ?? null, herkunft(t), id);
+  fassung(id, t);
   if (d.position) return hochschieben(id, d.position);
   if (d.vor !== id || !playlist().some((s) => s.id === id)) einreihen(id, d.vor); // sonst steht es schon genau dort
+}
+function fassung(id, t) {
+  // Gab es das Lied schon, gilt jetzt genau die gewählte Fassung. Schon Gespieltes darf noch einmal kommen.
+  db.prepare("UPDATE song SET status = 'offen', gespielt = NULL, spotify = COALESCE(?, spotify), deezer = COALESCE(?, deezer), cover = COALESCE(cover, ?), herkunft = COALESCE(?, herkunft) WHERE id = ?").run(t.spotify, t.deezer, t.cover, herkunft(t), id);
 }
 function anhaengen(nummer) {
   const da = new Set(playlist().map((s) => s.id)), neu = [];
@@ -280,7 +291,7 @@ function fotoZeigen(req, res, id) {
 function adminStand(req) {
   const reihe = playlist(), stelle = new Map(reihe.map((s, i) => [s.id, i + 1]));
   return {
-    ...einstellungen(), name: feste.eintrag(ablage.kennung).name, mitternacht: mitternacht(), version: VERSION, test: TEST, adresse: eigeneAdresse(req),
+    ...einstellungen(), name: feste.eintrag(ablage.kennung).name, mitternacht: mitternacht(), jetzt: Date.now(), version: VERSION, test: TEST, adresse: eigeneAdresse(req),
     songs: rangliste().map((s) => ({ ...s, stelle: stelle.get(s.id) ?? null, link: deezerLink({ ...s, deezer: db.prepare('SELECT deezer FROM song WHERE id = ?').get(s.id).deezer }) })),
     playlist: reihe.map((s) => ({ id: s.id, titel: s.titel, interpret: s.interpret, fehlt: s.spotify === '', herkunft: s.herkunft, link: deezerLink(s) })),
     vorbei: vorbei().map((s) => ({ id: s.id, titel: s.titel, interpret: s.interpret, fehlt: s.spotify === '', herkunft: s.herkunft, link: deezerLink(s) })),
@@ -296,6 +307,7 @@ const PRUEFEN = {
   wuensche: (w) => typeof w === 'boolean', automatik: (w) => typeof w === 'boolean', wiederholen: (w) => ['aus', 'alle', 'gemischt'].includes(w), blenden: (w) => typeof w === 'boolean', fotos: (w) => typeof w === 'boolean', dienst: (w) => ['deezer', 'spotify'].includes(w),
   geraet: (w) => w === null || (typeof w?.id === 'string' && typeof w?.name === 'string' && w.id.length < 200 && w.name.length < 200), freigabe: (w) => typeof w === 'boolean',
   beamergroesse: (w) => Number.isInteger(w) && w >= 70 && w <= 130, handygroesse: (w) => Number.isInteger(w) && w >= 80 && w <= 140,
+  countdown: (w) => typeof w === 'boolean', countdownab: (w) => /^([01]\d|2[0-3]):[0-5]\d$/.test(w), countdownzwischen: (w) => typeof w === 'boolean', countdownmal: (w) => [1, 2, 5, 10, 15, 30].includes(w),
 };
 const ADMIN = {
   einstellung(d) {
@@ -322,6 +334,7 @@ const ADMIN = {
     else throw new Fehler(400, 'Unbekannte Aktion.');
   },
   treffer: trefferEinreihen,
+  countdownlied(d) { merken('party', { ...einstellungen(), countdownlied: d.spotify || d.deezer ? trefferLesen(d) : null }); },
   foto(d) {
     if (d.aktion === 'zeigen' || d.aktion === 'ausblenden') db.prepare('UPDATE foto SET sichtbar = ? WHERE id = ?').run(d.aktion === 'zeigen' ? 1 : 0, d.id);
     else if (d.aktion === 'loeschen') { if (db.prepare('DELETE FROM foto WHERE id = ?').run(d.id).changes) rmSync(fotoWeg(d.id), { force: true }); }
@@ -357,11 +370,31 @@ const neuerSpieler = () => automatik({
   zuletzt: () => db.prepare("SELECT * FROM song WHERE status = 'gespielt' AND spotify IS NOT '' ORDER BY gespielt DESC LIMIT 20").all(),
   laeuftJetzt: () => db.prepare("SELECT * FROM song WHERE status = 'laeuft'").get(),
   alsLaufend: (id) => ADMIN.song({ id, aktion: 'spielen' }), alsFertig: (id) => ADMIN.song({ id, aktion: 'fertig' }),
-  zurueckstellen,
+  zurueckstellen, inListe: () => db.prepare('SELECT * FROM song').all(),
 });
 const alleSpieler = new Map();
 const spieler = () => { const k = ablage.kennung; if (!alleSpieler.has(k)) alleSpieler.set(k, neuerSpieler()); return alleSpieler.get(k); };
 setInterval(() => feste.alle(() => spieler().pruefen()), Number(process.env.AUTOMATIK_TAKT ?? 4000)).unref();
+
+// ---------------------------------------------------------------- Countdown
+// Läuft der Countdown auf der Wand ab, spielt das eingestellte Lied, ohne Ausblenden und genau einmal. Bei Deezer holt es sich die DJ-Seite, nur sie kommt an das Deezer-Fenster.
+const countdownAn = () => { const p = einstellungen(); return Boolean(mitternacht()) && (p.countdown || p.modus === 'countdown'); };
+const countdownAb = () => { const p = einstellungen(), [h, m] = p.countdownab.split(':').map(Number); return p.countdown && mitternacht() ? mitternacht() - (1440 - h * 60 - m) * 60000 : null; };
+function countdownDran() {
+  const { countdownlied } = einstellungen(), seit = Date.now() - mitternacht();
+  if (!countdownlied || !countdownAn() || seit < 0 || seit > 60000 || lesen('countdownlief', null) === mitternacht()) return null;
+  const id = aufnehmen(countdownlied.titel, countdownlied.interpret, countdownlied);
+  merken('countdownlief', mitternacht()); fassung(id, countdownlied);
+  return id;
+}
+async function countdownSpielen() {
+  if (!einstellungen().countdownlied || einstellungen().dienst !== 'spotify' || !spotify.verbunden(ablage)) return;
+  const id = countdownDran(); if (!id) return;
+  for (let i = 0; i < 4; i++) {
+    try { await spieler().sofort(db.prepare('SELECT * FROM song WHERE id = ?').get(id)); return; } catch (e) { console.warn('Countdown-Lied:', e.message); await new Promise((r) => setTimeout(r, 3000)); }
+  }
+}
+setInterval(() => feste.alle(() => countdownSpielen().catch((e) => console.warn('Countdown-Lied:', e.message))), 250).unref();
 
 // ---------------------------------------------------------------- Veranstaltungen
 // Countdown und Neujahrsgruß gibt es nur an einem 31. Dezember.
@@ -492,7 +525,7 @@ async function bearbeiten(req, res, url, weg) {
     if (weg === '/api/wand') {
       const p = einstellungen(), songs = rangliste(), laeuft = mitStatus('laeuft')[0] || null, gleich = alsNaechstes(3);
       coverTauschen([laeuft, ...gleich, ...songs.slice(0, 11)].filter(Boolean)).catch((e) => console.warn('Cover:', e.message));
-      return antwort(res, { modus: p.modus, takt: p.takt, groesse: p.beamergroesse, jetzt: Date.now(), name: feste.eintrag(ablage.kennung).name, mitternacht: mitternacht(), adresse: eigeneAdresse(req).replace(/^https?:\/\//, ''), adresseZeigen: feste.eintrag(ablage.kennung).adresseZeigen === true, songs: songs.slice(0, 11), stimmen: songs.reduce((n, s) => n + s.stimmen, 0), laeuft, gleich, fotos: fotos(60) });
+      return antwort(res, { version: VERSION, modus: p.modus, takt: p.takt, countdownAn: countdownAn(), countdownAb: countdownAb(), countdownMal: p.countdownzwischen ? p.countdownmal : 0, groesse: p.beamergroesse, jetzt: Date.now(), name: feste.eintrag(ablage.kennung).name, mitternacht: mitternacht(), adresse: eigeneAdresse(req).replace(/^https?:\/\//, ''), adresseZeigen: feste.eintrag(ablage.kennung).adresseZeigen === true, songs: songs.slice(0, 11), stimmen: songs.reduce((n, s) => n + s.stimmen, 0), laeuft, gleich, fotos: fotos(60) });
     }
     if (weg === '/api/admin/stand') {
       const mitMail = Boolean(feste.eintrag(ablage.kennung).zugang);
@@ -619,10 +652,12 @@ async function bearbeiten(req, res, url, weg) {
     }
     if (was === 'steuern') {
       const mitDeezer = einstellungen().dienst === 'deezer';
-      if (!['start', 'vor', 'zurueck', mitDeezer ? 'spielen' : 'pause'].includes(d.aktion)) throw new Fehler(400, 'Unbekannte Aktion.');
+      if (!['start', 'vor', 'zurueck', ...(mitDeezer ? ['spielen', 'countdown'] : ['pause'])].includes(d.aktion)) throw new Fehler(400, 'Unbekannte Aktion.');
       const keins = d.aktion === 'zurueck' ? 'Davor lief noch kein Lied.' : 'Es steht kein Lied mehr bereit.';
       if (mitDeezer) {
-        const deezer = await deezerSteuern(d.aktion, d.id);
+        const lied = d.aktion === 'countdown' && countdownDran();
+        if (d.aktion === 'countdown' && !lied) return antwort(res, { deezer: null }); // lief schon, oder es ist noch nicht so weit
+        const deezer = lied ? await deezerSteuern('spielen', lied) : await deezerSteuern(d.aktion, d.id);
         if (!deezer) throw new Fehler(409, keins);
         return antwort(res, { deezer });
       }

@@ -15,7 +15,7 @@ async function laden() {
   }
   $('#anmelden').hidden = true; $('#seite').hidden = false;
   if ($('#wand').getAttribute('src') !== WURZEL + '/wand') { $('#wand').src = WURZEL + '/wand'; $('#wandlink').href = WURZEL + '/wand'; }
-  gelesen = performance.now(); zeichnen();
+  gelesen = performance.now(); countdownStellen(); zeichnen();
 }
 // ---- Deezer: Eingebettet spielt Deezer jedem nur 30 Sekunden vor, auch mit Abo. Ganze Lieder laufen im Deezer-Fenster, alle in demselben.
 let fenster = null;
@@ -29,7 +29,7 @@ function deezerAn(j) {
   try { if (fenster.location.href === 'about:blank') fenster.close(); } catch {} // spielt schon etwas, dann bleibt es offen
 }
 
-const MODI = [['wechsel', 'Beides im Wechsel', 'Wunschliste, Fotos und Top 3'], ['liste', 'Nur Wunschliste', 'bleibt fest stehen'], ['fotos', 'Nur Partyfotos', 'laufen durch'], ['countdown', 'Countdown', 'ab 23:45 Uhr von selbst']];
+const MODI = [['wechsel', 'Beides im Wechsel', 'Wunschliste, Fotos und Top 3'], ['liste', 'Nur Wunschliste', 'bleibt fest stehen'], ['fotos', 'Nur Partyfotos', 'laufen durch'], ['countdown', 'Countdown', 'bleibt fest stehen']];
 const TAKTE = [[15, '15 Sek.'], [30, '30 Sek.'], [60, '1 Min.'], [120, '2 Min.']];
 const wo = { deezer: 'Deezer', spotify: 'Spotify', text: 'Text' };
 const setze = (ziel, html) => { const e = $(ziel); if (e.dataset.html !== html) { e.dataset.html = html; e.innerHTML = html; } }; // nur bei Änderung, sonst verschwindet ein Knopf unter dem Finger
@@ -46,6 +46,7 @@ const GRIFF = '<span class="griff" aria-hidden="true"><svg width="14" height="20
 function zeichnen() {
   if (zug?.an) return; // nicht unter der Hand umbauen
   setze('#modi', MODI.filter(([w]) => s.mitternacht || w !== 'countdown').map(([w, n, u]) => `<button data-modus="${w}" aria-pressed="${s.modus === w}" class="${s.modus === w ? 'an' : ''}">${n}<small>${u}</small></button>`).join(''));
+  countdownZeichnen();
   setze('#fest', `${esc(s.name)}<small class="wer">Version ${esc(s.version)}</small>`);
   setze('#takte', '<b>Wechsel alle</b>' + TAKTE.map(([w, n]) => `<button data-takt="${w}" aria-pressed="${s.takt === w}" class="rand ${s.takt === w ? 'an' : ''}">${n}</button>`).join(''));
   const mitDeezer = s.dienst === 'deezer', pult = mitDeezer || s.spotify.verbunden, steht = !mitDeezer && s.pausiert;
@@ -180,6 +181,50 @@ async function suchen() {
 }
 $('#suchwort').addEventListener('input', () => { clearTimeout(suchuhr); suchuhr = setTimeout(suchen, 350); });
 $('#suchwort').addEventListener('keydown', (e) => { if (e.key === 'Enter') suchen(); });
+
+// ---- Countdown: Zeit, Einblenden im Wechsel und das Lied zum Ablauf
+let cfund = [], cuhr, clauf = 0, ctext = '';
+const trefferVon = (l) => (l.closest('#ctreffer') ? cfund : fund.lieder)[l.dataset.treffer];
+function countdownZeichnen() {
+  $('#countdown').hidden = !s.mitternacht; if (!s.mitternacht) return;
+  $('#countdownan').checked = s.countdown; $('#countdownzwischen').checked = s.countdownzwischen;
+  if (document.activeElement !== $('#countdownab')) $('#countdownab').value = s.countdownab;
+  $('#countdownmal').value = s.countdownmal; $('#countdownab').disabled = !s.countdown; $('#countdownmal').disabled = !s.countdownzwischen;
+  const l = s.countdownlied;
+  setze('#countdownlied', l ? `${cover(l, 0)}<div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}</div></div><button class="zu" id="countdownliedweg" aria-label="${esc(l.titel)} nicht mehr spielen">×</button>` : '<span class="wer">Noch keins. Such unten ein Lied und zieh es hierher.</span>');
+  $('#countdownhinweis').textContent = !l ? '' : !s.countdown && s.modus !== 'countdown' ? 'Der Countdown ist ausgeschaltet, deshalb spielt das Lied nicht.'
+    : s.dienst === 'deezer' ? 'Mit Deezer muss diese Seite um Mitternacht offen und zu sehen sein, und das Deezer-Fenster muss von hier aus geöffnet sein.' : 'Startet um Mitternacht von selbst und löst das laufende Lied ab.';
+  setze('#ctreffer', cfund.map((t, i) => `<li class="lied" data-treffer="${i}">${GRIFF}${cover(t, i)}<div class="inhalt"><div class="titel">${esc(t.titel)}</div><div class="wer">${esc(t.interpret)}</div></div>${ohr(t.spotify ? 'spotify=' + t.spotify : 'deezer=' + t.deezer, t)}<button class="rund rand" data-countdownlied="${i}" aria-label="${esc(t.titel)} zum Ablauf spielen" title="Zum Ablauf des Countdowns spielen">+</button></li>`).join('') || (ctext && `<li class="leer">${esc(ctext)}</li>`));
+  $('#ctreffer').hidden = !cfund.length && !ctext;
+}
+async function countdownSuchen() {
+  clearTimeout(cuhr);
+  const q = $('#cwort').value.trim(), lauf = ++clauf; let lieder = [], text = '';
+  if (q.length > 1) try { lieder = (await api('admin/suche?q=' + encodeURIComponent(q))).lieder; text = `Nichts gefunden zu „${q}“.`; } catch (e) { text = e.message; }
+  if (lauf !== clauf) return; // inzwischen wurde weitergetippt
+  cfund = lieder; ctext = text; zeichnen(); $('#ctreffer').scrollTop = 0;
+}
+$('#cwort').addEventListener('input', () => { clearTimeout(cuhr); cuhr = setTimeout(countdownSuchen, 350); });
+$('#cwort').addEventListener('keydown', (e) => { if (e.key === 'Enter') countdownSuchen(); });
+async function countdownLied(t) {
+  if (!await tun('countdownlied', t ? { spotify: t.spotify, deezer: t.deezer } : {})) return;
+  if (t) { melden(`„${t.titel}“ spielt, wenn der Countdown abläuft.`); $('#cwort').value = ''; countdownSuchen(); }
+}
+async function countdownEinstellen(feld, wert) { await tun('einstellung', { [feld]: wert }); $('#wand').contentWindow.postMessage('neu', location.origin); }
+$('#countdownan').addEventListener('change', (e) => countdownEinstellen('countdown', e.target.checked));
+$('#countdownzwischen').addEventListener('change', (e) => countdownEinstellen('countdownzwischen', e.target.checked));
+$('#countdownmal').addEventListener('change', (e) => countdownEinstellen('countdownmal', Number(e.target.value)));
+$('#countdownab').addEventListener('blur', (e) => { if (e.target.value && e.target.value !== s.countdownab) countdownEinstellen('countdownab', e.target.value); });
+$('#countdownab').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
+// Deezer: Nur diese Seite kommt an das Deezer-Fenster. Ein einzelner Wecker, weil der Browser wiederholte im Hintergrund auf einen je Minute bremst.
+let wecker = 0;
+function countdownStellen() {
+  clearTimeout(wecker);
+  const rest = s.mitternacht - s.jetzt;
+  if (!s.mitternacht || !s.countdownlied || s.dienst !== 'deezer' || rest < -5000 || rest > 86400000) return;
+  wecker = setTimeout(async () => { if (fenster && !fenster.closed) { const j = await tun('steuern', { aktion: 'countdown' }); if (j?.deezer) deezerAn(j); } }, Math.max(0, rest) + 50);
+}
+
 const dazu = (l, vor) => tun('treffer', { spotify: l.spotify, deezer: l.deezer, vor });
 
 // ---- Playlists
@@ -217,6 +262,8 @@ let zug = null;
 function strichSetzen(x, y) {
   const liste = $('#playlist'), r = liste.getBoundingClientRect(), drin = x > r.left && x < r.right && y > r.top - 30 && y < r.bottom + 30;
   liste.classList.toggle('ziel', drin); zug.drin = drin;
+  const c = $('#countdownlied'), k = c.getBoundingClientRect();
+  zug.zumCountdown = Boolean(zug.treffer) && x > k.left && x < k.right && y > k.top - 20 && y < k.bottom + 20; c.classList.toggle('ziel', zug.zumCountdown);
   if (!drin) return zug.strich.remove();
   const danach = [...liste.querySelectorAll('.lied')].find((l) => { const b = l.getBoundingClientRect(); return y < b.top + b.height / 2; });
   zug.vor = danach ? Number(danach.dataset.id) : hinterLetztem(liste);
@@ -237,7 +284,7 @@ addEventListener('pointerdown', (e) => {
   const l = e.target.closest('.liste .lied'); if (!l || e.button || e.target.closest('button,a')) return;
   if (e.pointerType !== 'mouse' && !e.target.closest('.griff')) return; // mit dem Finger am Griff, sonst ließe sich die Liste nicht rollen
   e.preventDefault(); document.activeElement?.blur(); // sonst landet die Leertaste danach noch im Suchfeld
-  zug = { id: Number(l.dataset.id), treffer: fund.lieder[l.dataset.treffer], l, x0: e.clientX, y0: e.clientY, an: false, zeiger: e.pointerId };
+  zug = { id: Number(l.dataset.id), treffer: trefferVon(l), l, x0: e.clientX, y0: e.clientY, an: false, zeiger: e.pointerId };
 });
 addEventListener('pointermove', (e) => {
   if (!zug || e.pointerId !== zug.zeiger) return;
@@ -253,7 +300,8 @@ addEventListener('pointermove', (e) => {
 function ablegen(gilt) {
   if (!zug) return;
   const z = zug; zug = null; if (!z.an) return;
-  z.schatten.remove(); z.strich.remove(); z.l.classList.remove('gezogen'); document.body.classList.remove('zieht'); $('#playlist').classList.remove('ziel');
+  z.schatten.remove(); z.strich.remove(); z.l.classList.remove('gezogen'); document.body.classList.remove('zieht'); $('#playlist').classList.remove('ziel'); $('#countdownlied').classList.remove('ziel');
+  if (gilt && z.zumCountdown) return countdownLied(z.treffer);
   if (gilt && z.drin && z.treffer) dazu(z.treffer, z.vor);
   else if (gilt && z.drin && z.vor !== z.id) tun('song', { id: z.id, aktion: 'einreihen', vor: z.vor }); else zeichnen();
 }
@@ -267,7 +315,7 @@ addEventListener('contextmenu', (e) => {
   if (e.target.closest('#menue')) return e.preventDefault();
   const l = e.target.closest('.liste .lied'); if (!l) return menueZu();
   e.preventDefault(); ablegen(false); menueZu();
-  const treffer = fund.lieder[l.dataset.treffer], inListe = [...s.playlist, ...s.vorbei].find((p) => treffer ? gleiches(p, treffer) : p.id === Number(l.dataset.id)), wunsch = Boolean(l.closest('#songs'));
+  const treffer = trefferVon(l), inListe = [...s.playlist, ...s.vorbei].find((p) => treffer ? gleiches(p, treffer) : p.id === Number(l.dataset.id)), wunsch = Boolean(l.closest('#songs'));
   const id = treffer ? inListe?.id : Number(l.dataset.id), titel = l.querySelector('.titel').textContent, m = $('#menue');
   menue = { id, treffer, titel, fokus: e.target.closest('button,a') };
   m.innerHTML = `<b>${esc(titel)}</b>` + [1, 2, 3].map((n) => `<button role="menuitem" data-position="${n}">Auf Position ${n}</button>`).join('')
@@ -402,6 +450,8 @@ document.addEventListener('click', async (e) => {
   if (d.playlistweg) return tun('playlistweg', { id: Number(d.playlistweg) });
   if (d.wort) { $('#suchwort').value = d.wort; $('#suchwort').focus(); return suchen(); }
   if (d.dazu) return dazu(fund.lieder[d.dazu], s.playlist[0]?.id ?? null);
+  if (d.countdownlied) return countdownLied(cfund[d.countdownlied]);
+  if (k.id === 'countdownliedweg') return countdownLied(null);
   if (d.vorn) return tun('song', { id: Number(d.vorn), aktion: 'einreihen', vor: s.playlist[0]?.id ?? null });
   if (d.song) return tun('song', { id: Number(d.song), aktion: d.aktion });
   if (d.foto) return tun('foto', { id: d.foto, aktion: d.aktion });

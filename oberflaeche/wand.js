@@ -1,6 +1,6 @@
 import { WURZEL, $, esc, api, uhrzeit, feuerwerk, cover } from './gemeinsam.js';
 const buehne = $('#buehne');
-let d = null, versatz = 0, art = '', fotoReihe = [], bekannt = new Set(), wechselAb = 0, nr = -1, gezeichnet = '', hintergrund = '', schon = 0, offline = false;
+let d = null, versatz = 0, art = '', fotoReihe = [], bekannt = new Set(), wechselAb = 0, nr = -1, gezeichnet = '', hintergrund = '', schon = 0, offline = false, version = '', zwischen = false, zwischenAb = 0, mal = 0;
 
 // Die Bühne ist bei 100 % 1920 x 1080 groß. Größere Darstellung heißt: kleinere Bühne, stärker vergrößert, mit weniger Zeilen.
 let B = 1920, H = 1080, groesse = 100;
@@ -44,7 +44,7 @@ function bildHolen(url, lesbar) {
   const b = new Image();
   if (lesbar) b.crossOrigin = 'anonymous'; // sonst darf die Seite Farbe und Helligkeit nicht lesen
   b.onload = () => { bilder.set(url, lesbar ? messen(b) : { farbe: '', dunkel: 0.85 }); if (d && art) zeigen(false); };
-  b.onerror = () => lesbar ? bildHolen(url, false) : setTimeout(() => bilder.delete(url), 60000);
+  b.onerror = () => lesbar ? bildHolen(url, false) : setTimeout(() => bilder.delete(url), 8000); // die nächste Abfrage versucht es wieder
   b.src = url;
 }
 // Farbe des Covers (kräftige Farben zählen mehr als graue) und wie weit es abgedunkelt werden muss, damit weiße Schrift lesbar bleibt.
@@ -99,7 +99,7 @@ const BILD = {
       <div class="rechts spalte">${karte(qrBreite(), 'Mitstimmen und mitwünschen')}${d.songs[3] ? `<div class="kasten">Dicht dahinter<div class="gross zwei">${esc(d.songs[3].titel)}</div><div class="kurz">${esc(d.songs[3].interpret)}, ${stimmen(d.songs[3].stimmen)}</div></div>` : ''}${gleich()}</div></div>`;
   },
   countdown() {
-    return `<div class="nacht bild">${grund(960, 560, feuerwerk(230, 250, 160, '#ffd66b', 20, 11) + feuerwerk(1700, 230, 150, '#7fe0cf', 20, 11) + feuerwerk(170, 700, 110, '#ff8a7c') + feuerwerk(500, 110, 74, '#f3c9de') + feuerwerk(1400, 110, 74, '#ff8a7c') + STADT)}<div class="mitte" style="top:${190 + Math.min(0, (H - 1080) / 2)}px"><h1>Gleich ist ${new Date(d.mitternacht + 3600000).getFullYear()}</h1><div class="zahl" id="zahl"></div><div id="zahltext"></div></div><div class="ecke">${qr(250)}${adresse()}</div></div>`;
+    return `<div class="nacht bild">${grund(960, 560, feuerwerk(230, 250, 160, '#ffd66b', 20, 11) + feuerwerk(1700, 230, 150, '#7fe0cf', 20, 11) + feuerwerk(170, 700, 110, '#ff8a7c') + feuerwerk(500, 110, 74, '#f3c9de') + feuerwerk(1400, 110, 74, '#ff8a7c') + STADT)}<div class="mitte" style="top:${190 + Math.min(0, (H - 1080) / 2)}px"><h1>${d.mitternacht - jetzt() > 3600000 ? 'Bald' : 'Gleich'} ist ${new Date(d.mitternacht + 3600000).getFullYear()}</h1><div class="zahl" id="zahl"></div><div id="zahltext"></div></div><div class="ecke">${qr(250)}${adresse()}</div></div>`;
   },
   neujahr() {
     const f = [[260, 260, 190, '#ffd66b'], [1660, 240, 190, '#7fe0cf'], [230, 780, 150, '#ff8a7c'], [1690, 760, 150, '#f3c9de'], [640, 150, 110, '#ff8a7c'], [1290, 150, 110, '#ffd66b'], [960, 880, 120, '#7fe0cf']];
@@ -108,11 +108,12 @@ const BILD = {
 };
 
 const jetzt = () => Date.now() + versatz;
-// Der Countdown übernimmt die letzte Viertelstunde, danach zehn Minuten lang der Neujahrsgruß.
+// Der Countdown übernimmt die Wand ab der eingestellten Zeit, danach zehn Minuten lang der Neujahrsgruß.
 function sonderbild() {
+  if (!d.countdownAn) return '';
   const rest = d.mitternacht - jetzt();
   if (rest <= 0 && rest > -600000) return 'neujahr';
-  if (rest > 0 && (rest <= 900000 || d.modus === 'countdown')) return 'countdown';
+  if (rest > 0 && (d.modus === 'countdown' || d.countdownAb && jetzt() >= d.countdownAb)) return 'countdown';
   return '';
 }
 function reihe() {
@@ -131,7 +132,11 @@ function zeigen(neu) {
   if (h) hintergrund = d.laeuft.cover;
   uhr();
 }
+// Vorher kommt er im Wechsel ab und zu dazwischen.
+const zwischendurch = () => d.modus === 'wechsel' && d.countdownMal > 0 && d.mitternacht > jetzt();
 function weiter() {
+  zwischen = Boolean(art) && zwischendurch() && Date.now() >= zwischenAb;
+  if (zwischen) { art = 'countdown'; wechselAb = Date.now() + d.takt * 1000; zwischenAb = Date.now() + d.countdownMal * 60000; return zeigen(true); }
   const r = reihe(); nr = (nr + 1) % r.length;
   if (r[nr].startsWith('foto')) { // vorn in der Reihe stehen die zuletzt gezeigten Fotos, die rücken ans Ende
     fotoReihe.push(...fotoReihe.splice(0, schon)); schon = Math.min(r[nr] === 'foto' ? 1 : 3, fotoReihe.length);
@@ -145,19 +150,24 @@ function uhr() {
   const st = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
   z.textContent = s <= 10 ? s : st ? `${st}:${p(m)}:${p(s % 60)}` : `${m}:${p(s % 60)}`;
   z.style.fontSize = Math.min(st ? 280 : 400, (B - 748) / (st ? 3.5 : 2.4)) + 'px'; // neben dem QR-Code muss Platz bleiben
-  $('#zahltext').textContent = s <= 10 ? '' : st ? 'Stunden bis Mitternacht' : s <= 60 ? 'Sekunden! Alle zusammen!' : 'Minuten bis Mitternacht. Gläser holen!';
+  $('#zahltext').textContent = s <= 10 ? '' : st >= 24 ? 'Stunden bis Neujahr' : st ? 'Stunden bis Mitternacht' : s <= 60 ? 'Sekunden! Alle zusammen!' : 'Minuten bis Mitternacht. Gläser holen!';
 }
 let modus = '';
 function takt() {
   if (!d) return;
   const s = sonderbild();
-  if (s) { if (art !== s) { art = s; zeigen(true); } uhr(); return; }
-  if (art === 'countdown' || art === 'neujahr' || modus !== d.modus || !reihe().includes(art)) { modus = d.modus; nr = -1; art = ''; return weiter(); }
+  if (s) { zwischen = false; if (art !== s) { art = s; zeigen(true); } uhr(); return; }
+  if (zwischen ? !zwischendurch() : art === 'countdown' || art === 'neujahr' || modus !== d.modus || !reihe().includes(art)) { modus = d.modus; nr = -1; art = ''; return weiter(); }
   if (Date.now() >= wechselAb || wechselAb - Date.now() > d.takt * 1000) weiter();
+  uhr();
 }
 async function laden() {
   try {
-    d = await api('wand'); versatz = d.jetzt - Date.now(); offline = false;
+    d = await api('wand');
+    if (version && version !== d.version && !document.fullscreenElement) return location.reload(); // nach einem Update liefe hier sonst die alte Seite weiter. Neu laden beendet das Vollbild, deshalb wartet es darauf
+    version ||= d.version; if (mal !== d.countdownMal) { mal = d.countdownMal; zwischenAb = 0; } // neu eingestellt: beim nächsten Wechsel zeigen
+    for (const s of d.gleich) geladen(gross(s.cover)); // das nächste große Cover liegt schon bereit, wenn das Lied wechselt
+    versatz = d.jetzt - Date.now(); offline = false;
     if (groesse !== d.groesse) { groesse = d.groesse; passen(); gezeichnet = ''; }
     const da = new Set(d.fotos.map((f) => f.id)), frisch = d.fotos.filter((f) => !bekannt.has(f.id));
     bekannt = da;
@@ -167,4 +177,6 @@ async function laden() {
   } catch { offline = true; if (d) zeigen(false); }
 }
 addEventListener('message', (e) => { if (e.origin === location.origin) laden(); }); // die Vorschau auf der DJ-Seite folgt sofort
+document.addEventListener('visibilitychange', () => { if (!document.hidden) laden(); }); // im Hintergrund bremst der Browser die Abfragen
+addEventListener('fullscreenchange', laden);
 laden(); setInterval(laden, 4000); setInterval(takt, 250);

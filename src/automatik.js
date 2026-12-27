@@ -8,7 +8,7 @@ const BLENDE = Number(process.env.BLENDE ?? 1500), STUFEN = 6; // so lange dauer
 const warten = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Zwei Veranstaltungen können dasselbe Spotify-Konto benutzen. Dann steuert es immer die, die zuletzt ein Lied gestartet hat (dran, uebernehmen).
-export function automatik({ ablage, dran, uebernehmen, an, automatisch, blenden, geraet, kandidaten, zuletzt, laeuftJetzt, alsLaufend, alsFertig, zurueckstellen }) {
+export function automatik({ ablage, dran, uebernehmen, an, automatisch, blenden, geraet, kandidaten, zuletzt, inListe, laeuftJetzt, alsLaufend, alsFertig, zurueckstellen }) {
   let wache = null, beschaeftigt = false, haende = 0, griffe = 0, blende = null;
   const neu = (id) => ({ id, seit: Date.now(), vor: null, pausiert: false, halt: false, stelle: 0, zeit: { stelle: 0, um: Date.now(), dauer: 0 } }); // halt: von Hand angehalten, stelle: dort geht es weiter, zeit: zuletzt gemeldete Stelle im Lied
   const gemeldet = (p) => ({ stelle: p.progress_ms || 0, um: Date.now(), dauer: p.item?.duration_ms || 0 });
@@ -147,11 +147,14 @@ export function automatik({ ablage, dran, uebernehmen, an, automatisch, blenden,
         if (!automatisch()) return;
         if (!p.is_playing) { if (!p.progress_ms && !wache.halt) await weiter(); return; } // steht am Anfang: zu Ende gespielt. Sonst ist es eine Pause
         if (p.item.duration_ms - p.progress_ms < 20000 && !wache.vor) await einreihen(griff);
-      } else if (!automatisch()) return;
+      } else if (!automatisch()) { // in Spotify selbst gewechselt: Steht das Lied in der Liste, zieht die Anzeige nach
+        const s = p.is_playing && inListe().find((l) => gleich(l, p.item));
+        if (s) { wache = neu(s.id); wache.zeit = gemeldet(p); alsLaufend(s.id); }
+      }
       else if (wache.vor && gleich(lied(wache.vor), p.item)) {
         const id = wache.vor; wache = neu(id); wache.zeit = gemeldet(p); alsLaufend(id);
       } else if (p.is_playing) await weiter(); // etwas Fremdes läuft
     } catch (e) { console.warn('Spotify-Automatik:', e.message); } finally { beschaeftigt = false; }
   }
-  return { starten: mitSpotify(wechseln), vor: mitSpotify(vor), zurueck: mitSpotify(zurueck), pause: vonHand(pause), start: mitSpotify(start), springen: vonHand(springen), verlauf, pruefen, pausiert: () => Boolean(wache?.pausiert) };
+  return { starten: mitSpotify(wechseln), sofort: mitSpotify(umschalten), vor: mitSpotify(vor), zurueck: mitSpotify(zurueck), pause: vonHand(pause), start: mitSpotify(start), springen: vonHand(springen), verlauf, pruefen, pausiert: () => Boolean(wache?.pausiert) };
 }

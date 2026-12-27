@@ -86,3 +86,7 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:p
 .willkommen{display:flex;flex-direction:column;gap:12px;padding:20px;margin-bottom:20px;border-radius:20px;background:#ffe3a0}.willkommen p{margin:0}
 #menue{position:fixed;z-index:9;width:250px;max-width:calc(100vw / var(--groesse) - 16px);display:flex;flex-direction:column;padding:8px;border-radius:16px;background:#fff;box-shadow:0 10px 40px #2b0d2655}#menue[hidden]{display:none}
 #menue b{padding:6px 12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#menue button{justify-content:flex-start;min-height:42px;padding:0 12px;border-radius:10px;background:none;color:var(--tinte);text-align:left}#menue button:hover,#menue button:focus-visible{background:#ffe3de}
+#countdown{display:flex;flex-direction:column;gap:12px;padding:18px 20px;border-radius:18px;background:#fff}#countdown[hidden],#countdownhinweis:empty{display:none}#countdown h2,#countdown p{margin:0}#countdown .reihe{align-items:center;gap:8px 12px}
+#countdownab{height:48px;padding:0 12px;border:2px solid var(--tinte);border-radius:14px;background:#fff;color:var(--tinte);font:500 17px Figtree,sans-serif}#countdown :disabled{opacity:.45}
+#countdownlied{display:flex;align-items:center;gap:10px;min-height:68px;padding:8px 12px;border:2px dashed #a79ca4;border-radius:14px}#countdownlied.ziel{border-color:var(--gruen);background:#eef9f6}#countdownlied .inhalt{flex:1;min-width:0}
+#ctreffer{height:auto;max-height:280px}#ctreffer[hidden]{display:none}
