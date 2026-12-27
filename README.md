@@ -23,7 +23,7 @@ Umgebungsvariablen (die Compose-Vorlage reicht sie weiter):
 ## Musikdienste
 
 - **Suche:** Deezer ohne Zugang. Antwortet Deezer nicht, sucht die App bei Apple. Selbst eintragen geht immer.
-- **Deezer:** spielt im eingebetteten Player auf der DJ-Seite. Ganze Lieder kommen nur, wenn im selben Browser ein Deezer-Konto mit Abo angemeldet ist, sonst 30 Sekunden. Der Player nimmt keine Befehle an: Pause und Start sind im Player selbst, Vor und Zurück laden ein anderes Lied hinein.
+- **Deezer:** spielt im eingebetteten Player auf der DJ-Seite. Ganze Lieder kommen nur, wenn im selben Browser ein Deezer-Konto mit Abo angemeldet ist, sonst 30 Sekunden. Vor und Zurück laden ein anderes Lied in den Player. Start und Pause gehen über eine nicht dokumentierte Nachricht an den Player.
 - **Spotify:** unter „Abspielen mit“ umschalten. Die App startet das Lied direkt auf einem Gerät, auf dem Spotify mit dem verbundenen Konto offen ist (Premium nötig), und speichert auf Wunsch die Rangliste als private Playlist. Nach jedem Lied geht es automatisch weiter, erst mit der Playlist, dann mit den Wünschen nach Stimmen (abschaltbar).
 
 ## Playlists
