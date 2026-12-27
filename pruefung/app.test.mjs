@@ -165,7 +165,7 @@ test('Playlists: Link, Konto, Textliste, Vorschläge für Gäste', async () => {
   const reihe = async () => (await admin('/api/admin/stand')).j.playlist;
   assert.equal((await reihe()).length, 123); assert.equal((await reihe())[120].titel, 'Spotifylied');
   assert.equal((await admin('/api/admin/abspielen', { id: (await reihe())[120].id })).j.geraet, 'Laptop');
-  assert.match(spotifyRufe.at(-1)[2], /spotify:track:77/);
+  assert.match(spotifyRufe.filter((r) => r[1].startsWith('/me/player/play')).at(-1)[2], /spotify:track:77/); // die Automatik fragt nebenher den Stand ab
   await admin('/api/admin/playlistweg', { id: p.id });
   assert.equal((await admin('/api/admin/stand')).j.playlists.length, 2);
 });
