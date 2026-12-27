@@ -12,6 +12,7 @@ import * as mail from './mail.js';
 import { zugangAus, anmeldenBei, finden, neuesPasswort, mailForm } from './zugang.js';
 import * as playlists from './playlists.js';
 import { automatik } from './automatik.js';
+import { THEMEN, themaCss, kopfbild } from '../oberflaeche/themen.js';
 
 const DATEN = process.env.DATEN || './daten';
 const VERSION = process.env.APP_VERSION || 'Entwicklung';
@@ -25,7 +26,7 @@ const db = { prepare: (q) => ablage.db.prepare(q), exec: (q) => ablage.db.exec(q
 if (!process.env.ADRESSE) subdomain.setzeHauptadresse(haupt.lesen('hauptadresse', ''));
 if (!haupt.lesen('geheim')) haupt.merken('geheim', randomBytes(32).toString('hex'));
 
-const VORGABE = { modus: 'wechsel', takt: 30, wuensche: true, fotos: true, freigabe: false, dienst: 'deezer', geraet: null, automatik: true, wiederholen: 'aus', blenden: true, beamergroesse: 100, handygroesse: 100, countdown: true, countdownab: '23:45', countdownzwischen: true, countdownmal: 2, countdownlied: null };
+const VORGABE = { modus: 'wechsel', takt: 30, wuensche: true, fotos: true, freigabe: false, dienst: 'deezer', geraet: null, automatik: true, wiederholen: 'aus', blenden: true, beamergroesse: 100, handygroesse: 100, thema: 'feuerwerk', handyfarbe: 'auto', countdown: true, countdownab: '23:45', countdownzwischen: true, countdownmal: 2, countdownlied: null };
 const einstellungen = () => ({ ...VORGABE, ...lesen('party', {}) });
 
 class Fehler extends Error { constructor(status, text) { super(text); this.status = status; } }
@@ -48,6 +49,15 @@ const eigenerHost = () => feste.eintrag(ablage.kennung)?.host || '';
 const eigeneAdresse = (req) => eigenerHost() ? 'https://' + eigenerHost() : grundadresse(req) + ablage.wurzel;
 const html = (t) => t.replace(/[&<>"]/g, (z) => `&#${z.charCodeAt(0)};`);
 const text = (wert, max) => String(wert ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+
+// Name und Thema stehen schon in der ausgelieferten Seite, sonst blitzt beim Öffnen kurz das Standardthema auf
+function seite(t) {
+  const p = einstellungen(), name = html(feste.eintrag(ablage.kennung).name);
+  t = t.replace('<title>Party', () => '<title>' + name);
+  if (!t.includes('<style id="thema">')) return t;
+  t = t.replace('<html ', `<html data-thema="${p.thema}" data-farbe="${p.handyfarbe}" `).replace('<style id="thema">', () => '<style id="thema">' + themaCss(p.thema));
+  return t.replace(/(<svg id="kopf([12])"[^>]*>)/g, (_, svg, nr) => svg + kopfbild(p.thema, Number(nr)));
+}
 
 async function koerper(req, max) {
   const teile = []; let groesse = 0;
@@ -335,6 +345,7 @@ const PRUEFEN = {
   wuensche: (w) => typeof w === 'boolean', automatik: (w) => typeof w === 'boolean', wiederholen: (w) => ['aus', 'alle', 'gemischt'].includes(w), blenden: (w) => typeof w === 'boolean', fotos: (w) => typeof w === 'boolean', dienst: (w) => ['deezer', 'spotify'].includes(w),
   geraet: (w) => w === null || (typeof w?.id === 'string' && typeof w?.name === 'string' && w.id.length < 200 && w.name.length < 200), freigabe: (w) => typeof w === 'boolean',
   beamergroesse: (w) => Number.isInteger(w) && w >= 70 && w <= 130, handygroesse: (w) => Number.isInteger(w) && w >= 80 && w <= 140,
+  thema: (w) => THEMEN.some((t) => t.id === w), handyfarbe: (w) => ['auto', 'hell', 'dunkel'].includes(w),
   countdown: (w) => typeof w === 'boolean', countdownab: (w) => /^([01]\d|2[0-3]):[0-5]\d$/.test(w), countdownzwischen: (w) => typeof w === 'boolean', countdownmal: (w) => [1, 2, 5, 10, 15, 30].includes(w),
 };
 const KUERZESTES = 10000;
@@ -445,7 +456,7 @@ const angaben = (d) => {
   return { name, datum };
 };
 const uebersicht = (req) => feste.liste().map(({ zugang, zugaenge, ...v }) => feste.in(v.kennung, () => ({
-  ...v, nutzer: djs({ zugang, zugaenge }).map((z) => z.mail), wurzel: ablage.wurzel, adresse: eigeneAdresse(req),
+  ...v, thema: einstellungen().thema, nutzer: djs({ zugang, zugaenge }).map((z) => z.mail), wurzel: ablage.wurzel, adresse: eigeneAdresse(req),
   wuensche: db.prepare('SELECT COUNT(DISTINCT song) AS n FROM stimme').get().n, fotos: db.prepare('SELECT COUNT(*) AS n FROM foto').get().n,
   gaeste: db.prepare('SELECT COUNT(*) AS n FROM (SELECT gast FROM stimme UNION SELECT gast FROM foto)').get().n,
 })));
@@ -457,6 +468,7 @@ async function allein(kennung, tun) {
   inArbeit.add(kennung);
   try { return await tun(); } finally { inArbeit.delete(kennung); }
 }
+const mitThema = (d) => { if (d.thema !== undefined && !PRUEFEN.thema(d.thema)) throw new Fehler(400, 'Dieses Thema gibt es nicht.'); return (kennung) => { if (d.thema) feste.in(kennung, () => ADMIN.einstellung({ thema: d.thema })); }; };
 const klage = (t) => { throw new Fehler(400, t); };
 // Wer einen Zugang bekommt, erhält Benutzername, Passwort und Links per Mail. Das Ergebnis steht auf der Admin-Seite.
 async function zugangSchicken(an, betreff, text) {
@@ -468,16 +480,16 @@ async function zugangSchicken(an, betreff, text) {
 const zugangsdaten = (an, passwort) => `Benutzername: ${an}\nPasswort: ${passwort}\n`;
 const VERANSTALTUNG = {
   async neu(d) {
-    const kennung = String(d.kennung || ''), v = { ...angaben(d), zugaenge: [await zugangAus(d, null, klage)] }, fehler = await belegt(kennung);
+    const kennung = String(d.kennung || ''), v = { ...angaben(d), zugaenge: [await zugangAus(d, null, klage)] }, fehler = await belegt(kennung), themaSetzen = mitThema(d);
     if (fehler) throw new Fehler(400, fehler);
-    await allein(kennung, async () => { if (feste.eintrag(kennung)) throw new Fehler(409, 'Diese Adresse ist schon vergeben.'); feste.anlegen({ kennung, ...v, beendet: false, ...(subdomain.eingerichtet() && await proxy(subdomain.einrichten(kennung))) }); });
+    await allein(kennung, async () => { if (feste.eintrag(kennung)) throw new Fehler(409, 'Diese Adresse ist schon vergeben.'); feste.anlegen({ kennung, ...v, beendet: false, ...(subdomain.eingerichtet() && await proxy(subdomain.einrichten(kennung))) }); themaSetzen(kennung); });
   },
   async subdomain(d, v) { // für Veranstaltungen, die noch auf der Hauptadresse liegen
     if (v.host || !subdomain.eingerichtet()) throw new Fehler(409, 'Hier geht keine eigene Subdomain.');
     const fehler = await proxy(subdomain.belegt(v.kennung)); if (fehler) throw new Fehler(409, fehler);
     await allein(v.kennung, async () => { feste.aendern(v.kennung, await proxy(subdomain.einrichten(v.kennung))); });
   },
-  aendern: (d, v) => feste.aendern(v.kennung, angaben(d)),
+  aendern(d, v) { const neu = angaben(d), themaSetzen = mitThema(d); feste.aendern(v.kennung, neu); themaSetzen(v.kennung); },
   async nutzer(d, v) { await nutzerSpeichern(d, () => djs(feste.eintrag(v.kennung)), (nutzer) => djsMerken(v.kennung, nutzer)); },
   nutzerweg: (d, v) => djsMerken(v.kennung, djs(v).filter((z) => z.mail !== mailForm(d.mail))), // auch der letzte darf weg, Admins kommen immer auf die DJ-Seite
   adresszeile: (d, v) => feste.aendern(v.kennung, { adresseZeigen: d.an === true }), // Adresse unter dem QR-Code auf dem Beamer
@@ -547,14 +559,14 @@ async function bearbeiten(req, res, url, weg) {
     if (f) {
       if (weg === '/' || weg === '/kamera') gastHolen(req, res);
       res.writeHead(200, { 'content-type': f.typ, 'cache-control': weg.startsWith('/schrift/') ? 'public, max-age=604800' : 'no-cache' });
-      return res.end(f.typ.startsWith('text/html') && !ablage.basis ? String(f.inhalt).replace('<title>Party', () => '<title>' + html(feste.eintrag(ablage.kennung).name)) : f.inhalt);
+      return res.end(f.typ.startsWith('text/html') && !ablage.basis ? seite(String(f.inhalt)) : f.inhalt);
     }
     const foto = /^\/fotos\/([0-9a-f-]{36})\.jpg$/.exec(weg);
     if (foto) return fotoZeigen(req, res, foto[1]);
 
     if (weg === '/api/stand') {
       const gast = gastHolen(req, res), p = einstellungen();
-      return antwort(res, { version: VERSION, name: feste.eintrag(ablage.kennung).name, songs: rangliste(gast), laeuft: mitStatus('laeuft')[0] || null, gespielt: mitStatus('gespielt').slice(0, 30), fotos: fotos(6), wuenscheOffen: p.wuensche, fotosOffen: p.fotos, freigabe: p.freigabe, groesse: p.handygroesse, test: TEST });
+      return antwort(res, { version: VERSION, name: feste.eintrag(ablage.kennung).name, songs: rangliste(gast), laeuft: mitStatus('laeuft')[0] || null, gespielt: mitStatus('gespielt').slice(0, 30), fotos: fotos(6), wuenscheOffen: p.wuensche, fotosOffen: p.fotos, freigabe: p.freigabe, groesse: p.handygroesse, thema: p.thema, farbe: p.handyfarbe, test: TEST });
     }
     if (weg === '/api/suche') {
       const gast = gastHolen(req, res), q = text(url.searchParams.get('q'), 80);
@@ -570,7 +582,7 @@ async function bearbeiten(req, res, url, weg) {
     if (weg === '/api/wand') {
       const p = einstellungen(), songs = rangliste(), laeuft = mitStatus('laeuft')[0] || null, gleich = alsNaechstes(3);
       coverTauschen([laeuft, ...gleich, ...songs.slice(0, 11)].filter(Boolean)).catch((e) => console.warn('Cover:', e.message));
-      return antwort(res, { version: VERSION, modus: p.modus, takt: p.takt, countdownAn: countdownAn(), countdownAb: countdownAb(), countdownMal: p.countdownzwischen ? p.countdownmal : 0, groesse: p.beamergroesse, jetzt: Date.now(), name: feste.eintrag(ablage.kennung).name, mitternacht: mitternacht(), adresse: eigeneAdresse(req).replace(/^https?:\/\//, ''), adresseZeigen: feste.eintrag(ablage.kennung).adresseZeigen === true, songs: songs.slice(0, 11), stimmen: songs.reduce((n, s) => n + s.stimmen, 0), laeuft, gleich, fotos: fotos(60) });
+      return antwort(res, { version: VERSION, modus: p.modus, takt: p.takt, countdownAn: countdownAn(), countdownAb: countdownAb(), countdownMal: p.countdownzwischen ? p.countdownmal : 0, groesse: p.beamergroesse, thema: p.thema, jetzt: Date.now(), name: feste.eintrag(ablage.kennung).name, mitternacht: mitternacht(), adresse: eigeneAdresse(req).replace(/^https?:\/\//, ''), adresseZeigen: feste.eintrag(ablage.kennung).adresseZeigen === true, songs: songs.slice(0, 11), stimmen: songs.reduce((n, s) => n + s.stimmen, 0), laeuft, gleich, fotos: fotos(60) });
     }
     if (weg === '/api/admin/stand') {
       const mitMail = djs(feste.eintrag(ablage.kennung)).length + admins().length > 0;

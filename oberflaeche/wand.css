@@ -1,4 +1,4 @@
-html,body{height:100%;overflow:hidden;background:#1d0719}
+html,body{height:100%;overflow:hidden;background:var(--tief)}
 #buehne{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;color:#fff}
 .bild{position:absolute;inset:0;overflow:hidden;animation:auf .9s ease-out}
 .bild.still{animation:none}
@@ -6,10 +6,10 @@ html,body{height:100%;overflow:hidden;background:#1d0719}
 .bild>svg.grund{position:absolute;inset:0;width:100%;height:100%}
 .hinten{position:absolute;inset:0;overflow:hidden}
 .hinten>*{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;object-position:50% 25%}
-.hinten::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgb(29 7 25/var(--dunkel)) 50%,rgb(29 7 25/calc(var(--dunkel)*.8)))}
-.hinten~.liste,.hinten~h1,.hinten~.podest>div>:not(.s){text-shadow:0 0 6px #1d0719,0 2px 14px #1d0719}
+.hinten::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgb(var(--schatten)/var(--dunkel)) 50%,rgb(var(--schatten)/calc(var(--dunkel)*.8)))}
+.hinten~.liste,.hinten~h1,.hinten~.podest>div>:not(.s){text-shadow:0 0 6px var(--tief),0 2px 14px var(--tief)}
 .hinten.wechsel{animation:auf 1.6s ease-out}
-.nacht{background:#3a0f33}.petrol{background:#0f5b57}
+.nacht{background:var(--nacht)}.petrol{background:var(--foto)}
 h1{font-size:var(--h1,92px);white-space:nowrap}
 .kurz{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .zwei{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
@@ -25,22 +25,22 @@ h1{font-size:var(--h1,92px);white-space:nowrap}
 .karte span{max-width:100%;font-size:28px;font-weight:700}
 .qr,.ecke{display:flex;flex-direction:column;align-items:center;gap:8px;color:var(--tinte)}
 .qr span,.ecke span{max-width:290px;font-size:22px;font-weight:700}
-.kasten{display:flex;flex-direction:column;gap:6px;padding:28px 36px;border-radius:36px;background:#d8443a;font-size:28px;font-weight:700}
+.kasten{display:flex;flex-direction:column;gap:6px;padding:28px 36px;border-radius:36px;background:var(--kasten);font-size:28px;font-weight:700}
 .kasten .gross{font-size:46px}
-.kasten.gleich{gap:4px;padding:20px 36px;background:#6b2a5c}
-.gleich strong{font-size:34px;font-weight:800;color:#ffd66b}
+.kasten.gleich{gap:4px;padding:20px 36px;background:var(--gleich)}
+.gleich strong{font-size:34px;font-weight:800;color:var(--f1)}
 .naechstes{display:flex;align-items:center;gap:14px}
 .naechstes .cover{width:44px;height:44px}
 #buehne .cover{border-radius:8px}
 .lied .cover{width:92px;height:92px}
 .podest .cover{width:150px;height:150px;margin-bottom:12px}
 .liste{position:absolute;left:72px;top:52px;right:624px}
-.liste .kopf{display:flex;align-items:baseline;gap:32px;margin-bottom:26px;font-size:32px;font-weight:700;color:#f3c9de;white-space:nowrap}
+.liste .kopf{display:flex;align-items:baseline;gap:32px;margin-bottom:26px;font-size:32px;font-weight:700;color:var(--matt);white-space:nowrap}
 .liste h1{color:#fff}
 .lied{display:flex;align-items:center;gap:28px;height:100px;margin-bottom:16px}
 .lied>b{flex:none;width:74px;text-align:right;font:400 68px/1 "Lilita One",sans-serif}
 .lied>div{flex:1}
-.lied .wort{display:flex;align-items:baseline;gap:18px;font-size:28px;color:#f3c9de;white-space:nowrap}
+.lied .wort{display:flex;align-items:baseline;gap:18px;font-size:28px;color:var(--matt);white-space:nowrap}
 .lied .wort strong{flex:0 1 auto;font-size:40px;line-height:1.15;font-weight:800;color:#fff}
 .lied .wort span{flex:0 1 auto}
 .strahl{display:flex;align-items:center;height:52px;font-size:38px;font-weight:800}
@@ -51,24 +51,27 @@ h1{font-size:var(--h1,92px);white-space:nowrap}
 .polaroid img{display:block;width:100%;object-fit:cover}
 .polaroid div{display:flex;align-items:baseline;justify-content:space-between;gap:24px;padding-top:14px;font-size:30px;font-weight:700;white-space:nowrap}
 .polaroid .gross{flex:0 1 auto;font-size:46px}
-.leiste{position:absolute;left:0;right:0;bottom:0;height:300px;padding:0 72px;display:flex;align-items:center;gap:56px;background:#3a0f33}
+.leiste{position:absolute;left:0;right:0;bottom:0;height:300px;padding:0 72px;display:flex;align-items:center;gap:56px;background:var(--nacht)}
 .leiste>div{flex:1}
 .leiste .qr{flex:none;padding:20px;border-radius:20px;background:#fff}
 .leiste .qr img{display:block}
-.leiste small{display:block;font-size:26px;font-weight:700;color:#f3c9de}
+.leiste small{display:block;font-size:26px;font-weight:700;color:var(--matt)}
 .leiste strong.kurz{display:block;margin-bottom:10px}
 .leiste strong{font-size:38px;line-height:1.15;font-weight:800}
 .podest{position:absolute;left:72px;bottom:0;right:612px;display:flex;align-items:flex-end;gap:24px;text-align:center}
 .podest>div{flex:1}
 .podest .t{font-size:calc(var(--h1,92px) * .45);font-weight:800;line-height:1.1}
-.podest .w{margin:8px 0 14px;font-size:30px;color:#f3c9de}
+.podest .w{margin:8px 0 14px;font-size:30px;color:var(--matt)}
 .podest .s{padding-top:22px;border-radius:28px 28px 0 0;color:var(--tinte);font-size:36px;font-weight:800}
 .podest .s b{display:block;font:400 170px/1 "Lilita One",sans-serif}
 .mitte{position:absolute;left:210px;right:210px;top:190px;text-align:center;font-size:40px;font-weight:800}
 .mitte h1{font-size:88px}
-.zahl{font:400 400px/1.08 "Lilita One",sans-serif;color:#ffd66b;font-variant-numeric:tabular-nums;white-space:nowrap}
+.zahl{font:400 400px/1.08 "Lilita One",sans-serif;color:var(--f1);font-variant-numeric:tabular-nums;white-space:nowrap}
 .ecke{position:absolute;right:56px;bottom:56px;padding:24px;border-radius:28px;background:#fff}
 .ecke img{display:block}
 .offline{position:absolute;left:24px;top:16px;padding:6px 16px;border-radius:16px;background:#000a;font-size:24px}
 .spalte>*{flex:none}
 .vermerk{position:fixed;left:.8vw;bottom:.5vh;padding:0;color:#fff;font-size:max(8px,.75vw);text-shadow:0 0 3px #000}.vermerk svg{height:1em}
+.faellt{position:absolute;top:-70px;opacity:.75;will-change:transform;animation:faellt 20s linear infinite}
+@keyframes faellt{to{transform:translateY(1700px) rotate(var(--dreh))}}
+.oben{position:absolute;left:0;top:0}

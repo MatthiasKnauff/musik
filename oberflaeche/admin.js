@@ -1,4 +1,5 @@
 import { WURZEL, $, esc, api, uhrzeit, cover } from './gemeinsam.js';
+import { THEMEN, kachel } from './themen.js';
 let s = null, uhr, geraete = [], gesucht = false;
 async function geraeteSuchen() {
   gesucht = true;
@@ -49,7 +50,7 @@ const GRIFF = '<span class="griff" aria-hidden="true"><svg width="14" height="20
 function zeichnen() {
   if (zug?.an) return; // nicht unter der Hand umbauen
   setze('#modi', MODI.filter(([w]) => s.mitternacht || w !== 'countdown').map(([w, n, u]) => `<button data-modus="${w}" aria-pressed="${s.modus === w}" class="${s.modus === w ? 'an' : ''}">${n}<small>${u}</small></button>`).join(''));
-  countdownZeichnen();
+  countdownZeichnen(); themenZeichnen();
   setze('#fest', `${esc(s.name)}<small class="wer">Version ${esc(s.version)}</small>`);
   setze('#takte', '<b>Wechsel alle</b>' + TAKTE.map(([w, n]) => `<button data-takt="${w}" aria-pressed="${s.takt === w}" class="rand ${s.takt === w ? 'an' : ''}">${n}</button>`).join(''));
   const mitDeezer = s.dienst === 'deezer', pult = mitDeezer || s.spotify.verbunden, steht = !mitDeezer && s.pausiert;
@@ -142,6 +143,12 @@ function groesseSetzen(g) {
 }
 groesseSetzen(groesse); addEventListener('resize', () => { groesseSetzen(groesse); if (!$('#pult').hidden) pultZeigen(true); });
 
+// ---- Aussehen: Thema für Beamer und Handyseite, Hell und Dunkel für die Handyseite. Hell und Dunkel der DJ-Seite gilt nur in diesem Browser.
+for (const b of document.querySelectorAll('.themen')) b.innerHTML = '<h2>Thema<small>Gilt für Beamer und Handyseite.</small></h2>' + THEMEN.map((t) => `<button data-thema="${t.id}">${kachel(t)}<span>${t.name}</span></button>`).join('');
+const waehlen = (name, wert) => { for (const k of document.querySelectorAll(`[data-${name}]`)) { const an = k.dataset[name] === wert; k.classList.toggle('an', an); k.setAttribute('aria-pressed', an); } };
+function themenZeichnen() { waehlen('thema', s.thema); waehlen('handyfarbe', s.handyfarbe); waehlen('djfarbe', document.documentElement.dataset.farbe); }
+function djFarbe(wahl) { try { localStorage.djfarbe = wahl; } catch {} farbeSetzen(wahl); themenZeichnen(); }
+
 // ---- Größe von Beamer und Handyseite: gilt überall, deshalb merkt sie sich der Server
 const SPANNE = { beamergroesse: [70, 130], handygroesse: [80, 140] };
 function reglerZeichnen() {
@@ -150,9 +157,10 @@ function reglerZeichnen() {
     if (schritt) k.disabled = schritt < 0 ? g <= von : g >= bis; else k.textContent = g + ' %';
   }
 }
-async function regeln(feld, schritt) {
-  const [von, bis] = SPANNE[feld]; s[feld] = schritt ? Math.min(bis, Math.max(von, s[feld] + 10 * schritt)) : 100; reglerZeichnen();
-  await tun('einstellung', { [feld]: s[feld] });
+const regeln = (feld, schritt) => { const [von, bis] = SPANNE[feld]; return stellen(feld, schritt ? Math.min(bis, Math.max(von, s[feld] + 10 * schritt)) : 100); };
+async function stellen(feld, wert) {
+  s[feld] = wert; reglerZeichnen(); themenZeichnen();
+  await tun('einstellung', { [feld]: wert });
   for (const f of ['#wand', '#handy']) $(f).contentWindow.postMessage('neu', location.origin);
 }
 const handySeite = (b) => { $('#handy').src = `${WURZEL}/#${b}`; document.querySelectorAll('[data-handyseite]').forEach((k) => { k.classList.toggle('an', k.dataset.handyseite === b); }); };
@@ -531,6 +539,9 @@ document.addEventListener('click', async (e) => {
   if (d.ausgang !== undefined) return ausgangNehmen(d.ausgang, d.name);
   if (d.groesse) { groesseSetzen(Number(d.groesse) ? groesse + 10 * Number(d.groesse) : 100); return pultZeigen(true); }
   if (d.regler) return regeln(d.regler, Number(d.schritt));
+  if (d.thema) return stellen('thema', d.thema);
+  if (d.handyfarbe) return stellen('handyfarbe', d.handyfarbe);
+  if (d.djfarbe) return djFarbe(d.djfarbe);
   if (d.handyseite) return handySeite(d.handyseite);
   if (d.reiter) return reiter(d.reiter);
   if (d.modus) return tun('einstellung', { modus: d.modus });

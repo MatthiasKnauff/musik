@@ -514,6 +514,16 @@ test('Größe von Beamer und Handyseite stellt der DJ ein', async () => {
   for (const falsch of [60, 140, '100', 100.5]) assert.equal((await admin('/api/admin/einstellung', { beamergroesse: falsch })).status, 400);
   assert.deepEqual(await wert(), [120, 90]); await admin('/api/admin/einstellung', { beamergroesse: 100, handygroesse: 100 });
 });
+test('Thema und Hell/Dunkel stellt der DJ ein, die Seiten kommen schon passend an', async () => {
+  const s = async () => [(await a('/api/wand')).j.thema, (await a('/api/stand')).j.thema, (await a('/api/stand')).j.farbe];
+  assert.deepEqual(await s(), ['feuerwerk', 'feuerwerk', 'auto']);
+  assert.equal((await admin('/api/admin/einstellung', { thema: 'hochzeit', handyfarbe: 'dunkel' })).status, 200); assert.deepEqual(await s(), ['hochzeit', 'hochzeit', 'dunkel']);
+  for (const w of ['/', '/wand']) assert.match((await a(w)).j, /<html data-thema="hochzeit" data-farbe="dunkel" [^]*<style id="thema">:root\{/);
+  assert.match((await a('/')).j, /<svg id="kopf1"[^>]*><circle/); assert.doesNotMatch((await admin('/dj')).j, /data-farbe=/);
+  for (const falsch of [{ thema: 'quatsch' }, { thema: null }, { handyfarbe: 'bunt' }]) assert.equal((await admin('/api/admin/einstellung', falsch)).status, 400);
+  assert.equal((await a('/api/admin/einstellung', { thema: 'disco' })).status, 401);
+  await admin('/api/admin/einstellung', { thema: 'feuerwerk', handyfarbe: 'auto' });
+});
 test('Countdown: Zeit, Einblenden und das Lied zum Ablauf', async () => {
   const vorher = process.env.MITTERNACHT, wand = async () => (await a('/api/wand')).j, stelle = (was) => admin('/api/admin/einstellung', was);
   const warte = async (was, f) => { for (let i = 0; i < 100; i++) { if (await f()) return; await new Promise((r) => setTimeout(r, 20)); } assert.fail(was); };

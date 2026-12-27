@@ -8,6 +8,7 @@
 <link rel="icon" href="/zeichen.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/stil.css">
 <link rel="stylesheet" href="/admin.css">
+<script src="/hell.js"></script>
 </head>
 <body>
 <form id="anmelden" hidden>
@@ -19,8 +20,8 @@
   <button type="button" class="rand" id="vergessen" hidden>Passwort vergessen</button>
 </form>
 <div id="seite" hidden>
-<nav id="reiter" aria-label="Bereiche"><p id="fest"></p><div id="jetzt"></div><button id="ohraus" class="an" hidden>Vorhören beenden</button><button data-reiter="musik">Musik</button><button data-reiter="listen">Playlists</button><button data-reiter="beamer">Beamer</button><button data-reiter="handy">Handy</button><button id="mehr" aria-expanded="false" aria-controls="pult" aria-label="Einstellungen" title="Einstellungen: Größe, Dienst, Gerät, Blenden, Vorhören"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button></nav>
-<div id="pult" hidden><div class="reihe regler" id="seitengroesse"><b>Größe dieser Seite</b><span class="groesse" role="group" aria-label="Größe der Darstellung"><button data-groesse="-1" aria-label="Kleiner" title="Kleiner">−</button><button data-groesse="0" id="groesse" title="Zurück auf 100 %">100 %</button><button data-groesse="1" aria-label="Größer" title="Größer">+</button></span></div><div class="reihe" id="dienst"></div><div id="spielort"></div><button class="rand" id="ohrwahl"></button></div>
+<nav id="reiter" aria-label="Bereiche"><p id="fest"></p><div id="jetzt"></div><button id="ohraus" class="an" hidden>Vorhören beenden</button><button data-reiter="musik">Musik</button><button data-reiter="listen">Playlists</button><button data-reiter="beamer">Beamer</button><button data-reiter="handy">Handy</button><button id="mehr" aria-expanded="false" aria-controls="pult" aria-label="Einstellungen" title="Einstellungen: Größe, Farben, Dienst, Gerät, Blenden, Vorhören"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button></nav>
+<div id="pult" hidden><div class="reihe regler" id="seitengroesse"><b>Größe dieser Seite</b><span class="groesse" role="group" aria-label="Größe der Darstellung"><button data-groesse="-1" aria-label="Kleiner" title="Kleiner">−</button><button data-groesse="0" id="groesse" title="Zurück auf 100 %">100 %</button><button data-groesse="1" aria-label="Größer" title="Größer">+</button></span></div><div class="reihe regler" role="group" aria-label="Farben der DJ-Seite"><b>Farben dieser Seite</b><button class="rand" data-djfarbe="hell">Hell</button><button class="rand" data-djfarbe="dunkel">Dunkel</button><button class="rand" data-djfarbe="auto">Wie das Gerät</button></div><div class="reihe" id="dienst"></div><div id="spielort"></div><button class="rand" id="ohrwahl"></button></div>
 <header data-bereich="beamer" hidden>
   <div class="links">
     <h1>Was zeigt der Beamer?</h1>
@@ -39,6 +40,7 @@
     <div class="reihe regler"><b>Größe auf dem Beamer</b><span class="groesse" role="group" aria-label="Größe auf dem Beamer"><button data-regler="beamergroesse" data-schritt="-1" aria-label="Kleiner" title="Kleiner">−</button><button data-regler="beamergroesse" data-schritt="0" title="Zurück auf 100 %">100 %</button><button data-regler="beamergroesse" data-schritt="1" aria-label="Größer" title="Größer">+</button></span></div>
   </div>
   <div class="vorschau"><div><iframe src="about:blank" id="wand" title="Vorschau der Beamer-Ansicht" tabindex="-1"></iframe></div><a id="wandlink" class="knopf rand" href="/wand" target="_blank">Beamer-Ansicht öffnen</a></div>
+  <div class="themen" role="group" aria-label="Thema"></div>
 </header>
 <div id="musik" data-bereich="musik">
   <div id="ersteszeichen"></div>
@@ -77,10 +79,12 @@
 </main>
 <header data-bereich="handy" hidden>
   <div class="links">
-    <h1>Wie groß ist die Handyseite?</h1>
-    <p>Die Größe gilt für die Handys aller Gäste. Dort ändert sie sich nach ein paar Sekunden von selbst.</p>
+    <h1>Wie sieht die Handyseite aus?</h1>
+    <p>Das gilt für die Handys aller Gäste. Dort ändert es sich nach ein paar Sekunden von selbst.</p>
+    <div class="reihe regler" role="group" aria-label="Farben der Handyseite"><b>Farben</b><button class="rand" data-handyfarbe="hell">Hell</button><button class="rand" data-handyfarbe="dunkel">Dunkel</button><button class="rand" data-handyfarbe="auto">Wie das Handy des Gasts</button></div>
     <div class="reihe regler"><b>Größe auf den Handys</b><span class="groesse" role="group" aria-label="Größe auf den Handys"><button data-regler="handygroesse" data-schritt="-1" aria-label="Kleiner" title="Kleiner">−</button><button data-regler="handygroesse" data-schritt="0" title="Zurück auf 100 %">100 %</button><button data-regler="handygroesse" data-schritt="1" aria-label="Größer" title="Größer">+</button></span></div>
     <div class="reihe regler"><b>Vorschau</b><button class="rand" data-handyseite="wuenschen">Wünschen</button><button class="rand" data-handyseite="rangliste">Rangliste</button><button class="rand" data-handyseite="fotos">Fotos</button></div>
+    <div class="themen" role="group" aria-label="Thema"></div>
   </div>
   <div class="telefon"><iframe src="about:blank" id="handy" title="Vorschau der Handyseite" tabindex="-1"></iframe></div>
 </header>

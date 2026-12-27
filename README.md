@@ -52,6 +52,10 @@ Gespielte Lieder rutschen in der Playlist nach unten und werden grau. Der Knopf 
 Musikwünsche stehen rechts daneben und lassen sich an jede Stelle der Playlist ziehen.
 Deezer: nur öffentliche Playlists, die eigenen über den Profil-Link. Spotify: Konto verbinden; von Spotify selbst erstellte Playlists sind gesperrt.
 
+## Themes, Hell und Dunkel
+Jede Veranstaltung hat ein Thema für Handyseite und Beamer, zum Beispiel Hochzeit, Karneval oder Halloween. Man wählt es auf der Admin-Seite (beim Anlegen oder unter „Bearbeiten“) oder auf der DJ-Seite in den Reitern „Beamer“ und „Handy“. Farben und Zeichnungen stehen alle in `oberflaeche/themen.js`; ein neues Thema ist ein weiterer Eintrag in der Liste, der Test prüft die Lesbarkeit.
+Hell, Dunkel oder „Wie das Handy des Gasts“ gilt für die Handyseite aller Gäste (Reiter „Handy“). Die DJ-Seite hat dafür eine eigene Einstellung (Knopf ganz rechts), sie gilt nur in diesem Browser.
+
 ## Regeln
 
 Eine Stimme je Lied und Handy (Kennung im Cookie), kein Gesamtlimit. Fotos erscheinen sofort, außer die Freigabe ist eingeschaltet.

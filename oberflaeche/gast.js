@@ -1,4 +1,5 @@
 import { WURZEL, $, esc, api, cover } from './gemeinsam.js';
+import { themaCss, kopfbild } from './themen.js';
 import { schnellkamera, geht } from './schnellkamera.js';
 let stand = null, treffer = [], suchnr = 0, bilder = [], laedt = false;
 
@@ -36,15 +37,22 @@ async function zuruecknehmen(s) {
   await api('stimme', { id: s.id, an: false });
   melden(s.stimmen > 1 ? `Deine Stimme für „${s.titel}“ ist zurückgenommen.` : `Dein Wunsch „${s.titel}“ ist zurückgenommen.`);
 }
+// ---- Thema und Hell/Dunkel: stellen DJ und Verwaltung für alle ein, der Server liefert die Seite schon passend aus
+function aussehen() {
+  const w = document.documentElement;
+  if (w.dataset.thema === stand.thema && w.dataset.farbe === stand.farbe) return;
+  if (w.dataset.thema !== stand.thema) { w.dataset.thema = stand.thema; $('#thema').textContent = themaCss(stand.thema); for (const n of [1, 2]) $('#kopf' + n).innerHTML = kopfbild(stand.thema, n); }
+  farbeSetzen(stand.farbe);
+}
 function zeichnen() {
-  groesseSetzen(stand.groesse);
+  groesseSetzen(stand.groesse); aussehen();
   $('#testband').hidden = !stand.test;
   $('#version').textContent = stand.version;
   $('#zu-wuensche').hidden = stand.wuenscheOffen;
   if (!stand.fotosOffen) kameraZu(); $('#zu-fotos').hidden = stand.fotosOffen; $('#fotoform').hidden = !stand.fotosOffen;
-  const l = stand.laeuft, farben = ['#f0b92e', '#f0776a', '#3fb5a4'], max = stand.songs[0]?.stimmen || 1;
+  const l = stand.laeuft, max = stand.songs[0]?.stimmen || 1;
   $('#laeuft').innerHTML = l ? `<div class="jetzt">Läuft gerade<b>${esc(l.titel)}</b>${esc(l.interpret)}</div>` : '';
-  $('#liste').innerHTML = stand.songs.map((s, i) => `<li class="zeile"><span class="platz">${s.platz}</span><div class="inhalt"><div class="titel">${esc(s.titel)}</div><div class="wer">${esc(s.interpret)}${s.meine ? stimmentext(s) : ''}</div><div class="balken" style="width:${Math.round(s.stimmen / max * 100)}%;background:${farben[i] || '#d3a9c3'}"></div></div>
+  $('#liste').innerHTML = stand.songs.map((s, i) => `<li class="zeile"><span class="platz">${s.platz}</span><div class="inhalt"><div class="titel">${esc(s.titel)}</div><div class="wer">${esc(s.interpret)}${s.meine ? stimmentext(s) : ''}</div><div class="balken" style="width:${Math.round(s.stimmen / max * 100)}%;background:var(--b${Math.min(i + 1, 4)})"></div></div>
     ${s.meine
     ? `<button class="zurueck" data-id="${s.id}" aria-label="${s.stimmen > 1 ? 'Stimme' : 'Wunsch'} zurücknehmen: ${esc(s.titel)}" ${stand.wuenscheOffen ? '' : 'disabled'}>Zurücknehmen</button>`
     : `<button class="stimme" data-id="${s.id}" aria-label="Stimme für ${esc(s.titel)}, ${s.stimmen} Stimmen" ${stand.wuenscheOffen ? '' : 'disabled'}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 14V3M3 8l5-5 5 5"/></svg>${s.stimmen}</button>`}</li>`).join('')

@@ -81,6 +81,10 @@ test('Passwort vergessen: neues kommt per Mail, das alte gilt bis zur ersten Anm
 });
 test('Der Admin ändert den Zugang, ältere Veranstaltungen behalten ihren einen oder gehen ohne', async () => {
   const m = mails.length, nutzer = (d) => admin('/api/veranstaltungen/nutzer', { kennung: 'tulpe', alt: 'tom@beispiel.de', mail: 'tom@beispiel.de', ...d }).then((a) => a.status);
+  const thema = async () => (await admin('/api/veranstaltungen')).j.veranstaltungen.find((v) => v.kennung === 'tulpe').thema;
+  assert.equal(await thema(), 'feuerwerk');
+  assert.equal((await admin('/api/veranstaltungen/aendern', { kennung: 'tulpe', name: 'Quatsch', datum: '2027-05-08', thema: 'quatsch' })).status, 400);
+  assert.equal((await admin('/api/veranstaltungen/aendern', { kennung: 'tulpe', name: 'Tulpe', datum: '2027-05-08', thema: 'verlobung' })).status, 200); assert.equal(await thema(), 'verlobung');
   assert.equal((await admin('/api/veranstaltungen/aendern', { kennung: 'tulpe', name: 'Tulpe', datum: '2027-05-08' })).status, 200); assert.equal(await rein(handy(), 'tom@beispiel.de', 'rosenrot1', '/tulpe'), 200);
   assert.equal(await nutzer({ mail: 'tim@beispiel.de' }), 400); assert.equal(await nutzer({ mail: '' }), 400); assert.equal(await nutzer({ alt: 'weg@beispiel.de' }), 404);
   const { oeffnen } = await import('../src/db.js'), db = oeffnen(DATEN), tulpe = (f) => db.merken('veranstaltungen', db.lesen('veranstaltungen').map((v) => v.kennung === 'tulpe' ? f(v) : v));

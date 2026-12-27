@@ -1,4 +1,7 @@
 import { $, esc, api } from './gemeinsam.js';
+import { THEMEN } from './themen.js';
+const themenliste = (da) => THEMEN.map((t) => `<option value="${t.id}" ${t.id === da ? 'selected' : ''}>${t.name}</option>`).join('');
+$('#themawahl').innerHTML = themenliste('feuerwerk');
 let geprueft = false, s = null, uhr, offen = null, art = '', wen = '', kontoWen = '', eigene = false; // offen: gerade bearbeitete Veranstaltung, art: 'daten' oder 'nutzer', wen: dabei geänderter Nutzer, kontoWen: geänderter Admin, eigene: Adresse selbst getippt
 function melden(t) { const m = $('#meldung'); m.textContent = t; m.hidden = false; clearTimeout(uhr); uhr = setTimeout(() => { m.hidden = true; }, 4500); }
 
@@ -42,7 +45,7 @@ const nutzerSeite = (v, k) => `<article class="fest"><div class="leute"><h3>Nutz
 function fest(v) {
   const w = v.wurzel, k = `data-kennung="${v.kennung}"`;
   if (offen === v.kennung && art === 'nutzer') return nutzerSeite(v, k);
-  if (offen === v.kennung) return `<article class="fest"><form class="bearbeiten" ${k}><div><label for="b-name">Name</label><input id="b-name" type="text" maxlength="60" value="${esc(v.name)}" required></div><div><label for="b-datum">Datum</label><input id="b-datum" type="date" value="${v.datum}" required></div><div class="reihe"><button>Speichern</button><button type="button" class="rand" data-was="abbrechen">Abbrechen</button></div></form></article>`;
+  if (offen === v.kennung) return `<article class="fest"><form class="bearbeiten" ${k}><div><label for="b-name">Name</label><input id="b-name" type="text" maxlength="60" value="${esc(v.name)}" required></div><div><label for="b-datum">Datum</label><input id="b-datum" type="date" value="${v.datum}" required></div><div><label for="b-thema">Thema für Handyseite und Beamer</label><select id="b-thema">${themenliste(v.thema)}</select></div><div class="reihe"><button>Speichern</button><button type="button" class="rand" data-was="abbrechen">Abbrechen</button></div></form></article>`;
   return `<article class="fest"><img class="qr" src="${w}/qr.svg?${v.kennung}" loading="lazy" alt="QR-Code für die Gäste von ${esc(v.name)}"><div class="inhalt">
     <div class="kopf"><h3>${esc(v.name)}</h3><p>${tag(v.datum)} · <a href="${esc(v.adresse)}" target="_blank">${esc(v.adresse.replace(/^https?:\/\//, ''))}</a></p>
     <p class="wer">${v.gaeste ? `${zahl(v.gaeste, 'Gast', 'Gäste')}, ${zahl(v.wuensche, 'Musikwunsch', 'Musikwünsche')}, ${zahl(v.fotos, 'Foto', 'Fotos')}` : 'Noch keine Wünsche und Fotos'}${v.nutzer.length ? ` · DJ: ${esc(v.nutzer.join(', '))}` : ''}</p></div>
@@ -80,7 +83,7 @@ function frei() { // sagt schon beim Tippen, ob der Name noch zu haben ist
 }
 $('#neu').addEventListener('submit', async (e) => {
   e.preventDefault(); const k = $('button', e.target), name = $('#name').value; k.disabled = true; k.textContent = 'Wird eingerichtet …';
-  if (await tun('neu', { name, datum: $('#datum').value, kennung: $('#kennung').value.trim().toLowerCase(), mail: $('#mail').value, mail2: $('#mail2').value, passwort: $('#passwort').value })) { e.target.reset(); eigene = false; frei(); melden(`„${name}“ ist offen.`); }
+  if (await tun('neu', { name, datum: $('#datum').value, thema: $('#themawahl').value, kennung: $('#kennung').value.trim().toLowerCase(), mail: $('#mail').value, mail2: $('#mail2').value, passwort: $('#passwort').value })) { e.target.reset(); eigene = false; frei(); melden(`„${name}“ ist offen.`); }
   k.disabled = false; k.textContent = 'Veranstaltung öffnen';
 });
 $('main').addEventListener('submit', async (e) => {
@@ -90,7 +93,7 @@ $('main').addEventListener('submit', async (e) => {
     if (!await tun('nutzer', { kennung, alt, mail: $('#b-mail').value, mail2: $('#b-mail2').value, passwort: $('#b-passwort').value })) wen = alt; else { $('#b-mail').value = $('#b-mail2').value = $('#b-passwort').value = ''; melden('Der Nutzer ist gespeichert.'); }
     return;
   }
-  offen = null; if (!await tun('aendern', { kennung, name: $('#b-name').value, datum: $('#b-datum').value })) offen = kennung;
+  offen = null; if (!await tun('aendern', { kennung, name: $('#b-name').value, datum: $('#b-datum').value, thema: $('#b-thema').value })) offen = kennung;
 });
 
 $('main').addEventListener('change', async (e) => {
