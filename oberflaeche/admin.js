@@ -37,6 +37,8 @@ const setze = (ziel, html) => { const e = $(ziel); if (e.dataset.html !== html) 
 const PLAY = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2l10 6-10 6z"/></svg>';
 const bild = (d) => `<svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28" fill="currentColor"><path d="${d}"/></svg>`;
 const START = bild('M7 3l17 11L7 25z'), PAUSE = bild('M6 4h6v20H6zM16 4h6v20h-6z'), VOR = bild('M4 4l15 10L4 24zM20 4h4v20h-4z');
+const OHR = '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><path d="M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z" fill="currentColor"/></svg>', STOPP = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M3 3h10v10H3z"/></svg>';
+const ohr = (frage, l) => `<button class="ohr" data-ohr="${esc(frage)}" aria-pressed="${hoert === frage}" aria-label="${esc(l.titel)} ${hoert === frage ? 'nicht mehr vorhören' : 'vorhören'}" title="${hoert === frage ? 'Vorhören beenden' : 'Vorhören'}">${hoert === frage ? STOPP : OHR}</button>`;
 const GRIFF = '<span class="griff" aria-hidden="true"><svg width="14" height="20" viewBox="0 0 14 20" fill="currentColor"><circle cx="3" cy="3" r="2"/><circle cx="11" cy="3" r="2"/><circle cx="3" cy="10" r="2"/><circle cx="11" cy="10" r="2"/><circle cx="3" cy="17" r="2"/><circle cx="11" cy="17" r="2"/></svg></span>';
 function zeichnen() {
   if (zug?.an) return; // nicht unter der Hand umbauen
@@ -51,8 +53,8 @@ function zeichnen() {
     ? `<a class="knopf rund" href="${esc(l.link)}" target="_blank" rel="noopener" data-song="${l.id}" data-aktion="spielen" aria-label="${esc(l.titel)} in Deezer suchen" title="In Deezer suchen">${PLAY}</a>`
     : `<button class="rund" data-abspielen="${l.id}" aria-label="${esc(l.titel)} abspielen" title="Abspielen" ${pult ? '' : 'disabled'}>${PLAY}</button>`;
   const fehlt = (l) => s.dienst === 'spotify' && l.fehlt ? ' <b>Bei Spotify nicht gefunden</b>' : '';
-  setze('#playlist', s.playlist.map((l, i) => `<li class="lied" data-id="${l.id}">${GRIFF}<span class="platz">${i + 1}${l.herkunft ? `<small title="Aus ${wo[l.herkunft]}">${wo[l.herkunft][0]}</small>` : ''}</span><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${fehlt(l)}</div></div>${spielen(l)}<button class="zu" data-song="${l.id}" data-aktion="herausnehmen" aria-label="${esc(l.titel)} aus der Playlist nehmen">×</button></li>`).join('') || '<li class="leer">Noch leer. Lade unter „Playlists“ eine oder zieh Lieder aus der Suche oder den Wünschen hierher.</li>');
-  setze('#songs', s.songs.map((l) => `<li class="lied ${l.stelle ? 'drin' : ''}" data-id="${l.id}">${GRIFF}<span class="platz" title="Stimmen">${l.stimmen}</span><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${l.stelle ? `, in der Playlist auf Platz ${l.stelle}` : ''}${fehlt(l)}</div></div><button class="rund rand" data-vorn="${l.id}" aria-label="${esc(l.titel)} als Nächstes in die Playlist" title="Als Nächstes in die Playlist">+</button><button class="zu" data-song="${l.id}" data-aktion="entfernen" data-frage="Weg?" aria-label="${esc(l.titel)} löschen">×</button></li>`).join('') || '<li class="leer">Noch keine Wünsche.</li>');
+  setze('#playlist', s.playlist.map((l, i) => `<li class="lied" data-id="${l.id}">${GRIFF}<span class="platz">${i + 1}${l.herkunft ? `<small title="Aus ${wo[l.herkunft]}">${wo[l.herkunft][0]}</small>` : ''}</span><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${fehlt(l)}</div></div>${ohr('id=' + l.id, l)}${spielen(l)}<button class="zu" data-song="${l.id}" data-aktion="herausnehmen" aria-label="${esc(l.titel)} aus der Playlist nehmen">×</button></li>`).join('') || '<li class="leer">Noch leer. Lade unter „Playlists“ eine oder zieh Lieder aus der Suche oder den Wünschen hierher.</li>');
+  setze('#songs', s.songs.map((l) => `<li class="lied ${l.stelle ? 'drin' : ''}" data-id="${l.id}">${GRIFF}<span class="platz" title="Stimmen">${l.stimmen}</span><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${l.stelle ? `, in der Playlist auf Platz ${l.stelle}` : ''}${fehlt(l)}</div></div>${ohr('id=' + l.id, l)}<button class="rund rand" data-vorn="${l.id}" aria-label="${esc(l.titel)} als Nächstes in die Playlist" title="Als Nächstes in die Playlist">+</button><button class="zu" data-song="${l.id}" data-aktion="entfernen" data-frage="Weg?" aria-label="${esc(l.titel)} löschen">×</button></li>`).join('') || '<li class="leer">Noch keine Wünsche.</li>');
   trefferZeichnen();
   $('#gespieltzahl').textContent = s.gespielt.length;
   setze('#gespielt', s.gespielt.map((l) => `<div class="zeile"><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}</div></div><button class="rand" data-song="${l.id}" data-aktion="zurueck">Zurück auf die Liste</button></div>`).join(''));
@@ -90,7 +92,7 @@ function trefferZeichnen() {
   setze('#woerter', fund.woerter.map((w) => `<button class="rand" data-wort="${esc(w)}">${esc(w)}</button>`).join(''));
   setze('#treffer', fund.lieder.map((l, i) => {
     const platz = s.playlist.findIndex((p) => gleiches(p, l)) + 1;
-    return `<li class="lied ${platz ? 'drin' : ''}" data-treffer="${i}">${GRIFF}${cover(l, i)}<div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${platz ? `, in der Playlist auf Platz ${platz}` : ''}</div></div><button class="rund rand" data-dazu="${i}" aria-label="${esc(l.titel)} als Nächstes in die Playlist" title="Als Nächstes in die Playlist">+</button></li>`;
+    return `<li class="lied ${platz ? 'drin' : ''}" data-treffer="${i}">${GRIFF}${cover(l, i)}<div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${platz ? `, in der Playlist auf Platz ${platz}` : ''}</div></div>${ohr(l.spotify ? 'spotify=' + l.spotify : 'deezer=' + l.deezer, l)}<button class="rund rand" data-dazu="${i}" aria-label="${esc(l.titel)} als Nächstes in die Playlist" title="Als Nächstes in die Playlist">+</button></li>`;
   }).join('') || `<li class="leer">${esc(suchtext || 'Tipp einen Interpreten oder ein Lied ein.')}</li>`);
 }
 async function suchen() {
@@ -177,10 +179,59 @@ function ablegen(gilt) {
 addEventListener('pointerup', () => ablegen(true)); addEventListener('pointercancel', () => ablegen(false));
 addEventListener('keydown', (e) => { if (e.key === 'Escape') ablegen(false); });
 
+// ---- Vorhören: eine Hörprobe in diesem Browser, auf einem eigenen Ausgang neben der Musik für die Gäste
+const probe = new Audio(), waehlbar = Boolean(probe.setSinkId && navigator.mediaDevices); // nur über https, und nicht auf Android
+let hoert = '', wartet = '', ausgang = null;
+try { ausgang = JSON.parse(localStorage.ausgang || 'null'); } catch {}
+// Läuft eine Probe, beendet sie dieser Knopf: Ihr Lied kann inzwischen aus der Liste verschwunden sein.
+const ohrwahlZeichnen = () => { $('#ohrwahl').classList.toggle('an', Boolean(hoert)); $('#ohrwahl').textContent = hoert ? 'Vorhören beenden' : `Vorhören über: ${ausgang?.name || (waehlbar ? 'noch nicht gewählt' : 'dieses Gerät')}`; };
+ohrwahlZeichnen();
+function probeAus() { hoert = ''; probe.pause(); probe.removeAttribute('src'); ohrwahlZeichnen(); if (s) zeichnen(); }
+async function vorhoeren(frage) {
+  if (hoert === frage) return probeAus();
+  if (waehlbar && !ausgang) { wartet = frage; return ausgangWaehlen(); } // sonst käme die Probe womöglich laut aus der Anlage
+  try {
+    if (waehlbar && probe.sinkId !== ausgang.id) await probe.setSinkId(ausgang.id);
+  } catch { probeAus(); wartet = frage; return ausgangWaehlen(`„${ausgang.name}“ ist gerade nicht da. Wähl den Ausgang noch einmal.`); }
+  hoert = frage; ohrwahlZeichnen(); zeichnen();
+  probe.src = `${WURZEL}/api/admin/vorhoeren?${frage.replace(/=(.*)/, (_, w) => '=' + encodeURIComponent(w))}`;
+  probe.play().catch((e) => { if (e.name === 'NotAllowedError') { probeAus(); melden('Der Browser hat den Ton blockiert. Drück noch einmal.'); } });
+}
+probe.addEventListener('ended', probeAus);
+probe.addEventListener('error', () => { if (hoert) { probeAus(); melden('Zu diesem Lied gibt es gerade keine Hörprobe.'); } });
+// Kopfhörer abgezogen: lieber still als über die Anlage
+navigator.mediaDevices?.addEventListener?.('devicechange', async () => {
+  if (hoert && ausgang?.id && !(await navigator.mediaDevices.enumerateDevices()).some((g) => g.deviceId === ausgang.id)) { probeAus(); melden(`„${ausgang.name}“ ist weg, das Vorhören ist aus.`); }
+});
+function ausgangNehmen(id, name) {
+  ausgang = { id, name }; try { localStorage.ausgang = JSON.stringify(ausgang); } catch {}
+  ohrwahlZeichnen(); $('#ausgang').close();
+  const f = wartet; wartet = ''; probeAus(); if (f) vorhoeren(f);
+}
+async function ausgangWaehlen(hinweis = '') { // der Hinweis steht im Fenster, eine Meldung läge dahinter
+  const da = waehlbar ? (await navigator.mediaDevices.enumerateDevices()).filter((g) => g.kind === 'audiooutput' && g.label && !['default', 'communications', ''].includes(g.deviceId)) : [];
+  const normal = '<button class="rand" data-ausgang="" data-name="Normaler Ausgang">Normaler Ausgang dieses Geräts</button>';
+  $('#ausgaenge').innerHTML = (hinweis && `<p role="alert"><b>${esc(hinweis)}</b></p>`) + (!waehlbar ? `<p>${isSecureContext ? 'Dieser Browser kann den Ausgang nicht wählen.' : 'Den Ausgang wählen geht nur über die https-Adresse, also auf dem Produktivserver.'} Die Hörprobe kommt aus dem normalen Ausgang dieses Geräts.</p>`
+    : navigator.mediaDevices.selectAudioOutput ? '<button id="ausgangfragen">Ausgang auswählen</button>' + normal
+    : da.length ? da.map((g) => `<button class="${ausgang?.id === g.deviceId ? 'an' : 'rand'}" data-ausgang="${esc(g.deviceId)}" data-name="${esc(g.label)}">${esc(g.label)}</button>`).join('') + normal
+    : '<button id="ausgangfragen">Ausgänge anzeigen</button><p class="wer">Der Browser fragt dafür nach dem Mikrofon. Die App nimmt nichts auf, ohne die Erlaubnis verrät er nur die Ausgänge nicht.</p>' + normal);
+  $('#ausgangzu').textContent = waehlbar ? 'Abbrechen' : 'Schließen';
+  if (!$('#ausgang').open) $('#ausgang').showModal();
+}
+async function ausgangFragen() {
+  try {
+    if (navigator.mediaDevices.selectAudioOutput) { const g = await navigator.mediaDevices.selectAudioOutput(); return ausgangNehmen(g.deviceId, g.label); }
+    const strom = await navigator.mediaDevices.getUserMedia({ audio: true }), liste = ausgangWaehlen(); // die Namen gibt es nur, solange die Erlaubnis gilt
+    await liste; strom.getTracks().forEach((t) => t.stop());
+    if ($('#ausgangfragen')) ausgangWaehlen('Der Browser zeigt keine weiteren Ausgänge.');
+  } catch { ausgangWaehlen('Ohne die Erlaubnis zeigt der Browser die Ausgänge nicht.'); }
+}
+$('#ausgang').addEventListener('cancel', () => { wartet = ''; });
+
 // ---- Tasten: Leertaste für Start und Pause, Pfeile für Vor und Zurück. In Feldern und Schaltern bleiben sie, was sie sind.
 // Auf einem Knopf gilt die Leertaste auch der Musik, sonst drückte sie den zuletzt angeklickten noch einmal. Knöpfe gehen mit Enter.
 const TASTEN = { ' ': 'start', ArrowRight: 'vor', ArrowLeft: 'zurueck' };
-const musiktaste = (e) => !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && !zug && $('.tasten') && !$('#seite').hidden && !e.target.closest?.('input,textarea,select,summary') && TASTEN[e.key];
+const musiktaste = (e) => !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && !zug && !$('dialog[open]') && $('.tasten') && !$('#seite').hidden && !e.target.closest?.('input,textarea,select,summary') && TASTEN[e.key];
 addEventListener('keydown', (e) => {
   const a = musiktaste(e); if (!a) return;
   e.preventDefault(); if (e.repeat) return;
@@ -200,6 +251,11 @@ document.addEventListener('click', async (e) => {
   const k = e.target.closest('button,a'); if (!k) return;
   const d = k.dataset;
   if (d.frage && !bestaetigt(k, d.frage)) return;
+  if (d.ohr) return vorhoeren(d.ohr);
+  if (k.id === 'ohrwahl') return hoert ? probeAus() : ausgangWaehlen();
+  if (k.id === 'ausgangfragen') return ausgangFragen();
+  if (k.id === 'ausgangzu') { wartet = ''; return $('#ausgang').close(); }
+  if (d.ausgang !== undefined) return ausgangNehmen(d.ausgang, d.name);
   if (d.reiter) return reiter(d.reiter);
   if (d.modus) return tun('einstellung', { modus: d.modus });
   if (d.takt) return tun('einstellung', { takt: Number(d.takt) });

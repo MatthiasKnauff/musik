@@ -30,7 +30,7 @@
 </header>
 <div id="musik" data-bereich="musik">
   <div id="ersteszeichen"></div>
-  <div class="pult"><div class="reihe" id="dienst"></div><div id="spielort"></div></div>
+  <div class="pult"><div class="reihe" id="dienst"></div><div id="spielort"></div><button class="rand" id="ohrwahl"></button></div>
   <div id="jetzt"></div>
   <div class="listen">
     <section aria-labelledby="k1"><h2 id="k1">Playlist</h2><p class="wer">Wird von oben nach unten gespielt.</p><ol id="playlist" class="liste"></ol></section>
@@ -80,6 +80,12 @@
   </section>
 </main>
 </div>
+<dialog id="ausgang" aria-labelledby="k4">
+  <h2 id="k4">Wo willst du vorhören?</h2>
+  <p>Nimm den Ausgang mit deinen Kopfhörern. Die Gäste hören weiter nur das, was über die Anlage läuft.</p>
+  <div id="ausgaenge"></div>
+  <button class="rand" id="ausgangzu">Abbrechen</button>
+</dialog>
 <div id="meldung" class="meldung" role="status" hidden></div>
 <script type="module" src="/admin.js"></script>
 </body>

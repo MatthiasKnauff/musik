@@ -5,7 +5,7 @@ import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import qrcode from 'qrcode-generator';
 import { veranstaltungen, ERSTE } from './veranstaltungen.js';
-import { VORSCHLAEGE, schluessel, suchen, ausSuche, nachschlagen, deezerLink } from './musik.js';
+import { VORSCHLAEGE, deezer, schluessel, suchen, ausSuche, nachschlagen, deezerLink } from './musik.js';
 import * as spotify from './spotify.js';
 import * as subdomain from './subdomain.js';
 import * as mail from './mail.js';
@@ -164,6 +164,20 @@ async function djSuche(q) {
   const beiSpotify = einstellungen().dienst === 'spotify' && spotify.verbunden(ablage);
   const { lieder, namen } = beiSpotify ? await spotify.suchen(ablage, q) : { lieder: await suchen(q), namen: [] };
   return { quelle: beiSpotify ? 'spotify' : 'deezer', lieder, woerter: vervollstaendigen(q, lieder, namen) };
+}
+// Hörprobe von Deezer (30 Sekunden), egal womit gespielt wird: Spotify kann nur auf einem Gerät zugleich spielen. Die Adresse gilt nur kurz.
+async function hoerprobe(d) {
+  const s = d.get('id') ? db.prepare('SELECT id, titel, interpret, deezer FROM song WHERE id = ?').get(Number(d.get('id'))) : d.get('spotify') ? spotify.ausSuche(d.get('spotify')) : ausSuche(d.get('deezer'));
+  if (!s) throw new Fehler(404, 'Dieses Lied steht nicht mehr auf der Liste.');
+  const probe = async (nr) => nr && /^\d+$/.test(nr) ? (await deezer('/track/' + nr)).preview : '';
+  let url = await probe(s.deezer).catch(() => '');
+  if (!url) {
+    const t = await nachschlagen(s.titel, s.interpret);
+    if (t?.deezer && t.deezer !== s.deezer) url = await probe(t.deezer);
+    if (url && s.id && !s.deezer) db.prepare('UPDATE song SET deezer = ? WHERE id = ? AND deezer IS NULL').run(t.deezer, s.id);
+  }
+  if (!url || new URL(url).protocol !== 'https:') throw new Fehler(404, 'Zu diesem Lied gibt es keine Hörprobe.');
+  return url;
 }
 function trefferEinreihen(d) {
   const t = d.spotify ? spotify.ausSuche(d.spotify) : ausSuche(d.deezer);
@@ -457,6 +471,12 @@ async function bearbeiten(req, res, url, weg) {
       if (!istDj(req)) throw new Fehler(401, 'Bitte anmelden.');
       try { return antwort(res, { playlists: await playlists.ausKonto(ablage, url.searchParams.get('dienst')) }); } catch (e) { throw new Fehler(502, e.message); }
     }
+    if (weg === '/api/admin/vorhoeren') { // als Weiterleitung, damit der Browser das Lied noch im selben Klick starten darf
+      if (!istDj(req)) throw new Fehler(401, 'Bitte anmelden.');
+      let ziel;
+      try { ziel = await hoerprobe(url.searchParams); } catch (e) { if (e instanceof Fehler) throw e; console.warn('Hörprobe:', e.message); throw new Fehler(502, 'Die Hörprobe klappt gerade nicht.'); }
+      res.writeHead(302, { location: ziel, 'cache-control': 'no-store' }); return res.end();
+    }
     if (weg === '/api/admin/suche') {
       if (!istDj(req)) throw new Fehler(401, 'Bitte anmelden.');
       const q = text(url.searchParams.get('q'), 80);
@@ -587,7 +607,7 @@ export const server = createServer((req, res) => {
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('x-frame-options', 'SAMEORIGIN');
   res.setHeader('referrer-policy', 'same-origin');
-  res.setHeader('content-security-policy', "default-src 'self'; img-src 'self' blob: https://*.dzcdn.net https://*.mzstatic.com https://*.scdn.co; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
+  res.setHeader('content-security-policy', "default-src 'self'; media-src 'self' https://*.dzcdn.net; img-src 'self' blob: https://*.dzcdn.net https://*.mzstatic.com https://*.scdn.co; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
   const url = new URL(req.url.replace(/^\/+/, '/'), 'http://x'), { kennung, weg, wurzel } = feste.zuordnen((req.headers.host || '').toLowerCase().replace(/:\d+$/, ''), url.pathname);
   feste.in(kennung, () => bearbeiten(req, res, url, weg), wurzel).catch((e) => {
     if (!e.status) console.error(e);

@@ -19,6 +19,8 @@ const dienste = createServer(async (req, res) => {
   }
   if (u.pathname === '/playlist/42') return j({ title: 'Deezer-Hits' });
   if (u.pathname === '/playlist/42/tracks') { const ab = Number(u.searchParams.get('index')); return j({ next: ab ? undefined : 'x', data: Array.from({ length: ab ? 20 : 100 }, (_, i) => ({ id: 1000 + ab + i, title: `Hit ${ab + i}`, artist: { name: 'Star' }, album: { cover_medium: 'https://cdn-images.dzcdn.net/h.jpg' } })) }); }
+  if (u.pathname === '/track/1' || u.pathname === '/track/3') return j({ id: 1, preview: `https://cdnt-preview.dzcdn.net/${u.pathname.slice(7)}.mp3` });
+  if (u.pathname.startsWith('/track/')) return j({ id: 2, preview: '' });
   if (u.pathname === '/user/9/playlists') return j({ data: [{ id: 42, title: 'Deezer-Hits', nb_tracks: 120 }] });
   if (u.pathname.startsWith('/playlist/')) return j({ error: { code: 800, message: 'no data' } });
   if (u.pathname === '/search' && u.searchParams.has('term')) return j({ results: [{ trackName: 'Apfellied', artistName: 'Apple', artworkUrl100: 'https://is1-ssl.mzstatic.com/a.jpg' }] });
@@ -338,6 +340,16 @@ test('DJ-Suche: vervollständigt, und Treffer kommen an die gewünschte Stelle d
   await admin('/api/admin/treffer', { deezer: d.lieder[0].deezer, vor: null }); assert.equal((await titel()).at(-1), 'Dancing Queen');
   const woher = Object.fromEntries((await stand()).playlist.map((l) => [l.titel, l.herkunft])); assert.equal(woher['Dancing Queen'], 'deezer'); assert.equal(woher.Fernando, 'spotify');
   for (const l of (await stand()).playlist.filter((l) => ['Fernando', 'Waterloo', 'Dancing Queen'].includes(l.titel))) await admin('/api/admin/song', { id: l.id, aktion: 'herausnehmen' });
+});
+test('Vorhören: Hörprobe von Deezer, auch für Lieder ohne Deezer-Nummer', async () => {
+  const hoeren = (f) => admin('/api/admin/vorhoeren?' + f), ort = 'https://cdnt-preview.dzcdn.net/';
+  assert.equal((await a('/api/admin/vorhoeren?id=1')).status, 401);
+  await admin('/api/admin/playlist', { text: 'ABBA - Dancing Queen\nNiemand - Gibtsnicht' });
+  const [q, n] = ['Dancing Queen', 'Gibtsnicht'].map((x) => (l) => l.titel === x), liste = (await admin('/api/admin/stand')).j.playlist;
+  assert.equal((await hoeren('id=' + liste.find(q).id)).ort, ort + '3.mp3');
+  assert.equal((await hoeren('id=' + liste.find(n).id)).status, 404); assert.equal((await hoeren('id=99999')).status, 404); assert.equal((await hoeren('')).status, 404);
+  await admin('/api/admin/suche?q=dancing'); assert.equal((await hoeren('deezer=3')).ort, ort + '3.mp3');
+  for (const l of [liste.find(q), liste.find(n)]) await admin('/api/admin/song', { id: l.id, aktion: 'herausnehmen' });
 });
 test('Wand: Cover von Spotify werden durch das von Deezer ersetzt, wenn Titel und Interpret passen', async () => {
   await admin('/api/admin/leeren', {});
