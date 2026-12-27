@@ -48,7 +48,7 @@ body.zieht{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .schmal .listen{grid-template-columns:minmax(0,1fr)}.schmal .listen .liste,.schmal .listen section:first-child .liste{height:auto;max-height:420px}.schmal .suche{height:auto}
 /* genau so hoch wie der Bildschirm: gescrollt wird nur in den Listen */
 .weit #reiter{height:56px;flex-wrap:nowrap}.weit #musik{height:calc((100dvh / var(--groesse)) - 56px);min-height:420px;padding:8px 20px 12px;gap:8px}
-.weit .listen section{display:grid;grid-template:auto minmax(0,1fr)/auto minmax(0,1fr);align-items:baseline}.weit .listen section>:last-child{grid-column:1/-1;align-self:stretch}.weit .listen h2{font-size:22px}.weit .listen section>.wer{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.weit .listen{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items:stretch}.weit .listen .liste,.weit .suche{flex:1;height:auto;min-height:0}.weit .listen section{gap:6px 12px}
+.weit .listen section{display:grid;grid-template:auto minmax(0,1fr)/auto minmax(0,1fr);align-items:baseline}.weit .listen section>:last-child{grid-column:1/-1;align-self:stretch}.weit .listen h2{font-size:22px;line-height:32px}.weit #filter{height:32px;min-height:0;padding:0 12px;border-radius:16px;font-size:16px;align-self:center}.weit .listen section>.wer{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.weit .listen{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items:stretch}.weit .listen .liste,.weit .suche{flex:1;height:auto;min-height:0}.weit .listen section{gap:6px 12px}
 section{display:flex;flex-direction:column;gap:14px;align-content:start}
 .platz{flex:none;width:28px;font:400 26px/1 "Lilita One",sans-serif}
 .zeile .knopf,.zeile button{flex:none}

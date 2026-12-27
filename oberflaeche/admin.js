@@ -54,7 +54,7 @@ function zeichnen() {
     ? `<a class="knopf rund" href="${esc(l.link)}" target="_blank" rel="noopener" data-song="${l.id}" data-aktion="spielen" aria-label="${esc(l.titel)} in Deezer suchen" title="In Deezer suchen">${PLAY}</a>`
     : `<button class="rund" data-abspielen="${l.id}" aria-label="${esc(l.titel)} abspielen" title="Abspielen" ${pult ? '' : 'disabled'}>${PLAY}</button>`;
   const fehlt = (l) => s.dienst === 'spotify' && l.fehlt ? ' <b>Bei Spotify nicht gefunden</b>' : '';
-  setze('#playlist', s.playlist.map((l, i) => `<li class="lied" data-id="${l.id}">${GRIFF}<span class="platz">${i + 1}${l.herkunft ? `<small title="Aus ${wo[l.herkunft]}">${wo[l.herkunft][0]}</small>` : ''}</span><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${fehlt(l)}</div></div>${ohr('id=' + l.id, l)}${spielen(l)}<button class="zu" data-song="${l.id}" data-aktion="herausnehmen" aria-label="${esc(l.titel)} aus der Playlist nehmen">×</button></li>`).join('') || '<li class="leer">Noch leer. Lade unter „Playlists“ eine oder zieh Lieder aus der Suche oder den Wünschen hierher.</li>');
+  setze('#playlist', s.playlist.map((l, i) => !passt(l) ? '' : `<li class="lied" data-id="${l.id}">${GRIFF}<span class="platz">${i + 1}${l.herkunft ? `<small title="Aus ${wo[l.herkunft]}">${wo[l.herkunft][0]}</small>` : ''}</span><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${fehlt(l)}</div></div>${ohr('id=' + l.id, l)}${spielen(l)}<button class="zu" data-song="${l.id}" data-aktion="herausnehmen" aria-label="${esc(l.titel)} aus der Playlist nehmen">×</button></li>`).join('') || (s.playlist.length ? `<li class="leer">Das steht nicht in der Playlist. <button class="rand" data-wort="${esc($('#filter').value.trim())}">Überall suchen</button></li>` : '') || '<li class="leer">Noch leer. Lade unter „Playlists“ eine oder zieh Lieder aus der Suche oder den Wünschen hierher.</li>');
   setze('#songs', s.songs.map((l) => `<li class="lied ${l.stelle ? 'drin' : ''}" data-id="${l.id}">${GRIFF}<span class="platz" title="Stimmen">${l.stimmen}</span><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${l.stelle ? `, in der Playlist auf Platz ${l.stelle}` : ''}${fehlt(l)}</div></div>${ohr('id=' + l.id, l)}<button class="rund rand" data-vorn="${l.id}" aria-label="${esc(l.titel)} als Nächstes in die Playlist" title="Als Nächstes in die Playlist">+</button><button class="zu" data-song="${l.id}" data-aktion="entfernen" data-frage="Weg?" aria-label="${esc(l.titel)} löschen">×</button></li>`).join('') || '<li class="leer">Noch keine Wünsche.</li>');
   trefferZeichnen(); reglerZeichnen();
   $('#gespieltzahl').textContent = s.gespielt.length;
@@ -202,6 +202,11 @@ $('#linkform').addEventListener('submit', async (e) => {
   if (j) { $('#link').value = ''; melden(`„${j.name}“ ist geladen, ${j.anzahl} Lieder.`); }
 });
 
+// ---- Suche in der Playlist: zeigt nur passende Lieder, die Nummern bleiben die echten Plätze
+const glatt = (t) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ß/g, 'ss').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+function passt(l) { const q = glatt($('#filter').value), t = glatt(`${l.titel} ${l.interpret}`); return q.split(' ').every((w) => t.includes(w)); }
+$('#filter').addEventListener('input', () => { $('#playlist').scrollTop = 0; if (s) zeichnen(); });
+
 // ---- Ziehen mit Maus und Finger: Treffer und Wünsche in die Playlist, und die Playlist umsortieren
 let zug = null;
 function strichSetzen(x, y) {
@@ -209,8 +214,12 @@ function strichSetzen(x, y) {
   liste.classList.toggle('ziel', drin); zug.drin = drin;
   if (!drin) return zug.strich.remove();
   const danach = [...liste.querySelectorAll('.lied')].find((l) => { const b = l.getBoundingClientRect(); return y < b.top + b.height / 2; });
-  zug.vor = danach ? Number(danach.dataset.id) : null;
+  zug.vor = danach ? Number(danach.dataset.id) : hinterLetztem(liste);
   if (danach) danach.before(zug.strich); else liste.append(zug.strich);
+}
+function hinterLetztem(liste) { // sind Lieder ausgeblendet, heißt „ganz unten“: gleich hinter dem letzten sichtbaren
+  const letztes = [...liste.querySelectorAll('.lied')].filter((l) => Number(l.dataset.id) !== zug.id).at(-1), rest = s.playlist.filter((l) => l.id !== zug.id);
+  return letztes ? rest[rest.findIndex((l) => l.id === Number(letztes.dataset.id)) + 1]?.id ?? null : null;
 }
 function rollen() {
   if (!zug?.an) return;
