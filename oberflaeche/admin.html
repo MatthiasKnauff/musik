@@ -25,18 +25,19 @@
   </div>
   <div class="vorschau"><div><iframe src="about:blank" id="wand" title="Vorschau der Beamer-Ansicht" tabindex="-1"></iframe></div><a class="knopf rand" href="/wand" target="_blank">Beamer-Ansicht öffnen</a></div>
 </header>
+<div id="musik">
+  <div class="reihe" id="dienst"></div>
+  <div id="spielort"></div>
+  <div id="jetzt"></div>
+  <div class="listen">
+    <section aria-labelledby="k1"><h2 id="k1">Playlist</h2><p class="wer">Wird von oben nach unten gespielt.</p><ol id="playlist" class="liste"></ol></section>
+    <section aria-labelledby="k2"><h2 id="k2">Musikwünsche</h2><p class="wer">Nach Stimmen sortiert. Zieh ein Lied nach links in die Playlist.</p><ol id="songs" class="liste"></ol></section>
+  </div>
+</div>
 <main>
   <section>
-    <h2>Als Nächstes spielen</h2>
-    <div id="dienst" class="reihe"></div>
-    <div id="spielort"></div>
-    <div id="jetzt"></div>
-    <div id="songs"></div>
-    <div class="reihe"><button class="rand" id="kopieren">Liste als Text kopieren</button></div>
-    <details><summary>Schon gespielt (<span id="gespieltzahl">0</span>)</summary><div id="gespielt"></div></details>
-    <div id="spotify"></div>
-    <h2>Playlists</h2>
-    <p class="wer">Lieder aus Playlists sehen die Gäste als Vorschläge. In die Rangliste kommen sie erst mit einer Stimme.</p>
+    <h2>Playlists laden</h2>
+    <p class="wer">Die Lieder kommen ans Ende der Playlist. Die Gäste sehen sie auch als Vorschläge.</p>
     <form id="linkform">
       <label for="link"><b>Link zu einer Playlist von Deezer oder Spotify</b></label>
       <textarea id="link" rows="2" placeholder="https://" required></textarea>
@@ -48,6 +49,9 @@
     <div id="konto"></div>
     <h3>Geladen</h3>
     <div id="playlists"></div>
+    <details><summary>Schon gespielt (<span id="gespieltzahl">0</span>)</summary><div id="gespielt"></div></details>
+    <div class="reihe"><button class="rand" id="kopieren">Musikwünsche als Text kopieren</button></div>
+    <div id="spotify"></div>
   </section>
   <section>
     <h2>Partyfotos</h2>

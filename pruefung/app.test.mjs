@@ -6,7 +6,8 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-let deezerAus = false; const spotifyRufe = []; let geraete = [];
+let deezerAus = false; const spotifyRufe = []; let geraete = [], spielt = {}; const schlange = [];
+const katalog = [['September', 'Earth, Wind & Fire'], ['Waterloo', 'ABBA'], ['Fernando', 'ABBA']].map(([name, wer]) => ({ uri: 'spotify:track:' + name, name, artists: [{ name: wer }], duration_ms: 200000 }));
 const dienste = createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'); let k = ''; for await (const t of req) k += t;
   const j = (o, s = 200) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
@@ -28,14 +29,17 @@ const dienste = createServer(async (req, res) => {
   if (u.pathname === '/playlists/spotifyliste1/items') return j({ next: null, items: [{ item: { type: 'track', name: 'Spotifylied', uri: 'spotify:track:77', artists: [{ name: 'Band' }], album: { images: [{ url: 'https://i.scdn.co/image/a' }] } } }, { item: null }, { item: { type: 'track', is_local: true, name: 'x', artists: [{ name: 'y' }] } }] });
   if (u.pathname === '/me/player/devices') return j({ devices: geraete });
   if (u.pathname === '/me/player/play') { spotifyRufe.at(-1)[1] += u.search; res.writeHead(204); return res.end(); }
-  if (u.pathname === '/search') return j({ tracks: { items: [{ uri: 'spotify:track:' + u.searchParams.get('q').length }] } });
+  if (u.pathname === '/search') { const q = u.searchParams.get('q'); return j({ tracks: { items: [{ uri: 'spotify:track:falsch', name: 'Karaoke Hits', artists: [{ name: 'Andere' }] }, ...katalog.filter((t) => q.includes(t.name)).map((t) => ({ ...t, name: t.name + ' - Remastered 2011' }))] } }); }
+  if (u.pathname === '/me/player') return j(spielt);
+  if (u.pathname === '/me/player/queue') { schlange.push(u.searchParams.get('uri')); res.writeHead(204); return res.end(); }
+  if (u.pathname === '/me/player/repeat') { spotifyRufe.pop(); res.writeHead(204); return res.end(); }
   if (u.pathname === '/me/playlists') return j({ id: 'liste', external_urls: { spotify: 'https://open.spotify.com/playlist/liste' } }, 201);
   if (u.pathname === '/playlists/liste/items') return j({ snapshot_id: 'x' });
   j({}, 404);
 });
 await new Promise((r) => dienste.listen(0, r));
 const basis = `http://127.0.0.1:${dienste.address().port}`;
-Object.assign(process.env, { PORT: '0', DATEN: mkdtempSync(join(tmpdir(), 'silvester-')), ADMIN_KENNWORT: 'geheim', DEEZER_API: basis, APPLE_API: basis, SPOTIFY_KONTO: basis, SPOTIFY_API: basis, SPOTIFY_CLIENT_ID: 'a', SPOTIFY_CLIENT_SECRET: 'b' });
+Object.assign(process.env, { AUTOMATIK_TAKT: '20', AUTOMATIK_ANLAUF: '40', PORT: '0', DATEN: mkdtempSync(join(tmpdir(), 'silvester-')), ADMIN_KENNWORT: 'geheim', DEEZER_API: basis, APPLE_API: basis, SPOTIFY_KONTO: basis, SPOTIFY_API: basis, SPOTIFY_CLIENT_ID: 'a', SPOTIFY_CLIENT_SECRET: 'b' });
 const { server } = await import('../src/server.js');
 if (!server.listening) await new Promise((r) => server.once('listening', r));
 const app = `http://127.0.0.1:${server.address().port}`;
@@ -140,7 +144,7 @@ test('Spotify: Lied auf einem Gerät abspielen', async () => {
 test('Playlists: Link, Konto, Textliste, Vorschläge für Gäste', async () => {
   const lade = (d) => admin('/api/admin/playlist', d);
   assert.equal((await a('/api/admin/playlist', { text: 'https://www.deezer.com/de/playlist/42' })).status, 401);
-  assert.deepEqual((await lade({ text: 'Hör mal: https://www.deezer.com/de/playlist/42?utm=1' })).j, { name: 'Deezer-Hits', anzahl: 120 });
+  assert.equal((await lade({ text: 'Hör mal: https://www.deezer.com/de/playlist/42?utm=1' })).j.anzahl, 120);
   await lade({ text: 'https://www.deezer.com/playlist/42' }); // nochmal laden verdoppelt nichts
   assert.equal((await admin('/api/admin/stand')).j.playlists.length, 1);
   assert.match((await lade({ text: 'https://www.deezer.com/playlist/43' })).j.fehler, /öffentlich/);
@@ -157,11 +161,56 @@ test('Playlists: Link, Konto, Textliste, Vorschläge für Gäste', async () => {
   assert.match((await b('/api/stand')).j.songs.find((s) => s.titel === 'Spotifylied').cover, /scdn/);
   await admin('/api/admin/einstellung', { geraet: null }); geraete = [{ id: 'l', name: 'Laptop', is_active: true }];
   const p = (await admin('/api/admin/stand')).j.playlists.find((x) => x.dienst === 'spotify');
-  const t = (await admin('/api/admin/playlisttitel?id=' + p.id)).j.titel[0];
-  assert.equal((await admin('/api/admin/abspielen', { titel: t.id })).j.geraet, 'Laptop');
+  const reihe = async () => (await admin('/api/admin/stand')).j.playlist;
+  assert.equal((await reihe()).length, 123); assert.equal((await reihe())[120].titel, 'Spotifylied');
+  assert.equal((await admin('/api/admin/abspielen', { id: (await reihe())[120].id })).j.geraet, 'Laptop');
   assert.match(spotifyRufe.at(-1)[2], /spotify:track:77/);
   await admin('/api/admin/playlistweg', { id: p.id });
   assert.equal((await admin('/api/admin/stand')).j.playlists.length, 2);
+});
+test('Spotify spielt nur die Liste: richtiger Titel, automatisch weiter, nichts Fremdes', async () => {
+  const warte = async (was, f) => { for (let i = 0; i < 100; i++) { if (await f()) return; await new Promise((r) => setTimeout(r, 20)); } assert.fail(was); };
+  const laeuft = async () => (await a('/api/stand')).j.laeuft?.titel;
+  const zuletzt = () => spotifyRufe.filter((r) => r[1].startsWith('/me/player/play')).at(-1)[2];
+  await admin('/api/admin/leeren', {});
+  for (const p of (await admin('/api/admin/stand')).j.playlists) await admin('/api/admin/playlistweg', { id: p.id });
+  for (const h of [a, b]) await h('/api/wunsch', { titel: 'September', interpret: 'Earth, Wind & Fire' });
+  await a('/api/wunsch', { titel: 'Gibt es nicht', interpret: 'Niemand' });
+  await a('/api/wunsch', { titel: 'Waterloo', interpret: 'ABBA' });
+  await a('/api/wunsch', { titel: 'Fernando', interpret: 'ABBA' });
+  const songs = (await admin('/api/admin/stand')).j.songs;
+  assert.match((await admin('/api/admin/abspielen', { id: songs[1].id })).j.fehler, /findet „Gibt es nicht“ nicht/); // kein falsches Lied
+  assert.equal((await admin('/api/admin/stand')).j.songs[1].fehlt, true);
+  spielt = { is_playing: true, progress_ms: 1000, item: katalog[0] };
+  await admin('/api/admin/abspielen', { id: songs[0].id });
+  assert.match(zuletzt(), /spotify:track:September/);
+  await new Promise((r) => setTimeout(r, 150)); assert.equal(schlange.length, 0);
+  spielt = { ...spielt, progress_ms: 190000 };
+  await warte('Warteschlange', () => schlange.length === 1); assert.equal(schlange[0], 'spotify:track:Waterloo'); // das unauffindbare wird übersprungen
+  spielt = { is_playing: true, progress_ms: 500, item: katalog[1] };
+  await warte('nächstes Lied', async () => await laeuft() === 'Waterloo'); assert.equal(schlange.length, 1);
+  spielt = { is_playing: true, progress_ms: 3000, item: { uri: 'spotify:track:empfehlung', name: 'Irgendwas', artists: [{ name: 'Fremd' }], duration_ms: 200000 } };
+  await warte('Fremdes ersetzen', async () => await laeuft() === 'Fernando'); assert.match(zuletzt(), /Fernando/); 
+  spielt = { is_playing: false, progress_ms: 60000, item: katalog[2] };
+  const n = spotifyRufe.filter((r) => r[1].startsWith('/me/player/play')).length;
+  await new Promise((r) => setTimeout(r, 200)); assert.equal(spotifyRufe.filter((r) => r[1].startsWith('/me/player/play')).length, n); // Pause bleibt Pause
+  await admin('/api/admin/einstellung', { automatik: false });
+});
+test('Playlist: Wünsche hineinziehen, umsortieren, herausnehmen', async () => {
+  const st = async () => (await admin('/api/admin/stand')).j, namen = async () => (await st()).playlist.map((s) => s.titel).join(',');
+  const tu = (id, aktion, vor) => admin('/api/admin/song', { id, aktion, vor });
+  await admin('/api/admin/leeren', {}); await admin('/api/admin/playlist', { text: 'A - Eins\nB - Zwei\nC - Drei' });
+  await a('/api/wunsch', { titel: 'Wunsch', interpret: 'Gast' });
+  let s = await st(); const [eins, zwei, drei] = s.playlist, w = s.songs[0];
+  assert.equal(w.stelle, null);
+  await tu(w.id, 'einreihen', zwei.id); assert.equal(await namen(), 'Eins,Wunsch,Zwei,Drei'); assert.equal((await st()).songs[0].stelle, 2);
+  await tu(drei.id, 'einreihen', eins.id); assert.equal(await namen(), 'Drei,Eins,Wunsch,Zwei');
+  await tu(drei.id, 'einreihen', null); assert.equal(await namen(), 'Eins,Wunsch,Zwei,Drei');
+  await tu(w.id, 'herausnehmen'); assert.equal(await namen(), 'Eins,Zwei,Drei'); assert.equal((await st()).songs.length, 1);
+  await a('/api/wunsch', { titel: 'Zwei', interpret: 'B' }); await a('/api/stimme', { id: zwei.id, an: false }); assert.equal(await namen(), 'Eins,Zwei,Drei');
+  await tu(eins.id, 'spielen'); assert.equal(await namen(), 'Zwei,Drei');
+  await admin('/api/admin/playlistweg', { id: (await st()).playlists[0].id }); assert.equal(await namen(), '');
+  assert.equal((await tu(999999, 'einreihen')).status, 404);
 });
 test('Alles löschen', async () => {
   await admin('/api/admin/leeren', {});

@@ -74,7 +74,7 @@ export async function laden(ablage, d) {
     const rein = db.prepare('INSERT OR IGNORE INTO playlisttitel (playlist, pos, schluessel, titel, interpret, deezer, spotify, cover) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
     liste.titel.slice(0, MAX).forEach((t, i) => rein.run(id, i, schluessel(t.titel, t.interpret), t.titel.slice(0, 120), t.interpret.slice(0, 120), t.deezer ?? null, t.spotify ?? null, t.cover ?? null));
     db.exec('COMMIT');
-    return { name: liste.name, anzahl: db.prepare('SELECT COUNT(*) AS n FROM playlisttitel WHERE playlist = ?').get(id).n };
+    return { id, name: liste.name, anzahl: db.prepare('SELECT COUNT(*) AS n FROM playlisttitel WHERE playlist = ?').get(id).n };
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 

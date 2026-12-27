@@ -1,6 +1,7 @@
 // Spotify: Lieder auf einem Gerät des verbundenen Kontos abspielen und die Rangliste als private Playlist speichern.
 // Gäste brauchen kein Konto.
 import { randomBytes } from 'node:crypto';
+import { schluessel as schluesselVon } from './musik.js';
 const KONTO = process.env.SPOTIFY_KONTO || 'https://accounts.spotify.com';
 const API = process.env.SPOTIFY_API || 'https://api.spotify.com/v1';
 const ID = process.env.SPOTIFY_CLIENT_ID || '';
@@ -55,12 +56,23 @@ export async function ruf(ablage, weg, methode = 'GET', daten) {
   try { return JSON.parse(text); } catch { return {}; }
 }
 
-async function titelFinden(ablage, s) {
+// Nur ein Treffer, bei dem Titel und Interpret passen. Sonst käme bei unklarer Suche ein falsches Lied.
+// '' heißt: gesucht und nicht gefunden.
+export async function titelFinden(ablage, s) {
   if (s.spotify) return s.spotify;
-  const q = new URLSearchParams({ type: 'track', limit: '1', market: 'DE', q: `${s.titel} ${s.interpret}` });
-  const adresse = (await ruf(ablage, `/search?${q}`)).tracks?.items?.[0]?.uri;
-  if (adresse) ablage.db.prepare('UPDATE song SET spotify = ? WHERE id = ?').run(adresse, s.id);
-  return adresse;
+  const liste = ablage.db.prepare('SELECT spotify FROM playlisttitel WHERE schluessel = ? AND spotify IS NOT NULL').get(s.schluessel);
+  let adresse = liste?.spotify;
+  if (!adresse) {
+    const [titel, wer] = s.schluessel.split('|');
+    const teile = (t) => t.artists.map((a) => schluesselVon(t.name, a.name).split('|'));
+    const q = new URLSearchParams({ type: 'track', limit: '10', market: 'DE', q: `${s.titel} ${s.interpret}` });
+    const da = (await ruf(ablage, `/search?${q}`)).tracks?.items?.filter(Boolean) || [];
+    adresse = (da.find((t) => teile(t).some(([a, b]) => a === titel && b === wer))
+      || da.find((t) => teile(t).some(([a, b]) => a === titel && b && wer && (b.includes(wer) || wer.includes(b)))))?.uri;
+  }
+  ablage.db.prepare('UPDATE song SET spotify = ? WHERE id = ?').run(adresse || '', s.id);
+  s.spotify = adresse || '';
+  return s.spotify;
 }
 
 export async function geraete(ablage) {
@@ -80,11 +92,12 @@ export async function abspielen(ablage, s, wunsch) {
   if (!adresse) throw new Error(`Spotify findet „${s.titel}“ nicht.`);
   try { await ruf(ablage, `/me/player/play?${new URLSearchParams({ device_id: ziel.id })}`, 'PUT', { uris: [adresse] }); }
   catch (e) { throw e.status === 403 ? new Error('Spotify lässt das Abspielen nicht zu. Das geht nur mit einem Premium-Konto.') : e; }
+  await ruf(ablage, `/me/player/repeat?${new URLSearchParams({ state: 'off', device_id: ziel.id })}`, 'PUT').catch((e) => console.warn('Wiederholen aus:', e.message)); // sonst läuft dasselbe Lied endlos
   return ziel.name;
 }
 
 export async function abgleichen(ablage) {
-  const songs = ablage.db.prepare(`SELECT s.id, titel, interpret, spotify FROM song s JOIN stimme t ON t.song = s.id
+  const songs = ablage.db.prepare(`SELECT s.id, schluessel, titel, interpret, spotify FROM song s JOIN stimme t ON t.song = s.id
     WHERE status = 'offen' GROUP BY s.id ORDER BY COUNT(*) DESC, s.angelegt LIMIT 100`).all();
   const adressen = [], fehlt = [];
   for (const s of songs) { const a = await titelFinden(ablage, s); if (a) adressen.push(a); else fehlt.push(s.titel); }

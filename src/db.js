@@ -24,6 +24,8 @@ export function oeffnen(ordner) {
     CREATE INDEX IF NOT EXISTS playlisttitel_schluessel ON playlisttitel (schluessel);
     CREATE TABLE IF NOT EXISTS einstellung (name TEXT PRIMARY KEY, wert TEXT NOT NULL);
   `);
+  if (db.prepare('PRAGMA user_version').get().user_version < 1) db.exec('UPDATE song SET spotify = NULL; PRAGMA user_version = 1'); // früher wurde ungeprüft der erste Suchtreffer gemerkt
+  if (db.prepare('PRAGMA user_version').get().user_version < 2) db.exec('ALTER TABLE song ADD COLUMN platz INTEGER; PRAGMA user_version = 2'); // Platz in der Playlist, leer = nur ein Wunsch
   const holen = db.prepare('SELECT wert FROM einstellung WHERE name = ?');
   const setzen = db.prepare('INSERT INTO einstellung VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert');
   return {

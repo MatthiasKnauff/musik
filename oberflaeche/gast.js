@@ -47,7 +47,7 @@ async function suchen() {
 function trefferZeichnen(gesucht, ausfall) {
   $('#trefferkopf').textContent = gesucht ? 'Treffer' : 'Vorschläge';
   $('#treffer').innerHTML = treffer.map((t, i) => {
-    const wort = t.status === 'laeuft' ? 'Läuft' : t.status === 'gespielt' ? 'Lief schon' : t.meine ? 'Dabei' : t.id ? 'Mitstimmen' : 'Wünschen';
+    const wort = t.status === 'laeuft' ? 'Läuft' : t.status === 'gespielt' ? 'Lief schon' : t.meine ? 'Dabei' : t.stimmen ? 'Mitstimmen' : 'Wünschen';
     return `<div class="zeile">${cover(t, i)}<div class="inhalt"><div class="titel">${esc(t.titel)}</div><div class="wer">${esc(t.interpret)}${t.stimmen ? ` · ${t.stimmen} ${t.stimmen === 1 ? 'Stimme' : 'Stimmen'}` : ''}</div></div>
       <button data-nr="${i}" class="${t.meine ? 'an' : ''}" aria-label="${esc(t.titel)}: ${wort}" ${['laeuft', 'gespielt'].includes(t.status) ? 'disabled' : ''}>${wort}</button></div>`;
   }).join('') || `<p>${ausfall ? 'Die Musiksuche ist gerade nicht erreichbar.' : 'Nichts gefunden.'} Trag dein Lied unten selbst ein.</p>`;

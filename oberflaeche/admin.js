@@ -21,11 +21,19 @@ const MODI = [['wechsel', 'Beides im Wechsel', 'Wunschliste, Fotos und Top 3'], 
 const TAKTE = [[15, '15 Sek.'], [30, '30 Sek.'], [60, '1 Min.'], [120, '2 Min.']];
 const setze = (ziel, html) => { const e = $(ziel); if (e.dataset.html !== html) { e.dataset.html = html; e.innerHTML = html; } }; // nur bei Änderung, sonst verschwindet ein Knopf unter dem Finger
 
+const PLAY = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2l10 6-10 6z"/></svg>';
+const GRIFF = '<span class="griff" aria-hidden="true"><svg width="14" height="20" viewBox="0 0 14 20" fill="currentColor"><circle cx="3" cy="3" r="2"/><circle cx="11" cy="3" r="2"/><circle cx="3" cy="10" r="2"/><circle cx="11" cy="10" r="2"/><circle cx="3" cy="17" r="2"/><circle cx="11" cy="17" r="2"/></svg></span>';
 function zeichnen() {
+  if (zug?.an) return; // nicht unter der Hand umbauen
   setze('#modi', MODI.map(([w, n, u]) => `<button data-modus="${w}" aria-pressed="${s.modus === w}" class="${s.modus === w ? 'an' : ''}">${n}<small>${u}</small></button>`).join(''));
   setze('#takte', '<b>Wechsel alle</b>' + TAKTE.map(([w, n]) => `<button data-takt="${w}" aria-pressed="${s.takt === w}" class="rand ${s.takt === w ? 'an' : ''}">${n}</button>`).join(''));
-  setze('#jetzt', s.laeuft ? `<div class="jetzt"><div>Läuft gerade<b>${esc(s.laeuft.titel)}</b>${esc(s.laeuft.interpret)}</div><button class="rand" data-song="${s.laeuft.id}" data-aktion="fertig">Fertig</button></div>` : '');
-  setze('#songs', s.songs.map((l) => `<div class="zeile"><span class="platz">${l.platz}</span><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}, ${l.stimmen} ${l.stimmen === 1 ? 'Stimme' : 'Stimmen'}</div></div>${s.dienst === 'spotify' ? `<button class="knopf" data-abspielen="${l.id}" ${s.spotify.verbunden ? '' : 'disabled'}>In Spotify abspielen</button>` : `<a class="knopf" href="${esc(l.link)}" target="_blank" rel="noopener" data-song="${l.id}" data-aktion="spielen">In Deezer öffnen</a>`}<button class="zu" data-song="${l.id}" data-aktion="entfernen" data-frage="Weg?" aria-label="${esc(l.titel)} entfernen">×</button></div>`).join('') || '<p>Noch keine Wünsche.</p>');
+  setze('#jetzt', s.laeuft ? `<div class="jetzt"><div>Läuft gerade<b>${esc(s.laeuft.titel)}</b>${esc(s.laeuft.interpret)}</div>${s.dienst === 'spotify' && s.spotify.verbunden ? '<button class="rand" id="weiter">Nächstes Lied</button>' : `<button class="rand" data-song="${s.laeuft.id}" data-aktion="fertig">Fertig</button>`}</div>` : '');
+  const spielen = (l) => s.dienst === 'spotify'
+    ? `<button class="rund" data-abspielen="${l.id}" aria-label="${esc(l.titel)} in Spotify abspielen" title="In Spotify abspielen" ${s.spotify.verbunden ? '' : 'disabled'}>${PLAY}</button>`
+    : `<a class="knopf rund" href="${esc(l.link)}" target="_blank" rel="noopener" data-song="${l.id}" data-aktion="spielen" aria-label="${esc(l.titel)} in Deezer öffnen" title="In Deezer öffnen">${PLAY}</a>`;
+  const fehlt = (l) => s.dienst === 'spotify' && l.fehlt ? ' <b>Bei Spotify nicht gefunden</b>' : '';
+  setze('#playlist', s.playlist.map((l, i) => `<li class="lied" data-id="${l.id}">${GRIFF}<span class="platz">${i + 1}</span><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${fehlt(l)}</div></div>${spielen(l)}<button class="zu" data-song="${l.id}" data-aktion="herausnehmen" aria-label="${esc(l.titel)} aus der Playlist nehmen">×</button></li>`).join('') || '<li class="leer">Noch leer. Lade unten eine Playlist oder zieh Musikwünsche hierher.</li>');
+  setze('#songs', s.songs.map((l) => `<li class="lied ${l.stelle ? 'drin' : ''}" data-id="${l.id}">${GRIFF}<span class="platz" title="Stimmen">${l.stimmen}</span><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${l.stelle ? `, in der Playlist auf Platz ${l.stelle}` : ''}${fehlt(l)}</div></div><button class="rund rand" data-vorn="${l.id}" aria-label="${esc(l.titel)} als Nächstes in die Playlist" title="Als Nächstes in die Playlist">+</button><button class="zu" data-song="${l.id}" data-aktion="entfernen" data-frage="Weg?" aria-label="${esc(l.titel)} löschen">×</button></li>`).join('') || '<li class="leer">Noch keine Wünsche.</li>');
   $('#gespieltzahl').textContent = s.gespielt.length;
   setze('#gespielt', s.gespielt.map((l) => `<div class="zeile"><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}</div></div><button class="rand" data-song="${l.id}" data-aktion="zurueck">Zurück auf die Liste</button></div>`).join(''));
   setze('#fotos', s.fotoliste.map((f) => `<div class="${f.sichtbar ? '' : 'aus'}"><img src="/fotos/${f.id}.jpg" alt="Foto von ${esc(f.name || 'einem Gast')}" loading="lazy"><b>${esc(f.name || 'Ohne Namen')}, ${uhrzeit(f.zeit)}</b>${f.text ? `<span class="wer">${esc(f.text)}</span>` : ''}<button class="${f.sichtbar ? 'rand' : 'an'}" data-foto="${f.id}" data-aktion="${f.sichtbar ? 'ausblenden' : 'zeigen'}">${f.sichtbar ? 'Ausblenden' : 'Zeigen'}</button><button class="rand" data-foto="${f.id}" data-aktion="loeschen" data-frage="Wirklich löschen?">Löschen</button></div>`).join('') || '<p>Noch keine Fotos.</p>');
@@ -34,10 +42,10 @@ function zeichnen() {
   const wahl = [...geraete]; if (s.geraet && !wahl.some((g) => g.name === s.geraet.name)) wahl.push({ ...s.geraet, fehlt: true });
   setze('#spielort', !mitSpotify ? '' : !k.eingerichtet ? '<p>In der Deploy-Automatik fehlen noch SPOTIFY_CLIENT_ID und SPOTIFY_CLIENT_SECRET.</p>'
     : !k.verbunden ? (k.https ? '<a class="knopf" href="/api/spotify/verbinden">Mit Spotify verbinden</a>' : '<p>Verbinden geht nur über die https-Adresse, also auf dem Produktivserver.</p>')
-    : `<label for="geraet"><b>Gerät</b></label><div class="reihe"><select id="geraet"><option value="">Das gerade aktive</option>${wahl.map((g) => `<option value="${esc(g.name)}" ${s.geraet?.name === g.name ? 'selected' : ''}>${esc(g.name)}${g.fehlt ? ' (nicht erreichbar)' : ''}</option>`).join('')}</select><button class="rand" id="geraetesuchen">Geräte suchen</button></div>${geraete.length ? '' : '<p class="wer">Kein Gerät gefunden. Öffne Spotify dort, wo die Musik laufen soll, und such noch einmal.</p>'}`);
+    : `<label for="geraet"><b>Gerät</b></label><div class="reihe"><select id="geraet"><option value="">Das gerade aktive</option>${wahl.map((g) => `<option value="${esc(g.name)}" ${s.geraet?.name === g.name ? 'selected' : ''}>${esc(g.name)}${g.fehlt ? ' (nicht erreichbar)' : ''}</option>`).join('')}</select><button class="rand" id="geraetesuchen">Geräte suchen</button></div>${geraete.length ? '' : '<p class="wer">Kein Gerät gefunden. Öffne Spotify dort, wo die Musik laufen soll, und such noch einmal.</p>'}<label class="schalter"><input type="checkbox" id="automatik" ${s.automatik ? 'checked' : ''}> Automatisch weiter: erst die Playlist, dann die Wünsche nach Stimmen</label>`);
   setze('#spotify', k.verbunden ? `<div class="reihe"><button class="rand" id="abgleich">Rangliste als Spotify-Playlist speichern</button>${k.link ? `<a class="knopf rand" href="${esc(k.link)}" target="_blank" rel="noopener">Playlist öffnen</a>` : ''}</div>` : '');
   const wo = { deezer: 'Deezer', spotify: 'Spotify', text: 'Text' };
-  setze('#playlists', s.playlists.map((p) => `<div class="zeile"><details class="inhalt" data-playlist="${p.id}"><summary>${esc(p.name)} (${wo[p.dienst]}, ${p.anzahl} ${p.anzahl === 1 ? 'Lied' : 'Lieder'})</summary><div></div></details><button class="zu" data-playlistweg="${p.id}" data-frage="Weg?" aria-label="${esc(p.name)} entfernen">×</button></div>`).join('') || '<p>Noch keine Playlist geladen.</p>');
+  setze('#playlists', s.playlists.map((p) => `<div class="zeile"><div class="inhalt"><div class="titel">${esc(p.name)}</div><div class="wer">${wo[p.dienst]}, ${p.anzahl} ${p.anzahl === 1 ? 'Lied' : 'Lieder'}</div></div><button class="zu" data-playlistweg="${p.id}" data-frage="Weg?" aria-label="${esc(p.name)} entfernen">×</button></div>`).join('') || '<p>Noch keine Playlist geladen.</p>');
   if (mitSpotify && k.verbunden && !gesucht) geraeteSuchen();
   $('#wuensche').checked = s.wuensche; $('#fotosoffen').checked = s.fotos; $('#freigabe').checked = s.freigabe;
   $('#version').textContent = `${s.test ? 'Testserver, ' : ''}Version ${s.version}. Der QR-Code führt zu ${s.adresse}`;
@@ -67,11 +75,48 @@ $('#linkform').addEventListener('submit', async (e) => {
   const j = await tun('playlist', { text: $('#link').value }); k.disabled = false; k.textContent = 'Playlist laden';
   if (j) { $('#link').value = ''; melden(`„${j.name}“ ist geladen, ${j.anzahl} Lieder.`); }
 });
-$('#playlists').addEventListener('toggle', async (e) => {
-  if (!e.target.open) return;
-  const mitSpotify = s.dienst === 'spotify', { titel } = await api('admin/playlisttitel?id=' + e.target.dataset.playlist).catch(() => ({ titel: [] }));
-  $('div', e.target).innerHTML = titel.map((t) => `<div class="zeile"><div class="inhalt"><div class="titel">${esc(t.titel)}</div><div class="wer">${esc(t.interpret)}</div></div>${mitSpotify ? `<button class="rand" data-titel="${t.id}">Abspielen</button>` : `<a class="knopf rand" href="${esc(t.link)}" target="_blank" rel="noopener" data-titel="${t.id}" data-deezer="1">Öffnen</a>`}</div>`).join('');
-}, true);
+
+// ---- Ziehen mit Maus und Finger: Wünsche in die Playlist, und die Playlist umsortieren
+let zug = null;
+function strichSetzen(x, y) {
+  const liste = $('#playlist'), r = liste.getBoundingClientRect(), drin = x > r.left && x < r.right && y > r.top - 30 && y < r.bottom + 30;
+  liste.classList.toggle('ziel', drin); zug.drin = drin;
+  if (!drin) return zug.strich.remove();
+  const danach = [...liste.querySelectorAll('.lied')].find((l) => { const b = l.getBoundingClientRect(); return y < b.top + b.height / 2; });
+  zug.vor = danach ? Number(danach.dataset.id) : null;
+  if (danach) danach.before(zug.strich); else liste.append(zug.strich);
+}
+function rollen() {
+  if (!zug?.an) return;
+  const r = $('#playlist').getBoundingClientRect(), rand = 50;
+  if (zug.drin) $('#playlist').scrollTop += zug.y < r.top + rand ? -9 : zug.y > r.bottom - rand ? 9 : 0;
+  if (zug.y < 40) scrollBy(0, -9); else if (zug.y > innerHeight - 40) scrollBy(0, 9);
+  strichSetzen(zug.x, zug.y); requestAnimationFrame(rollen);
+}
+addEventListener('pointerdown', (e) => {
+  const l = e.target.closest('.liste .lied'); if (!l || e.button || e.target.closest('button,a')) return;
+  if (e.pointerType !== 'mouse' && !e.target.closest('.griff')) return; // mit dem Finger am Griff, sonst ließe sich die Liste nicht rollen
+  e.preventDefault(); zug = { id: Number(l.dataset.id), l, x0: e.clientX, y0: e.clientY, an: false, zeiger: e.pointerId };
+});
+addEventListener('pointermove', (e) => {
+  if (!zug || e.pointerId !== zug.zeiger) return;
+  zug.x = e.clientX; zug.y = e.clientY;
+  if (!zug.an) {
+    if (Math.hypot(zug.x - zug.x0, zug.y - zug.y0) < 6) return;
+    const r = zug.l.getBoundingClientRect(); zug.an = true; zug.dx = zug.x0 - r.left; zug.dy = zug.y0 - r.top;
+    zug.schatten = zug.l.cloneNode(true); zug.schatten.classList.add('schatten'); zug.schatten.style.width = r.width + 'px'; document.body.append(zug.schatten);
+    zug.strich = document.createElement('li'); zug.strich.className = 'strich'; zug.l.classList.add('gezogen'); document.body.classList.add('zieht'); requestAnimationFrame(rollen);
+  }
+  zug.schatten.style.left = zug.x - zug.dx + 'px'; zug.schatten.style.top = zug.y - zug.dy + 'px';
+});
+function ablegen(gilt) {
+  if (!zug) return;
+  const z = zug; zug = null; if (!z.an) return;
+  z.schatten.remove(); z.strich.remove(); z.l.classList.remove('gezogen'); document.body.classList.remove('zieht'); $('#playlist').classList.remove('ziel');
+  if (gilt && z.drin && z.vor !== z.id) tun('song', { id: z.id, aktion: 'einreihen', vor: z.vor }); else zeichnen();
+}
+addEventListener('pointerup', () => ablegen(true)); addEventListener('pointercancel', () => ablegen(false));
+addEventListener('keydown', (e) => { if (e.key === 'Escape') ablegen(false); });
 
 // Endgültiges braucht einen zweiten Druck
 function bestaetigt(k, frage) {
@@ -88,21 +133,19 @@ document.addEventListener('click', async (e) => {
   if (d.takt) return tun('einstellung', { takt: Number(d.takt) });
   if (d.dienst) return tun('einstellung', { dienst: d.dienst });
   if (d.abspielen) { k.disabled = true; const j = await tun('abspielen', { id: Number(d.abspielen) }); k.disabled = false; if (j) melden(`Läuft auf „${j.geraet}“.`); return; }
+  if (k.id === 'weiter') { k.disabled = true; await tun('weiter', {}); k.disabled = false; return; }
   if (k.id === 'geraetesuchen') return geraeteSuchen();
   if (d.konto) return kontoZeigen(d.konto);
   if (d.kennung) { k.disabled = true; k.textContent = 'Lädt …'; const j = await tun('playlist', { dienst: d.dienst2, kennung: d.kennung }); k.disabled = false; k.textContent = j ? 'Geladen' : 'Laden'; if (j) melden(`„${j.name}“ ist geladen, ${j.anzahl} Lieder.`); return; }
   if (d.playlistweg) return tun('playlistweg', { id: Number(d.playlistweg) });
-  if (d.titel) {
-    if (d.deezer) return tun('abspielen', { titel: Number(d.titel), nurmerken: true });
-    k.disabled = true; const j = await tun('abspielen', { titel: Number(d.titel) }); k.disabled = false; if (j) melden(`Läuft auf „${j.geraet}“.`); return;
-  }
+  if (d.vorn) return tun('song', { id: Number(d.vorn), aktion: 'einreihen', vor: s.playlist[0]?.id ?? null });
   if (d.song) return tun('song', { id: Number(d.song), aktion: d.aktion });
   if (d.foto) return tun('foto', { id: d.foto, aktion: d.aktion });
   if (k.id === 'abgleich') { k.disabled = true; const j = await tun('spotify', {}); k.disabled = false; if (j) melden(`${j.anzahl} Lieder sind in der Spotify-Playlist.${j.fehlt.length ? ` Nicht gefunden: ${j.fehlt.join(', ')}` : ''}`); }
   if (k.id === 'kopieren') navigator.clipboard.writeText(s.songs.map((l) => `${l.interpret} - ${l.titel}`).join('\n')).then(() => melden('Die Liste ist kopiert.'), () => melden('Kopieren geht nur über https.'));
   if (k.id === 'leeren' && bestaetigt(k, 'Wirklich alles löschen?')) { if (await tun('leeren', {})) melden('Alles ist leer.'); }
 });
-$('#spielort').addEventListener('change', (e) => { const g = geraete.find((x) => x.name === e.target.value); tun('einstellung', { geraet: g ? { id: g.id, name: g.name } : null }); });
+$('#spielort').addEventListener('change', (e) => { if (e.target.id === 'automatik') return tun('einstellung', { automatik: e.target.checked }); const g = geraete.find((x) => x.name === e.target.value); tun('einstellung', { geraet: g ? { id: g.id, name: g.name } : null }); });
 $('#wuensche').addEventListener('change', (e) => tun('einstellung', { wuensche: e.target.checked }));
 $('#fotosoffen').addEventListener('change', (e) => tun('einstellung', { fotos: e.target.checked }));
 $('#freigabe').addEventListener('change', (e) => tun('einstellung', { freigabe: e.target.checked }));
