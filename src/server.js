@@ -113,10 +113,12 @@ function markieren(treffer, gast) {
   });
 }
 
+const herkunft = (t) => t.spotify ? 'spotify' : t.deezer ? 'deezer' : null;
 function aufnehmen(titel, interpret, bekannt = {}) {
   const s = schluessel(titel, interpret);
   db.prepare('INSERT OR IGNORE INTO song (schluessel, titel, interpret, deezer, spotify, cover, angelegt) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(s, titel, interpret, bekannt.deezer ?? null, bekannt.spotify ?? null, bekannt.cover ?? null, Date.now());
+  db.prepare('UPDATE song SET herkunft = ? WHERE schluessel = ? AND herkunft IS NULL').run(herkunft(bekannt), s);
   return db.prepare('SELECT id FROM song WHERE schluessel = ?').get(s).id;
 }
 
@@ -169,7 +171,7 @@ function trefferEinreihen(d) {
   const id = aufnehmen(text(t.titel, 120), text(t.interpret, 120), t);
   if (db.prepare('SELECT status FROM song WHERE id = ?').get(id).status === 'laeuft') throw new Fehler(409, 'Das läuft gerade.');
   // Gab es das Lied schon, gilt jetzt genau die gewählte Fassung. Schon Gespieltes darf noch einmal kommen.
-  db.prepare("UPDATE song SET status = 'offen', gespielt = NULL, spotify = COALESCE(?, spotify), deezer = COALESCE(?, deezer), cover = COALESCE(cover, ?) WHERE id = ?").run(t.spotify ?? null, t.deezer ?? null, t.cover ?? null, id);
+  db.prepare("UPDATE song SET status = 'offen', gespielt = NULL, spotify = COALESCE(?, spotify), deezer = COALESCE(?, deezer), cover = COALESCE(cover, ?), herkunft = COALESCE(?, herkunft) WHERE id = ?").run(t.spotify ?? null, t.deezer ?? null, t.cover ?? null, herkunft(t), id);
   if (d.vor !== id) einreihen(id, d.vor); // sonst steht es schon genau dort
 }
 function anhaengen(nummer) {
@@ -230,7 +232,7 @@ function adminStand(req) {
   return {
     ...einstellungen(), name: feste.eintrag(ablage.kennung).name, mitternacht: mitternacht(), version: VERSION, test: TEST, adresse: eigeneAdresse(req),
     songs: rangliste().map((s) => ({ ...s, stelle: stelle.get(s.id) ?? null, link: deezerLink({ ...s, deezer: db.prepare('SELECT deezer FROM song WHERE id = ?').get(s.id).deezer }) })),
-    playlist: reihe.map((s) => ({ id: s.id, titel: s.titel, interpret: s.interpret, fehlt: s.spotify === '', link: deezerLink(s) })),
+    playlist: reihe.map((s) => ({ id: s.id, titel: s.titel, interpret: s.interpret, fehlt: s.spotify === '', herkunft: s.herkunft, link: deezerLink(s) })),
     laeuft: mitStatus('laeuft')[0] || null, pausiert: spieler().pausiert(), gespielt: mitStatus('gespielt'),
     playlists: db.prepare('SELECT p.id, p.dienst, p.name, COUNT(t.id) AS anzahl FROM playlist p JOIN playlisttitel t ON t.playlist = p.id GROUP BY p.id ORDER BY p.zeit').all(), deezerprofil: Boolean(lesen('deezerprofil', '')),
     fotoliste: db.prepare('SELECT id, name, text, sichtbar, zeit FROM foto ORDER BY zeit DESC').all(),

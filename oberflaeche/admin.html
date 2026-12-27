@@ -19,19 +19,18 @@
   <button type="button" class="rand" id="vergessen" hidden>Passwort vergessen</button>
 </form>
 <div id="seite" hidden>
-<header>
+<nav id="reiter" aria-label="Bereiche"><p id="fest"></p><button data-reiter="musik">Musik</button><button data-reiter="listen">Playlists</button><button data-reiter="beamer">Beamer</button></nav>
+<header data-bereich="beamer" hidden>
   <div class="links">
-    <p id="fest"></p>
     <h1>Was zeigt der Beamer?</h1>
     <div id="modi"></div>
     <div id="takte"><b>Wechsel alle</b></div>
   </div>
   <div class="vorschau"><div><iframe src="about:blank" id="wand" title="Vorschau der Beamer-Ansicht" tabindex="-1"></iframe></div><a id="wandlink" class="knopf rand" href="/wand" target="_blank">Beamer-Ansicht öffnen</a></div>
 </header>
-<div id="musik">
+<div id="musik" data-bereich="musik">
   <div id="ersteszeichen"></div>
-  <div class="reihe" id="dienst"></div>
-  <div id="spielort"></div>
+  <div class="pult"><div class="reihe" id="dienst"></div><div id="spielort"></div></div>
   <div id="jetzt"></div>
   <div class="listen">
     <section aria-labelledby="k1"><h2 id="k1">Playlist</h2><p class="wer">Wird von oben nach unten gespielt.</p><ol id="playlist" class="liste"></ol></section>
@@ -39,32 +38,43 @@
     <section aria-labelledby="k2"><h2 id="k2">Musikwünsche</h2><p class="wer">Nach Stimmen sortiert. Zieh ein Lied nach links in die Playlist.</p><ol id="songs" class="liste"></ol></section>
   </div>
 </div>
-<main>
+<main data-bereich="listen" hidden>
   <section>
     <h2>Playlists laden</h2>
     <p class="wer">Die Lieder kommen ans Ende der Playlist. Die Gäste sehen sie auch als Vorschläge.</p>
+    <h3>Aus meinem Konto</h3>
+    <div class="reihe"><button class="rand" data-konto="spotify">Meine Spotify-Playlists</button><button class="rand" data-konto="deezer">Meine Deezer-Playlists</button></div>
+    <div id="konto"></div>
+  </section>
+  <section>
+    <h2>Geladen</h2>
+    <div id="playlists"></div>
+    <details><summary>Schon gespielt (<span id="gespieltzahl">0</span>)</summary><div id="gespielt"></div></details>
+    <h2>Musikwünsche</h2>
+    <label class="schalter"><input type="checkbox" id="wuensche"> Musikwünsche und Abstimmung sind offen</label>
+    <div class="reihe"><button class="rand" id="kopieren">Musikwünsche als Text kopieren</button></div>
+    <div id="spotify"></div>
+  </section>
+  <section class="unten">
+    <h3>Mit einem Link laden</h3>
     <form id="linkform">
       <label for="link"><b>Link zu einer Playlist von Deezer oder Spotify</b></label>
       <textarea id="link" rows="2" placeholder="https://" required></textarea>
       <p class="wer">Geht auch: eine Liste als Text, je Zeile „Interpret - Titel“.</p>
       <button>Playlist laden</button>
     </form>
-    <h3>Aus meinem Konto</h3>
-    <div class="reihe"><button class="rand" data-konto="spotify">Meine Spotify-Playlists</button><button class="rand" data-konto="deezer">Meine Deezer-Playlists</button></div>
-    <div id="konto"></div>
-    <h3>Geladen</h3>
-    <div id="playlists"></div>
-    <details><summary>Schon gespielt (<span id="gespieltzahl">0</span>)</summary><div id="gespielt"></div></details>
-    <div class="reihe"><button class="rand" id="kopieren">Musikwünsche als Text kopieren</button></div>
-    <div id="spotify"></div>
   </section>
-  <section>
+</main>
+<main data-bereich="beamer" hidden>
+  <section class="breit">
     <h2>Partyfotos</h2>
-    <div id="fotos"></div>
-    <h2>Schalter</h2>
-    <label class="schalter"><input type="checkbox" id="wuensche"> Musikwünsche und Abstimmung sind offen</label>
+    <div class="pult">
     <label class="schalter"><input type="checkbox" id="fotosoffen"> Gäste können Fotos schicken</label>
     <label class="schalter"><input type="checkbox" id="freigabe"> Neue Fotos erst nach meiner Freigabe zeigen</label>
+    </div>
+    <div id="fotos"></div>
+  </section>
+  <section class="unten">
     <div class="reihe"><button class="rand" id="leeren">Alle Wünsche und Fotos löschen</button></div>
     <p class="wer" id="version"></p>
   </section>

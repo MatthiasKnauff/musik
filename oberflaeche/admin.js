@@ -31,6 +31,7 @@ function deezerAn(j) {
 
 const MODI = [['wechsel', 'Beides im Wechsel', 'Wunschliste, Fotos und Top 3'], ['liste', 'Nur Wunschliste', 'bleibt fest stehen'], ['fotos', 'Nur Partyfotos', 'laufen durch'], ['countdown', 'Countdown', 'ab 23:45 Uhr von selbst']];
 const TAKTE = [[15, '15 Sek.'], [30, '30 Sek.'], [60, '1 Min.'], [120, '2 Min.']];
+const wo = { deezer: 'Deezer', spotify: 'Spotify', text: 'Text' };
 const setze = (ziel, html) => { const e = $(ziel); if (e.dataset.html !== html) { e.dataset.html = html; e.innerHTML = html; } }; // nur bei Änderung, sonst verschwindet ein Knopf unter dem Finger
 
 const PLAY = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2l10 6-10 6z"/></svg>';
@@ -40,7 +41,7 @@ const GRIFF = '<span class="griff" aria-hidden="true"><svg width="14" height="20
 function zeichnen() {
   if (zug?.an) return; // nicht unter der Hand umbauen
   setze('#modi', MODI.filter(([w]) => s.mitternacht || w !== 'countdown').map(([w, n, u]) => `<button data-modus="${w}" aria-pressed="${s.modus === w}" class="${s.modus === w ? 'an' : ''}">${n}<small>${u}</small></button>`).join(''));
-  $('#fest').textContent = s.name;
+  setze('#fest', `${esc(s.name)} <small class="wer">Version ${esc(s.version)}</small>`);
   setze('#takte', '<b>Wechsel alle</b>' + TAKTE.map(([w, n]) => `<button data-takt="${w}" aria-pressed="${s.takt === w}" class="rand ${s.takt === w ? 'an' : ''}">${n}</button>`).join(''));
   const mitDeezer = s.dienst === 'deezer', pult = mitDeezer || s.spotify.verbunden, steht = !mitDeezer && s.pausiert;
   const taste = (a, n, bild, aus) => `<button class="taste ${a}" data-steuern="${a}" aria-label="${n}" title="${n} (${{ vor: 'Pfeil rechts', zurueck: 'Pfeil links' }[a] || 'Leertaste'})" ${aus ? 'disabled' : ''}>${bild}</button>`;
@@ -50,7 +51,7 @@ function zeichnen() {
     ? `<a class="knopf rund" href="${esc(l.link)}" target="_blank" rel="noopener" data-song="${l.id}" data-aktion="spielen" aria-label="${esc(l.titel)} in Deezer suchen" title="In Deezer suchen">${PLAY}</a>`
     : `<button class="rund" data-abspielen="${l.id}" aria-label="${esc(l.titel)} abspielen" title="Abspielen" ${pult ? '' : 'disabled'}>${PLAY}</button>`;
   const fehlt = (l) => s.dienst === 'spotify' && l.fehlt ? ' <b>Bei Spotify nicht gefunden</b>' : '';
-  setze('#playlist', s.playlist.map((l, i) => `<li class="lied" data-id="${l.id}">${GRIFF}<span class="platz">${i + 1}</span><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${fehlt(l)}</div></div>${spielen(l)}<button class="zu" data-song="${l.id}" data-aktion="herausnehmen" aria-label="${esc(l.titel)} aus der Playlist nehmen">×</button></li>`).join('') || '<li class="leer">Noch leer. Lade unten eine Playlist oder zieh Lieder aus der Suche oder den Wünschen hierher.</li>');
+  setze('#playlist', s.playlist.map((l, i) => `<li class="lied" data-id="${l.id}">${GRIFF}<span class="platz">${i + 1}${l.herkunft ? `<small title="Aus ${wo[l.herkunft]}">${wo[l.herkunft][0]}</small>` : ''}</span><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${fehlt(l)}</div></div>${spielen(l)}<button class="zu" data-song="${l.id}" data-aktion="herausnehmen" aria-label="${esc(l.titel)} aus der Playlist nehmen">×</button></li>`).join('') || '<li class="leer">Noch leer. Lade unter „Playlists“ eine oder zieh Lieder aus der Suche oder den Wünschen hierher.</li>');
   setze('#songs', s.songs.map((l) => `<li class="lied ${l.stelle ? 'drin' : ''}" data-id="${l.id}">${GRIFF}<span class="platz" title="Stimmen">${l.stimmen}</span><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${l.stelle ? `, in der Playlist auf Platz ${l.stelle}` : ''}${fehlt(l)}</div></div><button class="rund rand" data-vorn="${l.id}" aria-label="${esc(l.titel)} als Nächstes in die Playlist" title="Als Nächstes in die Playlist">+</button><button class="zu" data-song="${l.id}" data-aktion="entfernen" data-frage="Weg?" aria-label="${esc(l.titel)} löschen">×</button></li>`).join('') || '<li class="leer">Noch keine Wünsche.</li>');
   trefferZeichnen();
   $('#gespieltzahl').textContent = s.gespielt.length;
@@ -65,12 +66,20 @@ function zeichnen() {
     : `<label for="geraet"><b>Gerät</b></label><div class="reihe"><select id="geraet"><option value="">Das gerade aktive</option>${wahl.map((g) => `<option value="${esc(g.name)}" ${s.geraet?.name === g.name ? 'selected' : ''}>${esc(g.name)}${g.fehlt ? ' (nicht erreichbar)' : ''}</option>`).join('')}</select><button class="rand" id="geraetesuchen">Geräte suchen</button></div>${geraete.length ? '' : '<p class="wer">Kein Gerät gefunden. Öffne Spotify dort, wo die Musik laufen soll, und such noch einmal.</p>'}${weiter}`);
   setze('#spotify', k.verbunden ? `<div class="reihe"><button class="rand" id="abgleich">Rangliste als Spotify-Playlist speichern</button>${k.link ? `<a class="knopf rand" href="${esc(k.link)}" target="_blank" rel="noopener">Playlist öffnen</a>` : ''}<a class="knopf rand" href="${WURZEL}/api/spotify/verbinden">Anderes Spotify-Konto verbinden</a></div>` : '');
   setze('#ersteszeichen', k.fragen && k.eingerichtet && k.https && !k.verbunden ? `<div class="willkommen"><h2>Verbinde dein Spotify-Konto</h2><p>Die Musik läuft dann über dein eigenes Konto. Du brauchst Spotify Premium.</p><div class="reihe"><a class="knopf" href="${WURZEL}/api/spotify/verbinden">Mit Spotify verbinden</a><button class="rand" id="ohnespotify">Ohne Spotify weiter</button></div></div>` : '');
-  const wo = { deezer: 'Deezer', spotify: 'Spotify', text: 'Text' };
   setze('#playlists', s.playlists.map((p) => `<div class="zeile"><div class="inhalt"><div class="titel">${esc(p.name)}</div><div class="wer">${wo[p.dienst]}, ${p.anzahl} ${p.anzahl === 1 ? 'Lied' : 'Lieder'}</div></div><button class="zu" data-playlistweg="${p.id}" data-frage="Weg?" aria-label="${esc(p.name)} entfernen">×</button></div>`).join('') || '<p>Noch keine Playlist geladen.</p>');
   if (mitSpotify && k.verbunden && !gesucht) geraeteSuchen();
   $('#wuensche').checked = s.wuensche; $('#fotosoffen').checked = s.fotos; $('#freigabe').checked = s.freigabe;
   $('#version').textContent = `${s.test ? 'Testserver, ' : ''}Version ${s.version}. Der QR-Code führt zu ${s.adresse}`;
 }
+
+// ---- Reiter: Beim Musikmachen steht nichts darüber oder darunter, wohin man aus Versehen scrollt
+function reiter(name) {
+  const da = $(`[data-reiter="${CSS.escape(name)}"]`) ? name : 'musik';
+  document.querySelectorAll('[data-bereich]').forEach((b) => { b.hidden = b.dataset.bereich !== da; });
+  document.querySelectorAll('[data-reiter]').forEach((k) => k.toggleAttribute('aria-current', k.dataset.reiter === da));
+  history.replaceState(null, '', location.pathname + location.search + (da === 'musik' ? '' : '#' + da)); scrollTo(0, 0);
+}
+reiter(location.hash.slice(1));
 
 // ---- Suche: beim Tippen, mit Vorschlägen für das angefangene Wort
 let fund = { lieder: [], woerter: [] }, suchuhr, suchlauf = 0, suchtext = '';
@@ -191,6 +200,7 @@ document.addEventListener('click', async (e) => {
   const k = e.target.closest('button,a'); if (!k) return;
   const d = k.dataset;
   if (d.frage && !bestaetigt(k, d.frage)) return;
+  if (d.reiter) return reiter(d.reiter);
   if (d.modus) return tun('einstellung', { modus: d.modus });
   if (d.takt) return tun('einstellung', { takt: Number(d.takt) });
   if (d.dienst) return tun('einstellung', { dienst: d.dienst });

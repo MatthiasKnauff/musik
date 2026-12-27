@@ -336,6 +336,7 @@ test('DJ-Suche: vervollständigt, und Treffer kommen an die gewünschte Stelle d
   await admin('/api/admin/einstellung', { dienst: 'deezer' });
   const d = (await admin('/api/admin/suche?q=dancing')).j; assert.equal(d.quelle, 'deezer'); assert.deepEqual(d.woerter, ['Dancing Queen']);
   await admin('/api/admin/treffer', { deezer: d.lieder[0].deezer, vor: null }); assert.equal((await titel()).at(-1), 'Dancing Queen');
+  const woher = Object.fromEntries((await stand()).playlist.map((l) => [l.titel, l.herkunft])); assert.equal(woher['Dancing Queen'], 'deezer'); assert.equal(woher.Fernando, 'spotify');
   for (const l of (await stand()).playlist.filter((l) => ['Fernando', 'Waterloo', 'Dancing Queen'].includes(l.titel))) await admin('/api/admin/song', { id: l.id, aktion: 'herausnehmen' });
 });
 test('Wand: Cover von Spotify werden durch das von Deezer ersetzt, wenn Titel und Interpret passen', async () => {

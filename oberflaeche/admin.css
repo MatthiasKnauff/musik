@@ -1,11 +1,15 @@
 #anmelden label{display:block;margin-bottom:6px}#anmelden{max-width:380px;margin:12vh auto 0;padding:24px;display:flex;flex-direction:column;gap:14px}
 header{display:flex;flex-wrap:wrap;gap:28px 48px;padding:32px max(20px,calc((100vw - 1240px)/2)) 32px;background:#ffe3de}
 .links{flex:1 1 480px;display:flex;flex-direction:column;gap:18px}
-#modi{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+#modi{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
 #modi button{flex-direction:column;align-items:flex-start;gap:2px;min-height:84px;padding:12px 16px;border:2px solid var(--tinte);border-radius:18px;background:#fff;color:var(--tinte);font-size:19px;font-weight:800;text-align:left}
 #dienst{align-items:center}#dienst button.an{background:var(--tinte);border-color:var(--tinte);color:#fff}
-#spielort:empty,#spotify:empty{display:none}#spielort p{margin:0}
+#spotify:empty{display:none}#spielort p{margin:0}
 select{height:48px;max-width:100%;padding:0 12px;border:2px solid var(--tinte);border-radius:14px;background:#fff;color:var(--tinte);font:500 17px Figtree,sans-serif}
+#reiter{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 20px;background:#ffe3de}
+#reiter button{background:none;color:var(--tinte)}#reiter button[aria-current]{background:var(--tinte);color:#fff}
+.pult{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px}#spielort{display:contents}
+.breit{grid-column:1/-1}.unten{grid-column:1/-1;padding-top:24px;border-top:2px solid var(--linie)}#linkform{width:100%;max-width:640px}
 h3{margin:8px 0 0;font-size:18px;font-weight:800}section p{margin:0}
 #linkform,#profilform{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
 textarea{width:100%;padding:12px 14px;border:2px solid var(--tinte);border-radius:14px;background:#fff;color:var(--tinte);font:500 17px/1.4 Figtree,sans-serif;resize:vertical}
@@ -13,7 +17,7 @@ textarea{width:100%;padding:12px 14px;border:2px solid var(--tinte);border-radiu
 #modi small{font-size:15px;font-weight:500}
 #modi button.an,#takte button.an{background:var(--tinte);border-color:var(--tinte);color:#fff}
 #takte{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
-.vorschau{flex:0 0 400px;max-width:100%;display:flex;flex-direction:column;gap:12px}
+.vorschau{flex:0 1 560px;max-width:100%;display:flex;flex-direction:column;gap:12px}
 .vorschau>div{aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#1d0719}
 iframe{width:100%;height:100%;border:0;pointer-events:none;display:block}
 main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:32px 56px;max-width:1280px;margin:auto;padding:32px 20px 80px}
@@ -26,6 +30,8 @@ main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1
 #playlist.ziel{border-color:var(--gruen);background:#eef9f6}
 .lied{display:flex;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px solid var(--linie);background:#fff;border-radius:8px}
 .lied>.inhalt{flex:1;user-select:none;-webkit-user-select:none;cursor:grab}
+.platz small{display:block;font:800 13px/1 Figtree,sans-serif;color:var(--leise)}
+@media(max-width:560px){#fest{flex:1 0 100%}#reiter button{flex:1}}
 .lied .platz{width:34px;font-size:20px;text-align:center}
 .lied.drin .inhalt{opacity:.6}
 .griff{flex:none;width:36px;height:44px;display:grid;place-items:center;color:var(--leise);cursor:grab;touch-action:none}
@@ -37,6 +43,9 @@ main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1
 body.zieht{cursor:grabbing;user-select:none;-webkit-user-select:none}
 @media(max-width:1000px){.listen{grid-template-columns:repeat(2,minmax(0,1fr))}.listen section:first-child{grid-row:span 2}.listen section:first-child .liste{height:1120px;max-height:80vh}}
 @media(max-width:760px){.listen{grid-template-columns:minmax(0,1fr)}.listen .liste,.listen section:first-child .liste{height:auto;max-height:420px}.suche{height:auto}}
+@media(min-width:1001px){ /* genau so hoch wie der Bildschirm: gescrollt wird nur in den Listen */
+#musik{height:calc(100dvh - 60px);min-height:600px;padding:14px 20px}
+.listen{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items:stretch}.listen .liste,.suche{flex:1;height:auto;min-height:0}.listen section{gap:8px}}
 section{display:flex;flex-direction:column;gap:14px;align-content:start}
 .platz{flex:none;width:28px;font:400 26px/1 "Lilita One",sans-serif}
 .zeile .knopf,.zeile button{flex:none}
@@ -54,5 +63,5 @@ section{display:flex;flex-direction:column;gap:14px;align-content:start}
 .reihe{display:flex;flex-wrap:wrap;gap:12px}
 summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer;text-decoration:underline}
 
-#fest{margin:0;font-weight:800;overflow-wrap:anywhere}
+#fest{margin:0 auto 0 0;font-weight:800;overflow-wrap:anywhere}
 .willkommen{display:flex;flex-direction:column;gap:12px;padding:20px;margin-bottom:20px;border-radius:20px;background:#ffe3a0}.willkommen p{margin:0}
