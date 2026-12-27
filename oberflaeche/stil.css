@@ -21,3 +21,5 @@ input[type=text],input[type=email],input[type=password],input[type=search]{width
 .zeile>.inhalt{flex:1}
 .meldung{position:fixed;left:16px;right:16px;bottom:calc(100px + env(safe-area-inset-bottom));max-width:440px;margin:auto;padding:14px 18px;border-radius:16px;background:var(--tinte);color:#fff;font-weight:700;text-align:center;z-index:9}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.schalter{display:flex;align-items:center;gap:12px;min-height:44px;font-weight:700}
+.schalter input{width:24px;height:24px;flex:none;accent-color:var(--gruen)}

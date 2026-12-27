@@ -344,6 +344,7 @@ const VERANSTALTUNG = {
     if (v.zugang || d.mail || d.passwort) neu.zugang = await zugangAus(d, v.zugang, klage);
     feste.aendern(v.kennung, neu);
   },
+  adresszeile: (d, v) => feste.aendern(v.kennung, { adresseZeigen: d.an === true }), // Adresse unter dem QR-Code auf dem Beamer
   beenden(d, v) { // schließt Wünsche und Fotos, alles bleibt gespeichert
     feste.in(v.kennung, () => ADMIN.einstellung({ wuensche: d.an !== true, fotos: d.an !== true }));
     feste.aendern(v.kennung, { beendet: d.an === true });
@@ -430,7 +431,7 @@ async function bearbeiten(req, res, url, weg) {
     if (weg === '/api/wand') {
       const p = einstellungen(), songs = rangliste(), laeuft = mitStatus('laeuft')[0] || null, gleich = alsNaechstes(3);
       coverTauschen([laeuft, ...gleich, ...songs.slice(0, 7)].filter(Boolean)).catch((e) => console.warn('Cover:', e.message));
-      return antwort(res, { modus: p.modus, takt: p.takt, jetzt: Date.now(), name: feste.eintrag(ablage.kennung).name, mitternacht: mitternacht(), adresse: eigeneAdresse(req).replace(/^https?:\/\//, ''), songs: songs.slice(0, 7), stimmen: songs.reduce((n, s) => n + s.stimmen, 0), laeuft, gleich, fotos: fotos(60) });
+      return antwort(res, { modus: p.modus, takt: p.takt, jetzt: Date.now(), name: feste.eintrag(ablage.kennung).name, mitternacht: mitternacht(), adresse: eigeneAdresse(req).replace(/^https?:\/\//, ''), adresseZeigen: feste.eintrag(ablage.kennung).adresseZeigen === true, songs: songs.slice(0, 7), stimmen: songs.reduce((n, s) => n + s.stimmen, 0), laeuft, gleich, fotos: fotos(60) });
     }
     if (weg === '/api/admin/stand') {
       const mitMail = Boolean(feste.eintrag(ablage.kennung).zugang);

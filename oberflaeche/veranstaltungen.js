@@ -32,6 +32,7 @@ function fest(v) {
     <div class="kopf"><h3>${esc(v.name)}</h3><p>${tag(v.datum)}</p><a href="${esc(v.adresse)}" target="_blank">${esc(v.adresse.replace(/^https?:\/\//, ''))}</a>
     <p class="wer">${v.gaeste ? `${zahl(v.gaeste, 'Gast', 'Gäste')}, ${zahl(v.wuensche, 'Musikwunsch', 'Musikwünsche')}, ${zahl(v.fotos, 'Foto', 'Fotos')}` : 'Noch keine Wünsche und Fotos'}</p>${v.mail ? `<p class="wer">Zugang zur DJ-Seite: ${esc(v.mail)}</p>` : ''}</div>
     <div class="reihe"><a class="knopf" href="${esc(v.adresse)}/dj" target="_blank">DJ-Seite</a><a class="knopf rand" href="${esc(v.adresse)}/wand" target="_blank">Beamer</a><button class="rand" data-was="kopieren" data-adresse="${esc(v.adresse)}">Gäste-Link kopieren</button></div>
+    <label class="schalter"><input type="checkbox" data-was="adresszeile" ${k} ${v.adresseZeigen ? 'checked' : ''}> Auf dem Beamer steht die Adresse unter dem QR-Code</label>
     <div class="reihe"><button class="text" data-was="bearbeiten" ${k}>Bearbeiten</button>${v.beendet
     ? `<button class="text" data-was="oeffnen" ${k}>Wieder öffnen</button>${v.erste ? '' : `<button class="text" data-was="loeschen" data-frage="Samt Fotos und Adresse endgültig löschen?" ${k}>Löschen</button>`}`
     : `${v.erste || v.host || !s.basis ? '' : `<button class="text" data-was="subdomain" ${k}>${esc(`${v.kennung}.${s.basis}`)} einrichten</button>`}<button class="text" data-was="beenden" data-frage="Wünsche und Fotos schließen?" ${k}>Beenden</button>`}</div>
@@ -69,6 +70,12 @@ $('#neu').addEventListener('submit', async (e) => {
 $('main').addEventListener('submit', async (e) => {
   e.preventDefault(); const kennung = offen; offen = null;
   if (!await tun('aendern', { kennung, name: $('#b-name').value, datum: $('#b-datum').value, mail: $('#b-mail').value, mail2: $('#b-mail2').value, passwort: $('#b-passwort').value })) offen = kennung;
+});
+
+$('main').addEventListener('change', async (e) => {
+  const { was, kennung } = e.target.dataset; if (was !== 'adresszeile') return;
+  if (!await tun(was, { kennung, an: e.target.checked })) e.target.checked = !e.target.checked;
+  $(`[data-was=adresszeile][data-kennung="${kennung}"]`)?.focus(); // die Liste ist neu gezeichnet
 });
 
 // Die Wiederholung soll einen Tippfehler finden, eine eingefügte Kopie hätte denselben
