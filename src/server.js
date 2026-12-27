@@ -5,7 +5,7 @@ import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import qrcode from 'qrcode-generator';
 import { oeffnen } from './db.js';
-import { VORSCHLAEGE, schluessel, suchen, ausSuche, nachschlagen, deezerLink } from './musik.js';
+import { VORSCHLAEGE, schluessel, suchen, ausSuche, nachschlagen, deezerLink, deezerDauer } from './musik.js';
 import * as spotify from './spotify.js';
 import * as playlists from './playlists.js';
 import { automatik } from './automatik.js';
@@ -32,7 +32,7 @@ for (const n of readdirSync(SEITEN, { recursive: true })) {
   const typ = TYP[extname(n)];
   if (typ) dateien.set('/' + n.replaceAll('\\', '/'), { typ, inhalt: readFileSync(join(SEITEN, n)) });
 }
-const WEGE = { '/': '/index.html', '/wand': '/wand.html', '/admin': '/admin.html' };
+const WEGE = { '/': '/index.html', '/wand': '/wand.html', '/dj': '/admin.html', '/admin': '/admin.html' };
 
 // ---------------------------------------------------------------- Hilfen
 const kekse = (req) => Object.fromEntries((req.headers.cookie || '').split(';').map((k) => k.trim().split('=')).filter((k) => k.length === 2));
@@ -180,7 +180,7 @@ function adminStand(req) {
     ...einstellungen(), version: VERSION, test: TEST, adresse: eigeneAdresse(req),
     songs: rangliste().map((s) => ({ ...s, stelle: stelle.get(s.id) ?? null, link: deezerLink({ ...s, deezer: db.prepare('SELECT deezer FROM song WHERE id = ?').get(s.id).deezer }) })),
     playlist: reihe.map((s) => ({ id: s.id, titel: s.titel, interpret: s.interpret, fehlt: s.spotify === '', link: deezerLink(s) })),
-    laeuft: mitStatus('laeuft')[0] || null, gespielt: mitStatus('gespielt'),
+    laeuft: mitStatus('laeuft')[0] || null, pausiert: spieler.pausiert(), gespielt: mitStatus('gespielt'),
     playlists: db.prepare('SELECT p.id, p.dienst, p.name, COUNT(t.id) AS anzahl FROM playlist p JOIN playlisttitel t ON t.playlist = p.id GROUP BY p.id ORDER BY p.zeit').all(), deezerprofil: Boolean(lesen('deezerprofil', '')),
     fotoliste: db.prepare('SELECT id, name, text, sichtbar, zeit FROM foto ORDER BY zeit DESC').all(),
     spotify: { eingerichtet: spotify.eingerichtet, verbunden: spotify.verbunden(ablage), darfListen: spotify.darfListen(ablage), https: eigeneAdresse(req).startsWith('https://'), link: lesen('spotify', {}).link || null },
@@ -232,13 +232,38 @@ const ADMIN = {
 
 // Als Nächstes: die Playlist von oben. Ist sie leer, die Wünsche nach Stimmen.
 const kandidaten = () => [...playlist(), ...db.prepare(RANG).all('')].filter((s) => s.spotify !== '');
+const zurueckstellen = (id) => { ADMIN.song({ id, aktion: 'zurueck' }); einreihen(id, playlist().find((s) => s.id !== id)?.id); }; // ganz nach vorn, damit „Vor“ wieder dort landet
 const spieler = automatik({
   ablage, kandidaten, geraet: () => einstellungen().geraet,
-  an: () => { const p = einstellungen(); return p.dienst === 'spotify' && p.automatik && spotify.verbunden(ablage); },
+  an: () => { const p = einstellungen(); return p.dienst === 'spotify' && spotify.verbunden(ablage); }, automatisch: () => einstellungen().automatik,
+  zuletzt: () => db.prepare("SELECT * FROM song WHERE status = 'gespielt' AND spotify IS NOT '' ORDER BY gespielt DESC LIMIT 20").all(),
   laeuftJetzt: () => db.prepare("SELECT * FROM song WHERE status = 'laeuft'").get(),
   alsLaufend: (id) => ADMIN.song({ id, aktion: 'spielen' }), alsFertig: (id) => ADMIN.song({ id, aktion: 'fertig' }),
+  zurueckstellen,
 });
 setInterval(() => spieler.pruefen(), Number(process.env.AUTOMATIK_TAKT ?? 4000)).unref();
+
+// Deezer spielt im eingebetteten Player auf der DJ-Seite. Der Server sucht nur das Lied aus und merkt sich, was läuft.
+async function deezerNummer(s) {
+  if (s.deezer) return s.deezer;
+  const t = await nachschlagen(s.titel, s.interpret).catch(() => null);
+  if (t?.deezer) db.prepare('UPDATE song SET deezer = ? WHERE id = ?').run(t.deezer, s.id);
+  return t?.deezer || null;
+}
+async function deezerSteuern(aktion, id) {
+  const jetzt = db.prepare("SELECT * FROM song WHERE status = 'laeuft'").get();
+  const naechste = () => [...playlist(), ...db.prepare(RANG).all('')];
+  const davor = () => db.prepare("SELECT * FROM song WHERE status = 'gespielt' ORDER BY gespielt DESC LIMIT 20").all();
+  const wahl = { spielen: () => db.prepare('SELECT * FROM song WHERE id = ?').all(Number(id) || 0), start: () => jetzt ? [jetzt] : naechste(), vor: naechste, zurueck: () => [...davor(), ...(jetzt ? [jetzt] : [])] }[aktion]();
+  for (const s of wahl.slice(0, 20)) {
+    const nummer = await deezerNummer(s); if (!nummer) continue; // bei Deezer nicht zu finden: überspringen
+    ADMIN.song({ id: s.id, aktion: 'spielen' });
+    if (aktion === 'zurueck' && jetzt && jetzt.id !== s.id) zurueckstellen(jetzt.id);
+    return { id: s.id, nummer, dauer: await deezerDauer(nummer).catch(() => null) };
+  }
+  if (aktion === 'spielen' && wahl.length) throw new Fehler(404, `Deezer findet „${wahl[0].titel}“ nicht.`);
+  return null;
+}
 
 // ---------------------------------------------------------------- Wege
 const suchzaehler = new Map();
@@ -302,7 +327,7 @@ async function bearbeiten(req, res) {
       if (weg === '/api/spotify/verbinden' && spotify.eingerichtet) { res.writeHead(302, { location: spotify.anmeldeadresse(rueckweg) }); return res.end(); }
       if (weg === '/api/spotify/zurueck') {
         if (url.searchParams.get('code')) await spotify.angemeldet(ablage, url.searchParams.get('code'), url.searchParams.get('state'), rueckweg);
-        res.writeHead(302, { location: '/admin' }); return res.end();
+        res.writeHead(302, { location: '/dj' }); return res.end();
       }
     }
     throw new Fehler(404, 'Diese Seite gibt es nicht.');
@@ -344,10 +369,18 @@ async function bearbeiten(req, res) {
       merken('deezerprofil', p.kennung);
       return antwort(res, { ok: true });
     }
-    if (was === 'weiter') {
+    if (was === 'steuern') {
+      const mitDeezer = einstellungen().dienst === 'deezer';
+      if (!['start', 'vor', 'zurueck', mitDeezer ? 'spielen' : 'pause'].includes(d.aktion)) throw new Fehler(400, 'Unbekannte Aktion.');
+      const keins = d.aktion === 'zurueck' ? 'Davor lief noch kein Lied.' : 'Es steht kein Lied mehr bereit.';
+      if (mitDeezer) {
+        const deezer = await deezerSteuern(d.aktion, d.id);
+        if (!deezer) throw new Fehler(409, keins);
+        return antwort(res, { deezer });
+      }
       let geraet;
-      try { geraet = await spieler.weiter(); } catch (e) { throw new Fehler(502, e.message); }
-      if (!geraet) throw new Fehler(409, 'Es steht kein Lied mehr bereit.');
+      try { geraet = await spieler[d.aktion](); } catch (e) { throw new Fehler(502, e.message); }
+      if (!geraet) throw new Fehler(409, keins);
       return antwort(res, { geraet });
     }
     if (was === 'abspielen') {
@@ -371,7 +404,7 @@ export const server = createServer((req, res) => {
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('x-frame-options', 'SAMEORIGIN');
   res.setHeader('referrer-policy', 'same-origin');
-  res.setHeader('content-security-policy', "default-src 'self'; img-src 'self' blob: https://*.dzcdn.net https://*.mzstatic.com https://*.scdn.co; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
+  res.setHeader('content-security-policy', "default-src 'self'; img-src 'self' blob: https://*.dzcdn.net https://*.mzstatic.com https://*.scdn.co; style-src 'self' 'unsafe-inline'; frame-src 'self' https://widget.deezer.com; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
   bearbeiten(req, res).catch((e) => {
     if (!e.status) console.error(e);
     if (res.headersSent) return res.destroy();
