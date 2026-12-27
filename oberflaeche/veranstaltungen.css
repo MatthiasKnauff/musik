@@ -10,7 +10,6 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;pa
 #neu label,#konto label,.bearbeiten label{margin-bottom:2px;font-size:14px}
 #seite input:not([type=checkbox]){height:var(--hoch);padding:0 12px;border-radius:12px;font-size:16px}
 label{display:block;margin-bottom:6px;font-weight:700}
-select{width:100%;height:var(--hoch);padding:0 10px;border:2px solid var(--tinte);border-radius:12px;background:var(--flaeche);color:var(--tinte);font:500 16px Figtree,sans-serif}
 input[type=date]{width:100%;height:50px;padding:0 14px;border:2px solid var(--tinte);border-radius:14px;background:#fff;color:var(--tinte);font:500 17px Figtree,sans-serif}
 #neu button{grid-column:4}
 .adresse{display:flex;align-items:center;height:var(--hoch);padding-left:12px;border:2px solid var(--tinte);border-radius:12px;background:#fff}
@@ -38,3 +37,10 @@ summary{min-height:var(--hoch);display:flex;align-items:center;gap:8px;font-weig
 @media(max-width:860px){.leute .bearbeiten>div:not(.reihe){grid-column:1/-1}}
 @media(min-width:861px){:root{--hoch:36px}#seite{font-size:16px}#seite button,#seite .knopf{font-size:15px;padding-inline:14px}#seite .text{padding-inline:4px}#seite .wer{font-size:14px}#seite .schalter{min-height:var(--hoch)}#seite .schalter input{width:20px;height:20px}}
 @media(max-width:860px){.fest .schalter{flex-basis:100%}header .marke{font-size:clamp(14px,4.5vw,22px)}}
+/* Thema aussuchen: zu so hoch wie die anderen Felder, offen liegen die Bilder über der Seite */
+.name{display:block;margin-bottom:2px;font-size:14px}.wahl{position:relative}
+.wahl summary{height:var(--hoch);min-height:0!important;padding:0 12px 0 4px;border:2px solid var(--tinte);border-radius:12px;background:var(--flaeche);font-weight:500;font-size:16px;white-space:nowrap}.wahl summary::before{order:1;margin-left:auto;transform:rotate(45deg) translate(-2px,-2px)}
+.wahl summary svg{flex:none;width:auto;height:calc(var(--hoch) - 12px);aspect-ratio:160/84;border-radius:7px}
+.kacheln{position:absolute;z-index:8;top:calc(100% + 6px);right:0;width:min(720px,calc(100vw - 40px));max-height:70vh;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:8px;padding:10px;border-radius:16px;background:var(--flaeche);box-shadow:0 10px 40px #2b0d2655}.bearbeiten .kacheln{right:auto;left:0}
+#seite .kacheln label{position:relative;margin:0;border:2px solid var(--linie);border-radius:12px;overflow:hidden;text-align:center;font-size:14px;cursor:pointer}.kacheln svg{display:block;width:100%;height:62px}.kacheln span{display:block;padding:4px 2px}
+#seite .kacheln input{position:absolute;width:1px;height:1px;opacity:0}#seite .kacheln label:has(:checked){border-color:var(--tinte);background:var(--tinte);color:#fff}.kacheln label:has(:focus-visible){outline:3px solid #1c7fd6;outline-offset:1px}
