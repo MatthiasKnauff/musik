@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Silvesterparty – Admin</title>
+<title>Silvesterparty – DJ</title>
 <link rel="icon" href="/zeichen.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/stil.css">
 <link rel="stylesheet" href="/admin.css">
 </head>
 <body>
 <form id="anmelden" hidden>
-  <h1>Admin</h1>
+  <h1>DJ</h1>
   <p id="ohne" hidden>Es ist noch kein Kennwort gesetzt. Trag in der Deploy-Automatik beim Projekt die Umgebungsvariable ADMIN_KENNWORT ein.</p>
   <label for="kennwort"><b>Kennwort</b></label><input id="kennwort" type="password" autocomplete="current-password" required>
   <button>Anmelden</button>
@@ -29,6 +29,10 @@
   <div class="reihe" id="dienst"></div>
   <div id="spielort"></div>
   <div id="jetzt"></div>
+  <div id="deezer" hidden>
+    <iframe id="deezerplayer" src="about:blank" title="Deezer-Player" allow="autoplay; encrypted-media; clipboard-write"></iframe>
+    <p class="wer">Pause und Start: der Knopf im Player. Kommen nur 30 Sekunden, melde dich in diesem Browser bei <a href="https://www.deezer.com/login" target="_blank" rel="noopener">Deezer</a> an und starte das Lied neu.</p>
+  </div>
   <div class="listen">
     <section aria-labelledby="k1"><h2 id="k1">Playlist</h2><p class="wer">Wird von oben nach unten gespielt.</p><ol id="playlist" class="liste"></ol></section>
     <section aria-labelledby="k2"><h2 id="k2">Musikwünsche</h2><p class="wer">Nach Stimmen sortiert. Zieh ein Lied nach links in die Playlist.</p><ol id="songs" class="liste"></ol></section>
