@@ -242,16 +242,22 @@ async function hoerprobe(d) {
   const s = probenlied(d);
   if (!s) throw new Fehler(404, 'Dieses Lied steht nicht mehr auf der Liste.');
   const probe = async (nr) => { const url = nr && /^\d+$/.test(nr) ? (await deezer('/track/' + nr)).preview : ''; return url && new URL(url).protocol === 'https:' ? url : ''; };
-  const wer = schluessel(s.titel, s.interpret); let url = await probe(s.deezer).catch(() => ''), gestoert = null;
+  const wer = schluessel(s.titel, s.interpret); let url = '', gestoert = null;
+  probenquelle.delete(wer);
+  const vonApple = async () => {
+    const apple = await appleProbe(s.titel, s.interpret).catch((e) => { gestoert = e; });
+    if (apple) { probenquelle.set(wer, apple.link); if (probenquelle.size > 500) probenquelle.delete(probenquelle.keys().next().value); }
+    return apple?.url;
+  };
+  const zuerstApple = d.get('quelle') === 'apple'; // so in den Einstellungen gewählt, der andere Dienst springt jeweils ein
+  if (zuerstApple && (url = await vonApple())) return url;
+  url = await probe(s.deezer).catch(() => '');
   if (!url) try {
     const t = await nachschlagen(s.titel, s.interpret);
     if (t?.deezer && t.deezer !== s.deezer) url = await probe(t.deezer);
     if (url && s.id && !s.deezer) db.prepare('UPDATE song SET deezer = ? WHERE id = ? AND deezer IS NULL').run(t.deezer, s.id);
   } catch (e) { gestoert = e; }
-  probenquelle.delete(wer);
-  if (url) return url;
-  const apple = await appleProbe(s.titel, s.interpret).catch((e) => { gestoert = e; });
-  if (apple) { probenquelle.set(wer, apple.link); if (probenquelle.size > 500) probenquelle.delete(probenquelle.keys().next().value); return apple.url; }
+  if (url || (!zuerstApple && (url = await vonApple()))) return url;
   if (gestoert) throw gestoert;
   throw new Fehler(404, 'Zu diesem Lied gibt es keine Hörprobe.');
 }

@@ -23,7 +23,7 @@ const dienste = createServer(async (req, res) => {
   if (u.pathname.startsWith('/track/')) return j({ id: 2, preview: '' });
   if (u.pathname === '/user/9/playlists') return j({ data: [{ id: 42, title: 'Deezer-Hits', nb_tracks: 120 }] });
   if (u.pathname.startsWith('/playlist/')) return j({ error: { code: 800, message: 'no data' } });
-  if (u.pathname === '/search' && u.searchParams.has('term')) { appleRufe++; return j({ results: [{ trackName: 'Apfellied', artistName: 'Apple', artworkUrl100: 'https://is1-ssl.mzstatic.com/a.jpg', previewUrl: 'https://audio-ssl.itunes.apple.com/a.m4a', trackViewUrl: 'https://music.apple.com/de/album/1?i=2' }, { trackName: 'Boeses', artistName: 'Apple', previewUrl: 'https://fremd.example/a.m4a' }] }); }
+  if (u.pathname === '/search' && u.searchParams.has('term')) { appleRufe++; return j({ results: [{ trackName: 'Apfellied', artistName: 'Apple', artworkUrl100: 'https://is1-ssl.mzstatic.com/a.jpg', previewUrl: 'https://audio-ssl.itunes.apple.com/a.m4a', trackViewUrl: 'https://music.apple.com/de/album/1?i=2' }, { trackName: 'Dancing Queen', artistName: 'ABBA', previewUrl: 'https://audio-ssl.itunes.apple.com/dq.m4a', trackViewUrl: 'https://music.apple.com/de/album/3?i=4' }, { trackName: 'Boeses', artistName: 'Apple', previewUrl: 'https://fremd.example/a.m4a' }] }); }
   spotifyRufe.push([req.method, u.pathname, k]);
   if (u.pathname === '/api/token') return j({ access_token: 'z', refresh_token: 'r', expires_in: 3600, scope: 'playlist-modify-private user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative' });
   if (u.pathname === '/me/playlists' && req.method === 'GET') return j({ items: [{ id: 'spotifyliste1', name: 'Meine Party', items: { total: 2 } }], next: null });
@@ -494,6 +494,10 @@ test('Vorhören: Hörprobe von Deezer, auch für Lieder ohne Deezer-Nummer', asy
   assert.equal((await hoeren('id=' + apfel[0].id)).ort, 'https://audio-ssl.itunes.apple.com/a.m4a'); assert.equal(await quelle(apfel[0].id), 'https://music.apple.com/de/album/1?i=2');
   assert.equal((await hoeren('id=' + apfel[1].id)).status, 404); assert.equal(await quelle(liste.find(q).id), null); assert.equal((await a('/api/admin/probenquelle?id=1')).status, 401);
   const rufe = appleRufe; deezerAus = true; assert.equal((await hoeren('id=' + apfel[0].id)).status, 302); deezerAus = false; assert.equal(appleRufe, rufe); // gemerkt, Apple erlaubt nur wenige Abrufe
+  // In den Einstellungen gewählt: zuerst Apple, sonst Deezer
+  const dq = liste.find(q).id; assert.equal((await hoeren(`id=${dq}&quelle=apple`)).ort, 'https://audio-ssl.itunes.apple.com/dq.m4a'); assert.equal(await quelle(dq), 'https://music.apple.com/de/album/3?i=4');
+  assert.equal((await hoeren(`id=${dq}&quelle=deezer`)).ort, ort + '3.mp3'); assert.equal(await quelle(dq), null);
+  await admin('/api/admin/suche?q=september'); assert.equal((await hoeren('deezer=1&quelle=apple')).ort, ort + '1.mp3');
   for (const l of [liste.find(q), liste.find(n), ...apfel]) await admin('/api/admin/song', { id: l.id, aktion: 'herausnehmen' });
 });
 test('Wand: Cover von Spotify werden durch das von Deezer ersetzt, wenn Titel und Interpret passen', async () => {

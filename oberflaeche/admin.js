@@ -389,6 +389,13 @@ try { ausgang = JSON.parse(localStorage.ausgang || 'null'); } catch {}
 // Läuft eine Probe, beendet sie dieser Knopf: Ihr Lied kann inzwischen aus der Liste verschwunden sein.
 const ohrwahlZeichnen = () => { $('#ohraus').hidden = !hoert; $('#ohrwahl').textContent = `Vorhören über: ${ausgang?.name || (waehlbar ? 'noch nicht gewählt' : 'dieses Gerät')}`; };
 ohrwahlZeichnen();
+let proben = 'deezer'; try { if (localStorage.proben === 'apple') proben = 'apple'; } catch {}
+const probenZeichnen = () => document.querySelectorAll('[data-proben]').forEach((k) => { const an = k.dataset.proben === proben; k.classList.toggle('an', an); k.setAttribute('aria-pressed', an); });
+probenZeichnen();
+function probenNehmen(dienst) {
+  proben = dienst; try { localStorage.proben = dienst; } catch {}
+  probenZeichnen(); const f = hoert; if (f) { probeAus(); vorhoeren(f); }
+}
 function probeAus() { hoert = ''; probe.pause(); probe.removeAttribute('src'); ohrwahlZeichnen(); if (s) zeichnen(); }
 const alsAnfrage = (frage) => frage.replace(/=(.*)/, (_, w) => '=' + encodeURIComponent(w));
 probe.addEventListener('loadedmetadata', async () => { const frage = hoert; try { const j = await api('admin/probenquelle?' + alsAnfrage(frage)); if (hoert === frage && j.apple) { apple = j.apple; zeichnen(); } } catch {} });
@@ -399,7 +406,7 @@ async function vorhoeren(frage) {
     if (waehlbar && probe.sinkId !== ausgang.id) await probe.setSinkId(ausgang.id);
   } catch { probeAus(); wartet = frage; return ausgangWaehlen(`„${ausgang.name}“ ist gerade nicht da. Wähl den Ausgang noch einmal.`); }
   hoert = frage; apple = ''; ohrwahlZeichnen(); zeichnen();
-  probe.src = `${WURZEL}/api/admin/vorhoeren?${alsAnfrage(frage)}`;
+  probe.src = `${WURZEL}/api/admin/vorhoeren?${alsAnfrage(frage)}&quelle=${proben}`;
   probe.play().catch((e) => { if (e.name === 'NotAllowedError') { probeAus(); melden('Der Browser hat den Ton blockiert. Drück noch einmal.'); } });
 }
 probe.addEventListener('ended', () => { if (wischt === null) probeAus(); }); probe.addEventListener('timeupdate', () => streifenZeigen());
@@ -553,6 +560,7 @@ document.addEventListener('click', async (e) => {
   if (k.id === 'ohraus') return probeAus();
   if (d.ganzeslied) return kuerzen(Number(d.ganzeslied), null, null);
   if (k.id === 'ohrwahl') return ausgangWaehlen();
+  if (d.proben) return probenNehmen(d.proben);
   if (k.id === 'mehr' || k.id === 'einrichten') return pultZeigen($('#pult').hidden);
   if (k.id === 'ausgangfragen') return ausgangFragen();
   if (k.id === 'ausgangzu') { wartet = ''; return $('#ausgang').close(); }
