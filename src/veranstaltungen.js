@@ -14,27 +14,27 @@ export function veranstaltungen(daten, belegt) {
   const ordner = (kennung) => kennung === ERSTE ? daten : join(daten, 'veranstaltungen', kennung);
   const liste = () => haupt.lesen('veranstaltungen', [{ kennung: ERSTE, name: 'Silvesterparty', datum: '2026-12-31', beendet: false }]);
   const eintrag = (kennung) => liste().find((v) => v.kennung === kennung);
-  const start = () => haupt.lesen('start', ERSTE);
   const oeffne = (kennung) => offen.set(kennung, { kennung, ordner: ordner(kennung), ...(kennung === ERSTE ? haupt : oeffnen(ordner(kennung))) });
   for (const v of liste()) oeffne(v.kennung);
 
   // Zeigt immer auf die Veranstaltung der laufenden Anfrage. So brauchen die Abfragen keinen Zusatz und können nichts vermischen.
   const jetzt = () => { const v = hier.getStore(); if (!v) throw new Error('Keine Veranstaltung gewählt.'); return v; };
   const ablage = {
-    get db() { return jetzt().db; }, get ordner() { return jetzt().ordner; }, get kennung() { return jetzt().kennung; },
+    get db() { return jetzt().db; }, get ordner() { return jetzt().ordner; }, get kennung() { return jetzt().kennung; }, get wurzel() { return jetzt().wurzel; },
     lesen: (...a) => jetzt().lesen(...a), merken: (...a) => jetzt().merken(...a),
     konto: haupt, // das Spotify-Konto gilt für alle Veranstaltungen
   };
 
   return {
-    haupt, ablage, liste, eintrag, start,
-    in: (kennung, f) => hier.run(offen.get(kennung), f),
-    alle: (f) => { for (const [kennung, v] of offen) hier.run(v, f, kennung); },
-    wurzel: (kennung) => kennung === start() ? '' : '/' + kennung,
-    // "/geburtstag/wand" gehört zu geburtstag, alles ohne Kennung zur Veranstaltung auf der Startadresse
-    zuordnen(weg) {
+    haupt, ablage, liste, eintrag,
+    in: (kennung, f, wurzel = kennung === ERSTE ? '' : '/' + kennung) => hier.run({ ...offen.get(kennung), wurzel }, f),
+    alle: (f) => { for (const v of offen.values()) hier.run(v, f); },
+    // Auf ihrer Subdomain liegt eine Veranstaltung ganz oben, auf der Hauptadresse unter "/geburtstag". Alles andere gehört zur ersten.
+    zuordnen(host, weg) {
+      const eigene = liste().find((v) => v.host && v.host === host);
+      if (eigene) return { kennung: eigene.kennung, weg, wurzel: '' };
       const [, erstes, rest] = /^\/([^/]+)(\/.*)?$/.exec(weg) || [];
-      return offen.has(erstes) ? { kennung: erstes, weg: rest || '/' } : { kennung: start(), weg };
+      return offen.has(erstes) ? { kennung: erstes, weg: rest || '/' } : { kennung: ERSTE, weg };
     },
     pruefen(kennung) {
       if (!KENNUNG.test(kennung)) return 'Die Adresse braucht 2 bis 30 Zeichen: kleine Buchstaben ohne Umlaute, Ziffern und Bindestriche.';
@@ -47,7 +47,6 @@ export function veranstaltungen(daten, belegt) {
       haupt.merken('veranstaltungen', [...liste(), v]);
     },
     aendern: (kennung, neu) => haupt.merken('veranstaltungen', liste().map((v) => v.kennung === kennung ? { ...v, ...neu } : v)),
-    alsStart: (kennung) => haupt.merken('start', kennung),
     loeschen(kennung) {
       haupt.merken('veranstaltungen', liste().filter((v) => v.kennung !== kennung));
       offen.get(kennung).db.close(); offen.delete(kennung);

@@ -78,6 +78,7 @@ test('20-mal drücken bleibt eine Stimme, zwei Handys sind zwei', async () => {
   assert.deepEqual(songs.map((s) => [s.titel, s.stimmen, s.meine]), [['September', 2, true], ['Dancing Queen', 1, true]]);
   assert.match(songs[1].cover, /b\.jpg/); // Cover wurde nachgeschlagen
   await a('/api/stimme', { id: songs[1].id, an: false });
+  assert.equal((await a('/api/stand')).j.version, 'Entwicklung');
   assert.equal((await a('/api/stand')).j.songs.length, 1);
   assert.equal((await handy()('/api/wunsch', { titel: 'q', interpret: 'w' })).status, 403);
   assert.equal((await a('/api/wunsch', { titel: '!!', interpret: '' })).status, 400);

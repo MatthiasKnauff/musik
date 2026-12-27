@@ -20,13 +20,13 @@ const setze = (ziel, html) => { const e = $(ziel); if (e.dataset.html !== html) 
 function fest(v) {
   const w = v.wurzel, k = `data-kennung="${v.kennung}"`;
   if (offen === v.kennung) return `<article class="fest"><form class="bearbeiten" ${k}><div><label for="b-name">Name</label><input id="b-name" type="text" maxlength="60" value="${esc(v.name)}" required></div><div><label for="b-datum">Datum</label><input id="b-datum" type="date" value="${v.datum}" required></div><button>Speichern</button><button type="button" class="rand" data-was="abbrechen">Abbrechen</button></form></article>`;
-  return `<article class="fest"><img class="qr" src="${w}/qr.svg?${v.kennung}" alt="QR-Code für die Gäste von ${esc(v.name)}"><div class="inhalt">
-    <div class="kopf"><h3>${esc(v.name)}</h3><p>${tag(v.datum)}</p><a href="${w || '/'}" target="_blank">${esc(v.adresse.replace(/^https?:\/\//, ''))}</a>
+  return `<article class="fest"><img class="qr" src="${w}/qr.svg?${v.kennung}" loading="lazy" alt="QR-Code für die Gäste von ${esc(v.name)}"><div class="inhalt">
+    <div class="kopf"><h3>${esc(v.name)}</h3><p>${tag(v.datum)}</p><a href="${esc(v.adresse)}" target="_blank">${esc(v.adresse.replace(/^https?:\/\//, ''))}</a>
     <p class="wer">${v.gaeste ? `${zahl(v.gaeste, 'Gast', 'Gäste')}, ${zahl(v.wuensche, 'Musikwunsch', 'Musikwünsche')}, ${zahl(v.fotos, 'Foto', 'Fotos')}` : 'Noch keine Wünsche und Fotos'}</p></div>
-    <div class="reihe"><a class="knopf" href="${w}/dj" target="_blank">DJ-Seite</a><a class="knopf rand" href="${w}/wand" target="_blank">Beamer</a><button class="rand" data-was="kopieren" data-adresse="${esc(v.adresse)}">Gäste-Link kopieren</button></div>
+    <div class="reihe"><a class="knopf" href="${esc(v.adresse)}/dj" target="_blank">DJ-Seite</a><a class="knopf rand" href="${esc(v.adresse)}/wand" target="_blank">Beamer</a><button class="rand" data-was="kopieren" data-adresse="${esc(v.adresse)}">Gäste-Link kopieren</button></div>
     <div class="reihe"><button class="text" data-was="bearbeiten" ${k}>Name und Datum ändern</button>${v.beendet
-    ? `<button class="text" data-was="oeffnen" ${k}>Wieder öffnen</button>${v.erste || v.start ? '' : `<button class="text" data-was="loeschen" data-frage="Samt Fotos endgültig löschen?" ${k}>Löschen</button>`}`
-    : `${v.start ? '' : `<button class="text" data-was="start" data-frage="Startadresse wirklich umstellen?" ${k}>Auf ${esc(s.grundadresse)} legen</button>`}<button class="text" data-was="beenden" data-frage="Wünsche und Fotos schließen?" ${k}>Beenden</button>`}</div>
+    ? `<button class="text" data-was="oeffnen" ${k}>Wieder öffnen</button>${v.erste ? '' : `<button class="text" data-was="loeschen" data-frage="Samt Fotos und Adresse endgültig löschen?" ${k}>Löschen</button>`}`
+    : `${v.erste || v.host || !s.basis ? '' : `<button class="text" data-was="subdomain" ${k}>${esc(`${v.kennung}.${s.basis}`)} einrichten</button>`}<button class="text" data-was="beenden" data-frage="Wünsche und Fotos schließen?" ${k}>Beenden</button>`}</div>
   </div></article>`;
 }
 function zeichnen() {
@@ -35,17 +35,28 @@ function zeichnen() {
   setze('#liste', da.map(fest).join('') || '<p>Gerade ist keine Veranstaltung offen.</p>');
   setze('#beendet', alt.map(fest).join(''));
   $('#alte').hidden = !alt.length; $('#altezahl').textContent = alt.length;
-  $('#grund').textContent = s.grundadresse + '/';
+  $('#vorn').textContent = s.basis ? '' : s.grundadresse + '/'; $('#hinten').textContent = s.basis ? '.' + s.basis : ''; $('#ohnesub').hidden = Boolean(s.basis);
   $('#version').textContent = `${s.test ? 'Testserver, ' : ''}Version ${s.version}`;
 }
 
 const kurz = (t) => t.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').slice(0, 30).replace(/^-|-$/g, '');
-$('#name').addEventListener('input', () => { if (!eigene) $('#kennung').value = kurz($('#name').value); });
-$('#kennung').addEventListener('input', () => { eigene = $('#kennung').value !== ''; });
+$('#name').addEventListener('input', () => { if (!eigene) { $('#kennung').value = kurz($('#name').value); frei(); } });
+$('#kennung').addEventListener('input', () => { eigene = $('#kennung').value !== ''; frei(); });
+let warten, nr = 0;
+function frei() { // sagt schon beim Tippen, ob der Name noch zu haben ist
+  clearTimeout(warten); const n = ++nr, kennung = $('#kennung').value.trim().toLowerCase(), z = $('#frei');
+  z.textContent = ''; z.className = 'wer'; if (kennung.length < 2) return;
+  warten = setTimeout(async () => {
+    z.textContent = 'Wird geprüft …';
+    let grund; try { grund = (await api('veranstaltungen/frei?kennung=' + encodeURIComponent(kennung))).grund; } catch (e) { grund = e.message; }
+    if (n !== nr) return;
+    z.textContent = grund || (s.basis ? `${kennung}.${s.basis} ist frei.` : 'Die Adresse ist frei.'); z.classList.add(grund ? 'nein' : 'ja');
+  }, 500);
+}
 $('#neu').addEventListener('submit', async (e) => {
-  e.preventDefault(); const k = $('button', e.target), name = $('#name').value; k.disabled = true;
-  if (await tun('neu', { name, datum: $('#datum').value, kennung: $('#kennung').value.trim().toLowerCase() })) { e.target.reset(); eigene = false; melden(`„${name}“ ist offen.`); }
-  k.disabled = false;
+  e.preventDefault(); const k = $('button', e.target), name = $('#name').value; k.disabled = true; k.textContent = s.basis ? 'Wird eingerichtet …' : k.textContent;
+  if (await tun('neu', { name, datum: $('#datum').value, kennung: $('#kennung').value.trim().toLowerCase() })) { e.target.reset(); eigene = false; frei(); melden(`„${name}“ ist offen.`); }
+  k.disabled = false; k.textContent = 'Veranstaltung öffnen';
 });
 $('main').addEventListener('submit', async (e) => {
   e.preventDefault(); const kennung = offen; offen = null;
@@ -67,7 +78,8 @@ $('main').addEventListener('click', async (e) => {
   if (was === 'bearbeiten') { offen = kennung; zeichnen(); return $('#b-name').focus(); }
   if (was === 'kopieren') return navigator.clipboard ? navigator.clipboard.writeText(adresse).then(() => melden('Der Link ist kopiert.'), () => melden('Kopieren hat nicht geklappt.')) : melden('Kopieren geht nur über https.');
   if (was === 'beenden' || was === 'oeffnen') return tun('beenden', { kennung, an: was === 'beenden' });
-  tun(was, { kennung });
+  k.disabled = true; if (was === 'subdomain') k.textContent = 'Wird eingerichtet …';
+  if (!await tun(was, { kennung })) { delete $('#liste').dataset.html; delete $('#beendet').dataset.html; zeichnen(); }
 });
 $('#anmelden').addEventListener('submit', async (e) => {
   e.preventDefault();

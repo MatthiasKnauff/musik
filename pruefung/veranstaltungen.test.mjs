@@ -95,11 +95,8 @@ test('Spotify: ein Konto für alle, es steuert nur die zuletzt gestartete Verans
   await new Promise((r) => setTimeout(r, 300));
   assert.equal(gestartet.length, 3); assert.equal(gestartet[2], 'spotify:track:Altlied');
 });
-test('Startadresse umstellen, beenden, löschen', async () => {
-  await tu('start', { kennung: 'geburtstag' });
-  assert.equal((await gast('/api/stand')).j.name, 'Annas <30.>'); assert.match((await gast('/silvester/api/stand')).j.name, /Silvester/);
-  assert.equal((await tu('loeschen', { kennung: 'geburtstag' })).status, 409);
-  await tu('start', { kennung: 'silvester' });
+test('Beenden, ändern, löschen', async () => {
+  assert.equal((await gast('/silvester/api/stand')).j.name, 'Silvesterparty');
   assert.equal((await tu('loeschen', { kennung: 'geburtstag' })).status, 409); // erst beenden
   await tu('beenden', { kennung: 'geburtstag', an: true });
   assert.equal((await gast('/geburtstag/api/wunsch', { titel: 'x', interpret: 'y' })).status, 403);

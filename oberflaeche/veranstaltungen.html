@@ -22,9 +22,11 @@
   <form id="neu">
     <div><label for="name">Name</label><input id="name" type="text" maxlength="60" autocomplete="off" required></div>
     <div><label for="datum">Datum</label><input id="datum" type="date" min="2026-01-01" max="2099-12-31" required></div>
-    <div><label for="kennung">Adresse</label><div class="adresse"><span id="grund"></span><input id="kennung" type="text" maxlength="30" autocomplete="off" autocapitalize="none" spellcheck="false" required></div></div>
+    <div><label for="kennung">Adresse</label><div class="adresse"><span id="vorn"></span><input id="kennung" aria-describedby="frei" type="text" maxlength="30" autocomplete="off" autocapitalize="none" spellcheck="false" required><span id="hinten"></span></div></div>
     <button>Veranstaltung öffnen</button>
   </form>
+  <p id="frei" class="wer" role="status"></p>
+  <p id="ohnesub" class="wer" hidden>Für eigene Subdomains fehlen in der Deploy-Automatik noch PROXY_URL, PROXY_EMAIL und PROXY_KENNWORT.</p>
 </header>
 <main>
   <h2>Veranstaltungen</h2>

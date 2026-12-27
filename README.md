@@ -19,11 +19,14 @@ Umgebungsvariablen (die Compose-Vorlage reicht sie weiter):
 |---|---|
 | `ADMIN_KENNWORT` | Kennwort für `/admin` und `/dj`. Ohne Kennwort bleiben beide gesperrt |
 | `ADRESSE` | Adresse im QR-Code. Produktiv: `https://silvester.knauff.info`. Leer: die Adresse, unter der die Seite gerade geöffnet ist |
+| `PROXY_URL`, `PROXY_EMAIL`, `PROXY_KENNWORT` | freiwillig, für eigene Subdomains: Nginx Proxy Manager. Am besten ein eigenes Konto mit Sicht auf alle Einträge und Rechten nur für Proxy-Hosts und Zertifikate, dazu Lesen von Weiterleitungen und 404-Hosts |
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | freiwillig, zum Abspielen mit Spotify. Rückweg im Spotify-Dashboard: `<ADRESSE>/api/spotify/zurueck` |
 
 ## Veranstaltungen
 
-Jede Veranstaltung hat eigene Wünsche, Playlist, Fotos und Einstellungen und eine eigene Adresse, zum Beispiel `/geburtstag`, `/geburtstag/wand` und `/geburtstag/dj`. Eine davon liegt auf der Startadresse `/`.
+Jede Veranstaltung hat eigene Wünsche, Playlist, Fotos und Einstellungen und eine eigene Adresse. Die erste liegt auf der Hauptadresse (`ADRESSE`).
+Neue bekommen eine Subdomain daneben, zum Beispiel `geburtstag.knauff.info` mit `/wand` und `/dj`. Die App prüft, ob der Name im Proxy Manager und im DNS frei ist, und legt den Proxy-Host selbst an. Ziel und Zertifikat übernimmt sie vom Eintrag der Hauptadresse; gilt das Zertifikat nicht für `*.knauff.info`, fordert sie ein eigenes bei Let's Encrypt an.
+Nötig sind ein DNS-Eintrag `*.knauff.info` und die drei `PROXY_…`-Werte. Ohne sie (etwa auf dem Testserver) liegen neue Veranstaltungen unter `/geburtstag`, `/geburtstag/wand` und `/geburtstag/dj`.
 Die erste (`silvester`) speichert direkt im Datenordner, alle weiteren unter `veranstaltungen/<adresse>`.
 Das Spotify-Konto gilt für alle. Automatisch weiter spielt nur die Veranstaltung, die zuletzt ein Lied gestartet hat.
 
