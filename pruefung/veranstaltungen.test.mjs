@@ -90,6 +90,10 @@ test('Spotify: ein Konto für alle, es steuert nur die zuletzt gestartete Verans
   await new Promise((r) => setTimeout(r, 300));
   assert.deepEqual(gestartet, ['spotify:track:Altlied', 'spotify:track:Neulied']); // Silvester drängt sich nicht dazwischen
   assert.equal((await gast('/geburtstag/api/stand')).j.laeuft.titel, 'Neulied');
+  assert.match((await admin('/api/admin/steuern', { aktion: 'pause' })).j.fehler, /andere Veranstaltung/); // Silvester hält nicht das fremde Lied an
+  assert.equal((await admin('/api/admin/steuern', { aktion: 'start' })).status, 200); // holt Spotify zurück und setzt das eigene Lied fort
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(gestartet.length, 3); assert.equal(gestartet[2], 'spotify:track:Altlied');
 });
 test('Startadresse umstellen, beenden, löschen', async () => {
   await tu('start', { kennung: 'geburtstag' });

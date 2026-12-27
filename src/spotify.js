@@ -81,7 +81,7 @@ export async function geraete(ablage) {
 }
 
 // Spielt auf dem gewählten Gerät, sonst auf dem gerade aktiven, sonst auf dem einzigen.
-export async function abspielen(ablage, s, wunsch) {
+export async function abspielen(ablage, s, wunsch, stelle) {
   const da = await geraete(ablage);
   const ziel = wunsch ? da.find((g) => g.id === wunsch.id) || da.find((g) => g.name === wunsch.name) : da.find((g) => g.aktiv) || (da.length === 1 ? da[0] : null);
   if (!ziel) {
@@ -90,7 +90,7 @@ export async function abspielen(ablage, s, wunsch) {
   }
   const adresse = await titelFinden(ablage, s);
   if (!adresse) throw new Error(`Spotify findet „${s.titel}“ nicht.`);
-  try { await ruf(ablage, `/me/player/play?${new URLSearchParams({ device_id: ziel.id })}`, 'PUT', { uris: [adresse] }); }
+  try { await ruf(ablage, `/me/player/play?${new URLSearchParams({ device_id: ziel.id })}`, 'PUT', { uris: [adresse], ...(stelle && { position_ms: stelle }) }); }
   catch (e) { throw e.status === 403 ? new Error('Spotify lässt das Abspielen nicht zu. Das geht nur mit einem Premium-Konto.') : e; }
   await ruf(ablage, `/me/player/repeat?${new URLSearchParams({ state: 'off', device_id: ziel.id })}`, 'PUT').catch((e) => console.warn('Wiederholen aus:', e.message)); // sonst läuft dasselbe Lied endlos
   return ziel.name;

@@ -21,6 +21,12 @@ export function schluessel(titel, interpret) {
   return `${glatt(kurz) || glatt(titel)}|${glatt(interpret.replace(/\s(feat|ft)\.?\s.*$/i, ''))}`;
 }
 
+const dauern = new Map(); // Deezer-Nummer -> Sekunden
+export async function deezerDauer(nummer) {
+  if (!dauern.has(nummer)) { dauern.set(nummer, Number((await deezer(`/track/${nummer}`)).duration) || null); kappen(dauern, 2000); }
+  return dauern.get(nummer);
+}
+
 const zwischen = new Map(); // Suchwort -> Treffer
 const bekannt = new Map(); // Deezer-Nummer -> Titel, damit Gäste keine fremden Bildadressen einschleusen können
 const kappen = (map, max) => { if (map.size > max) map.delete(map.keys().next().value); };
