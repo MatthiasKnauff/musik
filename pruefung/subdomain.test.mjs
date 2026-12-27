@@ -55,7 +55,7 @@ const ruf = (host, weg, daten) => new Promise((gut, schlecht) => {
 });
 const HAUPT = 'silvester.beispiel.de', ROSE = 'rose.beispiel.de';
 const tu = (was, d) => ruf(HAUPT, '/api/veranstaltungen/' + was, d), frei = async (k) => (await ruf(HAUPT, '/api/veranstaltungen/frei?kennung=' + k)).j.grund;
-const neu = (kennung) => tu('neu', { name: 'Rosenmontag', datum: '2027-02-08', kennung });
+const neu = (kennung) => tu('neu', { name: 'Rosenmontag', datum: '2027-02-08', kennung, mail: 'dj@beispiel.de', mail2: 'dj@beispiel.de', passwort: 'geheim123' });
 
 test('Prüft, ob der Name frei ist', async () => {
   assert.equal((await ruf(HAUPT, '/api/veranstaltungen/frei?kennung=rose')).status, 401);
@@ -67,7 +67,7 @@ test('Prüft, ob der Name frei ist', async () => {
   assert.equal((await neu('cloud')).status, 400); assert.equal(eintraege.length, 2);
 });
 test('Sagt genau, woran der Zugang scheitert', async () => {
-  const zugang = async () => (await ruf(HAUPT, '/api/veranstaltungen/zugang')).j;
+  const zugang = async () => { const { mail, ...z } = (await ruf(HAUPT, '/api/veranstaltungen/zugang')).j; return z; };
   assert.deepEqual(await zugang(), { hinweis: '', fehler: '' });
   const frisch = async (env) => { // eigener Prozess, die Werte werden beim Start gelesen
     const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', "const s = await import('./src/subdomain.js'); console.log(s.hindernis() || await s.zugang())"], { env: { ...process.env, ...env } });
@@ -106,7 +106,7 @@ test('Löschen nimmt nur den eigenen Eintrag mit', async () => {
 test('Ohne gemeinsames Zertifikat: eigenes anfordern, bei Fehler nichts zurücklassen', async () => {
   zerte[0].domain_names = [HAUPT]; kaputt = true;
   assert.equal((await neu('rose')).status, 502); assert.equal(eintraege.length, 2);
-  assert.equal((await tu('neu', { name: 'x', datum: '2027-02-08', kennung: 'cloud' })).status, 400);
+  assert.equal((await tu('neu', { name: 'x', datum: '2027-02-08', kennung: 'cloud', mail: 'dj@beispiel.de', mail2: 'dj@beispiel.de', passwort: 'geheim123' })).status, 400);
   kaputt = false; assert.equal((await neu('rose')).status, 200); assert.equal(zerte.length, 3);
   await tu('beenden', { kennung: 'rose', an: true }); await tu('loeschen', { kennung: 'rose' });
   assert.equal(zerte.length, 2); assert.equal(eintraege.length, 2);

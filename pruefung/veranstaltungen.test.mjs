@@ -47,7 +47,8 @@ function handy() {
   };
 }
 const gast = handy(), admin = handy();
-const tu = (was, d) => admin('/api/veranstaltungen/' + was, d);
+const ZUGANG = { mail: 'dj@beispiel.de', mail2: 'dj@beispiel.de', passwort: 'geheim123' };
+const tu = (was, d) => admin('/api/veranstaltungen/' + was, was === 'neu' ? { ...ZUGANG, ...d } : d);
 
 test('Bisherige Daten bleiben auf der Startadresse', async () => {
   const w = (await gast('/api/wand')).j;
@@ -104,7 +105,7 @@ test('Beenden, ändern, löschen', async () => {
   assert.equal((await gast('/geburtstag/api/wunsch', { titel: 'x', interpret: 'y' })).status, 403);
   await tu('beenden', { kennung: 'geburtstag', an: false });
   assert.equal((await gast('/geburtstag/api/wunsch', { titel: 'x', interpret: 'y' })).status, 200);
-  await tu('aendern', { kennung: 'geburtstag', name: 'Neuer Name', datum: '2027-12-31' });
+  await tu('aendern', { kennung: 'geburtstag', name: 'Neuer Name', datum: '2027-12-31', mail: ZUGANG.mail });
   assert.equal((await gast('/geburtstag/api/wand')).j.mitternacht, Date.parse('2028-01-01T00:00:00+01:00'));
   await tu('beenden', { kennung: 'geburtstag', an: true });
   assert.equal((await tu('loeschen', { kennung: 'geburtstag' })).status, 200);

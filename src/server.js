@@ -8,6 +8,8 @@ import { veranstaltungen, ERSTE } from './veranstaltungen.js';
 import { VORSCHLAEGE, schluessel, suchen, ausSuche, nachschlagen, deezerLink } from './musik.js';
 import * as spotify from './spotify.js';
 import * as subdomain from './subdomain.js';
+import * as mail from './mail.js';
+import { zugangAus, anmelden, neuesPasswort, mailForm } from './zugang.js';
 import * as playlists from './playlists.js';
 import { automatik } from './automatik.js';
 
@@ -79,7 +81,12 @@ function gastPflicht(req) {
 const adminMarke = () => createHmac('sha256', haupt.lesen('geheim')).update('admin|' + KENNWORT).digest('hex');
 const gleich = (a, b) => { const h = (x) => createHmac('sha256', 'v').update(String(x)).digest(); return timingSafeEqual(h(a), h(b)); };
 const istAdmin = (req) => Boolean(KENNWORT) && gleich(kekse(req).admin || '', adminMarke());
-let fehlversuche = [];
+// Wer eine Veranstaltung ausrichtet, darf mit E-Mail und Passwort auf ihre DJ-Seite, aber nicht auf andere und nicht auf die Admin-Seite.
+const djKeks = () => 'dj_' + ablage.kennung;
+const djMarke = (z) => createHmac('sha256', haupt.lesen('geheim')).update(`dj|${ablage.kennung}|${z.mail}|${z.wert}`).digest('hex');
+const istDj = (req) => { const z = feste.eintrag(ablage.kennung).zugang; return istAdmin(req) || Boolean(z) && gleich(kekse(req)[djKeks()] || '', djMarke(z)); };
+const fehlversuche = new Map(), verschickt = new Map(); // je Veranstaltung die Zeitpunkte
+const zuOft = (wo, anzahl, spanne) => { const z = (wo.get(ablage.kennung) || []).filter((t) => Date.now() - t < spanne); wo.set(ablage.kennung, z); return z.length >= anzahl; };
 
 // ---------------------------------------------------------------- Lieder
 const RANG = `SELECT s.*, COUNT(t.gast) AS stimmen, MAX(t.gast = ?) AS meine FROM song s JOIN stimme t ON t.song = s.id
@@ -188,7 +195,7 @@ async function fotoAnnehmen(req, url, gast) {
 
 function fotoZeigen(req, res, id) {
   const f = db.prepare('SELECT sichtbar, gast FROM foto WHERE id = ?').get(id);
-  if (!f || !(f.sichtbar || f.gast === kekse(req).gast || istAdmin(req)) || !existsSync(fotoWeg(id))) throw new Fehler(404, 'Dieses Foto gibt es nicht.');
+  if (!f || !(f.sichtbar || f.gast === kekse(req).gast || istDj(req)) || !existsSync(fotoWeg(id))) throw new Fehler(404, 'Dieses Foto gibt es nicht.');
   res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': statSync(fotoWeg(id)).size, 'cache-control': 'private, max-age=3600' });
   createReadStream(fotoWeg(id)).pipe(res);
 }
@@ -203,7 +210,7 @@ function adminStand(req) {
     laeuft: mitStatus('laeuft')[0] || null, pausiert: spieler().pausiert(), gespielt: mitStatus('gespielt'),
     playlists: db.prepare('SELECT p.id, p.dienst, p.name, COUNT(t.id) AS anzahl FROM playlist p JOIN playlisttitel t ON t.playlist = p.id GROUP BY p.id ORDER BY p.zeit').all(), deezerprofil: Boolean(lesen('deezerprofil', '')),
     fotoliste: db.prepare('SELECT id, name, text, sichtbar, zeit FROM foto ORDER BY zeit DESC').all(),
-    spotify: { eingerichtet: spotify.eingerichtet, verbunden: spotify.verbunden(ablage), darfListen: spotify.darfListen(ablage), https: eigeneAdresse(req).startsWith('https://'), link: lesen('spotify', {}).link || null },
+    spotify: { eingerichtet: spotify.eingerichtet, verbunden: spotify.verbunden(ablage), darfVerbinden: istAdmin(req), darfListen: spotify.darfListen(ablage), https: eigeneAdresse(req).startsWith('https://'), link: lesen('spotify', {}).link || null },
   };
 }
 
@@ -280,8 +287,8 @@ const angaben = (d) => {
   if (!/^20\d\d-\d\d-\d\d$/.test(datum) || !Date.parse(datum) || new Date(datum).toISOString().slice(0, 10) !== datum) throw new Fehler(400, 'Bitte ein Datum angeben.');
   return { name, datum };
 };
-const uebersicht = (req) => feste.liste().map((v) => feste.in(v.kennung, () => ({
-  ...v, erste: v.kennung === ERSTE, wurzel: ablage.wurzel, adresse: eigeneAdresse(req),
+const uebersicht = (req) => feste.liste().map(({ zugang, ...v }) => feste.in(v.kennung, () => ({
+  ...v, mail: zugang?.mail || '', erste: v.kennung === ERSTE, wurzel: ablage.wurzel, adresse: eigeneAdresse(req),
   wuensche: db.prepare('SELECT COUNT(DISTINCT song) AS n FROM stimme').get().n, fotos: db.prepare('SELECT COUNT(*) AS n FROM foto').get().n,
   gaeste: db.prepare('SELECT COUNT(*) AS n FROM (SELECT gast FROM stimme UNION SELECT gast FROM foto)').get().n,
 })));
@@ -293,9 +300,10 @@ async function allein(kennung, tun) {
   inArbeit.add(kennung);
   try { return await tun(); } finally { inArbeit.delete(kennung); }
 }
+const klage = (t) => { throw new Fehler(400, t); };
 const VERANSTALTUNG = {
   async neu(d) {
-    const kennung = String(d.kennung || ''), v = angaben(d), fehler = await belegt(kennung);
+    const kennung = String(d.kennung || ''), v = { ...angaben(d), zugang: await zugangAus(d, null, klage) }, fehler = await belegt(kennung);
     if (fehler) throw new Fehler(400, fehler);
     await allein(kennung, async () => { if (feste.eintrag(kennung)) throw new Fehler(409, 'Diese Adresse ist schon vergeben.'); feste.anlegen({ kennung, ...v, beendet: false, ...(subdomain.eingerichtet() && await proxy(subdomain.einrichten(kennung))) }); });
   },
@@ -304,7 +312,11 @@ const VERANSTALTUNG = {
     const fehler = await proxy(subdomain.belegt(v.kennung)); if (fehler) throw new Fehler(409, fehler);
     await allein(v.kennung, async () => { feste.aendern(v.kennung, await proxy(subdomain.einrichten(v.kennung))); });
   },
-  aendern: (d, v) => feste.aendern(v.kennung, angaben(d)),
+  async aendern(d, v) { // ältere Veranstaltungen haben noch keinen Zugang und dürfen ohne bleiben
+    const neu = angaben(d);
+    if (v.zugang || d.mail || d.passwort) neu.zugang = await zugangAus(d, v.zugang, klage);
+    feste.aendern(v.kennung, neu);
+  },
   beenden(d, v) { // schließt Wünsche und Fotos, alles bleibt gespeichert
     feste.in(v.kennung, () => ADMIN.einstellung({ wuensche: d.an !== true, fotos: d.an !== true }));
     feste.aendern(v.kennung, { beendet: d.an === true });
@@ -314,7 +326,7 @@ const VERANSTALTUNG = {
     if (v.kennung === ERSTE) throw new Fehler(409, 'Die erste Veranstaltung lässt sich nicht löschen.');
     if (!v.beendet) throw new Fehler(409, 'Bitte die Veranstaltung zuerst beenden.');
     await allein(v.kennung, async () => { if (v.host && subdomain.eingerichtet()) await proxy(subdomain.entfernen(v)); });
-    feste.loeschen(v.kennung); alleSpieler.delete(v.kennung);
+    feste.loeschen(v.kennung); for (const m of [alleSpieler, fehlversuche, verschickt]) m.delete(v.kennung);
   },
 };
 
@@ -394,12 +406,14 @@ async function bearbeiten(req, res, url, weg) {
       return antwort(res, { modus: p.modus, takt: p.takt, jetzt: Date.now(), name: feste.eintrag(ablage.kennung).name, mitternacht: mitternacht(), adresse: eigeneAdresse(req).replace(/^https?:\/\//, ''), songs: songs.slice(0, 7), stimmen: songs.reduce((n, s) => n + s.stimmen, 0), laeuft, gleich, fotos: fotos(60) });
     }
     if (weg === '/api/admin/stand') {
-      if (!istAdmin(req)) return antwort(res, { angemeldet: false, kennwortFehlt: !KENNWORT }, 401);
+      const mitMail = Boolean(feste.eintrag(ablage.kennung).zugang);
+      if (!istDj(req)) return antwort(res, { angemeldet: false, kennwortFehlt: !KENNWORT && !mitMail, mitMail }, 401);
       return antwort(res, { angemeldet: true, ...adminStand(req) });
     }
     if (weg === '/api/veranstaltungen/zugang') {
       if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');
-      return antwort(res, { hinweis: subdomain.hindernis(), fehler: subdomain.eingerichtet() ? await subdomain.zugang() : '' });
+      const [fehler, post] = await Promise.all([subdomain.eingerichtet() ? subdomain.zugang() : '', mail.problem()]);
+      return antwort(res, { hinweis: subdomain.hindernis(), fehler, mail: post });
     }
     if (weg === '/api/veranstaltungen/frei') {
       if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');
@@ -410,7 +424,8 @@ async function bearbeiten(req, res, url, weg) {
       return antwort(res, { veranstaltungen: uebersicht(req), grundadresse: grundadresse(req).replace(/^https?:\/\//, ''), basis: subdomain.eingerichtet() ? subdomain.basis : '', version: VERSION, test: TEST });
     }
     if (weg === '/api/admin/konto') {
-      if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');
+      if (!istDj(req)) throw new Fehler(401, 'Bitte anmelden.');
+      if (url.searchParams.get('dienst') === 'spotify' && !istAdmin(req)) throw new Fehler(403, 'Diese Playlists sieht nur, wem das Spotify-Konto gehört. Ein Link zur Playlist geht aber.');
       try { return antwort(res, { playlists: await playlists.ausKonto(ablage, url.searchParams.get('dienst')) }); } catch (e) { throw new Fehler(502, e.message); }
     }
     if (weg === '/api/spotify/zurueck') { // Der Rückweg führt immer über die Hauptadresse, dort muss niemand angemeldet sein. Es zählt die geheime Kennung aus der Anfrage.
@@ -420,12 +435,14 @@ async function bearbeiten(req, res, url, weg) {
       res.writeHead(302, { location: nachAnmeldung }); return res.end();
     }
     if (weg.startsWith('/api/spotify/')) {
-      if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');
+      if (!istDj(req)) throw new Fehler(401, 'Bitte anmelden.');
       const rueckweg = grundadresse(req) + '/api/spotify/zurueck';
       if (weg === '/api/spotify/geraete') {
         try { return antwort(res, { geraete: await spotify.geraete(ablage) }); } catch (e) { throw new Fehler(502, e.message); }
       }
-      if (weg === '/api/spotify/verbinden' && spotify.eingerichtet) { nachAnmeldung = (eigenerHost() ? 'https://' + eigenerHost() : ablage.wurzel) + '/dj'; res.writeHead(302, { location: spotify.anmeldeadresse(rueckweg) }); return res.end(); }
+      if (weg === '/api/spotify/verbinden' && spotify.eingerichtet) {
+        if (!istAdmin(req)) throw new Fehler(403, 'Das Spotify-Konto gilt für alle Veranstaltungen und wird vom Admin verbunden.');
+        nachAnmeldung = (eigenerHost() ? 'https://' + eigenerHost() : ablage.wurzel) + '/dj'; res.writeHead(302, { location: spotify.anmeldeadresse(rueckweg) }); return res.end(); }
     }
     throw new Fehler(404, 'Diese Seite gibt es nicht.');
   }
@@ -440,12 +457,29 @@ async function bearbeiten(req, res, url, weg) {
   if (weg === '/api/foto') return antwort(res, await fotoAnnehmen(req, url, gastPflicht(req)));
 
   if (weg === '/api/admin/anmelden') {
-    const d = await daten(req), jetzt = Date.now();
-    fehlversuche = fehlversuche.filter((z) => jetzt - z < 60000);
-    if (fehlversuche.length >= 10) throw new Fehler(429, 'Zu viele Versuche. Bitte eine Minute warten.');
-    if (!KENNWORT || !gleich(d.kennwort || '', KENNWORT)) { fehlversuche.push(jetzt); throw new Fehler(401, 'Das Kennwort stimmt nicht.'); }
-    res.setHeader('set-cookie', `admin=${adminMarke()}; Path=/; Max-Age=1209600; HttpOnly; SameSite=Lax${sicher(req) ? '; Secure' : ''}`);
+    const d = await daten(req), v = feste.eintrag(ablage.kennung), ende = `; Path=/; Max-Age=1209600; HttpOnly; SameSite=Lax${sicher(req) ? '; Secure' : ''}`;
+    if (zuOft(fehlversuche, 10, 60000)) throw new Fehler(429, 'Zu viele Versuche. Bitte eine Minute warten.');
+    if (KENNWORT && gleich(d.kennwort || '', KENNWORT)) { res.setHeader('set-cookie', `admin=${adminMarke()}${ende}`); return antwort(res, { ok: true }); }
+    fehlversuche.get(ablage.kennung).push(Date.now()); // vor dem Rechnen, sonst hilft gleichzeitiges Probieren
+    const z = v.zugang && await anmelden(v.zugang, d.mail, d.kennwort);
+    if (!z) throw new Fehler(401, v.zugang ? 'E-Mail-Adresse oder Passwort stimmt nicht.' : 'Das Passwort stimmt nicht.');
+    fehlversuche.get(ablage.kennung).pop();
+    if (z !== v.zugang) feste.aendern(v.kennung, { zugang: z });
+    res.setHeader('set-cookie', `${djKeks()}=${djMarke(z)}${ende}`);
     return antwort(res, { ok: true });
+  }
+  if (weg === '/api/admin/vergessen') {
+    const d = await daten(req), v = feste.eintrag(ablage.kennung);
+    if (!v.zugang) throw new Fehler(404, 'Diese Veranstaltung hat keinen eigenen Zugang.');
+    if (!mail.eingerichtet) throw new Fehler(503, 'Der Mailversand ist noch nicht eingerichtet.');
+    if (mailForm(d.mail) === v.zugang.mail && !zuOft(verschickt, 3, 3600000)) {
+      verschickt.get(v.kennung).push(Date.now());
+      const { passwort, zugang } = await neuesPasswort(v.zugang), wo = eigenerHost() || subdomain.hauptadresse ? `Anmelden: ${eigeneAdresse(req)}/dj\n\n` : ''; // nie eine Adresse aus der Anfrage verschicken
+      feste.aendern(v.kennung, { zugang });
+      mail.senden(zugang.mail, `Neues Passwort für ${v.name}`, `Hallo,\n\ndein neues Passwort für „${v.name}“ lautet:\n\n${passwort}\n\n${wo}Es gilt ab deiner ersten Anmeldung damit und muss innerhalb von 24 Stunden benutzt werden. Bis dahin gilt auch das alte.\n\nHast du kein neues Passwort angefordert, dann kannst du diese Mail ignorieren.\n`)
+        .catch((e) => { verschickt.get(v.kennung)?.pop(); console.error('Mail:', e.message); });
+    }
+    return antwort(res, { ok: true }); // dieselbe Antwort, ob die Adresse stimmt oder nicht
   }
   if (weg.startsWith('/api/veranstaltungen/')) {
     if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');
@@ -456,7 +490,7 @@ async function bearbeiten(req, res, url, weg) {
     return antwort(res, { veranstaltungen: uebersicht(req) });
   }
   if (weg.startsWith('/api/admin/')) {
-    if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');
+    if (!istDj(req)) throw new Fehler(401, 'Bitte anmelden.');
     const was = weg.slice(11), d = await daten(req);
     if (was === 'spotify') {
       try { return antwort(res, await spotify.abgleichen(ablage, feste.eintrag(ablage.kennung).name)); } catch (e) { throw new Fehler(502, e.message); }

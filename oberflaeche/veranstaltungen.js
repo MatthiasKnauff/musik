@@ -12,8 +12,9 @@ async function laden() {
 async function zugang() { // sagt genau, woran eigene Subdomains gerade scheitern
   geprueft = true;
   try {
-    const { hinweis, fehler } = await api('veranstaltungen/zugang'), z = $('#zugang');
+    const { hinweis, fehler, mail } = await api('veranstaltungen/zugang'), z = $('#zugang');
     z.textContent = hinweis || (fehler && 'Eigene Subdomains gehen gerade nicht. ' + fehler); z.hidden = !z.textContent; z.classList.toggle('nein', Boolean(fehler));
+    $('#post').textContent = mail; $('#post').hidden = !mail;
   } catch { geprueft = false; }
 }
 async function tun(was, daten) {
@@ -26,12 +27,12 @@ const zahl = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
 const setze = (ziel, html) => { const e = $(ziel); if (e.dataset.html !== html) { e.dataset.html = html; e.innerHTML = html; } };
 function fest(v) {
   const w = v.wurzel, k = `data-kennung="${v.kennung}"`;
-  if (offen === v.kennung) return `<article class="fest"><form class="bearbeiten" ${k}><div><label for="b-name">Name</label><input id="b-name" type="text" maxlength="60" value="${esc(v.name)}" required></div><div><label for="b-datum">Datum</label><input id="b-datum" type="date" value="${v.datum}" required></div><button>Speichern</button><button type="button" class="rand" data-was="abbrechen">Abbrechen</button></form></article>`;
+  if (offen === v.kennung) return `<article class="fest"><form class="bearbeiten" ${k}><div><label for="b-name">Name</label><input id="b-name" type="text" maxlength="60" value="${esc(v.name)}" required></div><div><label for="b-datum">Datum</label><input id="b-datum" type="date" value="${v.datum}" required></div><div><label for="b-mail">E-Mail-Adresse (Benutzername)</label><input id="b-mail" type="email" maxlength="200" autocomplete="off" value="${esc(v.mail)}" ${v.mail ? 'required' : ''}></div><div><label for="b-mail2">Neue Adresse wiederholen</label><input id="b-mail2" class="tippen" type="email" maxlength="200" autocomplete="off"></div><div><label for="b-passwort">Neues Passwort</label><input id="b-passwort" type="text" minlength="8" maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="${v.mail ? 'leer: bleibt wie bisher' : 'mindestens 8 Zeichen'}"></div><div class="reihe"><button>Speichern</button><button type="button" class="rand" data-was="abbrechen">Abbrechen</button></div></form></article>`;
   return `<article class="fest"><img class="qr" src="${w}/qr.svg?${v.kennung}" loading="lazy" alt="QR-Code für die Gäste von ${esc(v.name)}"><div class="inhalt">
     <div class="kopf"><h3>${esc(v.name)}</h3><p>${tag(v.datum)}</p><a href="${esc(v.adresse)}" target="_blank">${esc(v.adresse.replace(/^https?:\/\//, ''))}</a>
-    <p class="wer">${v.gaeste ? `${zahl(v.gaeste, 'Gast', 'Gäste')}, ${zahl(v.wuensche, 'Musikwunsch', 'Musikwünsche')}, ${zahl(v.fotos, 'Foto', 'Fotos')}` : 'Noch keine Wünsche und Fotos'}</p></div>
+    <p class="wer">${v.gaeste ? `${zahl(v.gaeste, 'Gast', 'Gäste')}, ${zahl(v.wuensche, 'Musikwunsch', 'Musikwünsche')}, ${zahl(v.fotos, 'Foto', 'Fotos')}` : 'Noch keine Wünsche und Fotos'}</p>${v.mail ? `<p class="wer">Zugang zur DJ-Seite: ${esc(v.mail)}</p>` : ''}</div>
     <div class="reihe"><a class="knopf" href="${esc(v.adresse)}/dj" target="_blank">DJ-Seite</a><a class="knopf rand" href="${esc(v.adresse)}/wand" target="_blank">Beamer</a><button class="rand" data-was="kopieren" data-adresse="${esc(v.adresse)}">Gäste-Link kopieren</button></div>
-    <div class="reihe"><button class="text" data-was="bearbeiten" ${k}>Name und Datum ändern</button>${v.beendet
+    <div class="reihe"><button class="text" data-was="bearbeiten" ${k}>Bearbeiten</button>${v.beendet
     ? `<button class="text" data-was="oeffnen" ${k}>Wieder öffnen</button>${v.erste ? '' : `<button class="text" data-was="loeschen" data-frage="Samt Fotos und Adresse endgültig löschen?" ${k}>Löschen</button>`}`
     : `${v.erste || v.host || !s.basis ? '' : `<button class="text" data-was="subdomain" ${k}>${esc(`${v.kennung}.${s.basis}`)} einrichten</button>`}<button class="text" data-was="beenden" data-frage="Wünsche und Fotos schließen?" ${k}>Beenden</button>`}</div>
   </div></article>`;
@@ -62,13 +63,16 @@ function frei() { // sagt schon beim Tippen, ob der Name noch zu haben ist
 }
 $('#neu').addEventListener('submit', async (e) => {
   e.preventDefault(); const k = $('button', e.target), name = $('#name').value; k.disabled = true; k.textContent = s.basis ? 'Wird eingerichtet …' : k.textContent;
-  if (await tun('neu', { name, datum: $('#datum').value, kennung: $('#kennung').value.trim().toLowerCase() })) { e.target.reset(); eigene = false; frei(); melden(`„${name}“ ist offen.`); }
+  if (await tun('neu', { name, datum: $('#datum').value, kennung: $('#kennung').value.trim().toLowerCase(), mail: $('#mail').value, mail2: $('#mail2').value, passwort: $('#passwort').value })) { e.target.reset(); eigene = false; frei(); melden(`„${name}“ ist offen.`); }
   k.disabled = false; k.textContent = 'Veranstaltung öffnen';
 });
 $('main').addEventListener('submit', async (e) => {
   e.preventDefault(); const kennung = offen; offen = null;
-  if (!await tun('aendern', { kennung, name: $('#b-name').value, datum: $('#b-datum').value })) offen = kennung;
+  if (!await tun('aendern', { kennung, name: $('#b-name').value, datum: $('#b-datum').value, mail: $('#b-mail').value, mail2: $('#b-mail2').value, passwort: $('#b-passwort').value })) offen = kennung;
 });
+
+// Die Wiederholung soll einen Tippfehler finden, eine eingefügte Kopie hätte denselben
+for (const was of ['paste', 'drop']) document.addEventListener(was, (e) => { if (e.target.matches?.('.tippen')) { e.preventDefault(); melden('Bitte die Adresse hier noch einmal von Hand eintippen.'); } });
 
 // Folgenreiches braucht einen zweiten Druck
 function bestaetigt(k) {

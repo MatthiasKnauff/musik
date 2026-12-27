@@ -11,7 +11,7 @@ async function tun(was, daten) { try { const j = await api('admin/' + was, daten
 async function laden() {
   try { s = await api('admin/stand'); } catch (e) {
     if (e.status !== 401) return;
-    $('#seite').hidden = true; $('#anmelden').hidden = false; $('#ohne').hidden = !e.daten.kennwortFehlt; return;
+    $('#seite').hidden = true; $('#anmelden').hidden = false; $('#ohne').hidden = !e.daten.kennwortFehlt; $('#mitmail').hidden = $('#vergessen').hidden = !e.daten.mitMail; return;
   }
   $('#anmelden').hidden = true; $('#seite').hidden = false;
   if ($('#wand').getAttribute('src') !== WURZEL + '/wand') { $('#wand').src = WURZEL + '/wand'; $('#wandlink').href = WURZEL + '/wand'; }
@@ -60,7 +60,7 @@ function zeichnen() {
   const wahl = [...geraete]; if (s.geraet && !wahl.some((g) => g.name === s.geraet.name)) wahl.push({ ...s.geraet, fehlt: true });
   const weiter = `<label class="schalter"><input type="checkbox" id="automatik" ${s.automatik ? 'checked' : ''}> Automatisch weiter: erst die Playlist, dann die Wünsche nach Stimmen</label>`;
   setze('#spielort', !mitSpotify ? '<p class="wer">Deezer spielt ganze Lieder nur in seinem eigenen Fenster. Vor und Zurück wechseln dort das Lied, Pause drückst du im Deezer-Fenster. Alles von hier aus steuern und automatisch weiter geht nur mit Spotify.</p>' : !k.eingerichtet ? '<p>In der Deploy-Automatik fehlen noch SPOTIFY_CLIENT_ID und SPOTIFY_CLIENT_SECRET.</p>'
-    : !k.verbunden ? (k.https ? `<a class="knopf" href="${WURZEL}/api/spotify/verbinden">Mit Spotify verbinden</a>` : '<p>Verbinden geht nur über die https-Adresse, also auf dem Produktivserver.</p>')
+    : !k.verbunden ? (!k.darfVerbinden ? '<p>Spotify ist noch nicht verbunden. Das macht der Admin.</p>' : k.https ? `<a class="knopf" href="${WURZEL}/api/spotify/verbinden">Mit Spotify verbinden</a>` : '<p>Verbinden geht nur über die https-Adresse, also auf dem Produktivserver.</p>')
     : `<label for="geraet"><b>Gerät</b></label><div class="reihe"><select id="geraet"><option value="">Das gerade aktive</option>${wahl.map((g) => `<option value="${esc(g.name)}" ${s.geraet?.name === g.name ? 'selected' : ''}>${esc(g.name)}${g.fehlt ? ' (nicht erreichbar)' : ''}</option>`).join('')}</select><button class="rand" id="geraetesuchen">Geräte suchen</button></div>${geraete.length ? '' : '<p class="wer">Kein Gerät gefunden. Öffne Spotify dort, wo die Musik laufen soll, und such noch einmal.</p>'}${weiter}`);
   setze('#spotify', k.verbunden ? `<div class="reihe"><button class="rand" id="abgleich">Rangliste als Spotify-Playlist speichern</button>${k.link ? `<a class="knopf rand" href="${esc(k.link)}" target="_blank" rel="noopener">Playlist öffnen</a>` : ''}</div>` : '');
   const wo = { deezer: 'Deezer', spotify: 'Spotify', text: 'Text' };
@@ -178,6 +178,12 @@ $('#fotosoffen').addEventListener('change', (e) => tun('einstellung', { fotos: e
 $('#freigabe').addEventListener('change', (e) => tun('einstellung', { freigabe: e.target.checked }));
 $('#anmelden').addEventListener('submit', async (e) => {
   e.preventDefault();
-  try { await api('admin/anmelden', { kennwort: $('#kennwort').value }); $('#kennwort').value = ''; laden(); } catch (f) { melden(f.message); }
+  try { await api('admin/anmelden', { mail: $('#mail').value, kennwort: $('#kennwort').value }); $('#kennwort').value = ''; laden(); } catch (f) { melden(f.message); }
+});
+$('#vergessen').addEventListener('click', async (e) => {
+  const m = $('#mail'); if (!m.value.trim() || !m.reportValidity()) { m.focus(); return melden('Bitte zuerst deine E-Mail-Adresse eintragen.'); }
+  e.target.disabled = true;
+  try { await api('admin/vergessen', { mail: m.value }); melden('Stimmt die Adresse, kommt gleich ein neues Passwort per Mail. Schau auch im Spam-Ordner nach.'); } catch (f) { melden(f.message); }
+  e.target.disabled = false;
 });
 laden(); setInterval(() => { if (!document.hidden && !$('#seite').hidden) laden(); }, 5000);

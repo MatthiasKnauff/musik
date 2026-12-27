@@ -1,4 +1,4 @@
-#anmelden{max-width:380px;margin:12vh auto 0;padding:24px;display:flex;flex-direction:column;gap:14px}
+#anmelden label{display:block;margin-bottom:6px}#anmelden{max-width:380px;margin:12vh auto 0;padding:24px;display:flex;flex-direction:column;gap:14px}
 header{display:flex;flex-wrap:wrap;gap:28px 48px;padding:32px max(20px,calc((100vw - 1240px)/2)) 32px;background:#ffe3de}
 .links{flex:1 1 480px;display:flex;flex-direction:column;gap:18px}
 #modi{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}

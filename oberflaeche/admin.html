@@ -12,9 +12,11 @@
 <body>
 <form id="anmelden" hidden>
   <h1>DJ-Seite</h1>
-  <p id="ohne" hidden>Es ist noch kein Kennwort gesetzt. Trag in der Deploy-Automatik beim Projekt die Umgebungsvariable ADMIN_KENNWORT ein.</p>
-  <label for="kennwort"><b>Kennwort</b></label><input id="kennwort" type="password" autocomplete="current-password" required>
+  <p id="ohne" hidden>Es ist noch kein Passwort gesetzt. Trag in der Deploy-Automatik beim Projekt die Umgebungsvariable ADMIN_KENNWORT ein.</p>
+  <div id="mitmail" hidden><label for="mail"><b>E-Mail-Adresse</b></label><input id="mail" type="email" autocomplete="username"></div>
+  <div><label for="kennwort"><b>Passwort</b></label><input id="kennwort" type="password" autocomplete="current-password" required></div>
   <button>Anmelden</button>
+  <button type="button" class="rand" id="vergessen" hidden>Passwort vergessen</button>
 </form>
 <div id="seite" hidden>
 <header>

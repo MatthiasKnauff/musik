@@ -17,6 +17,11 @@ services:
       PROXY_URL: ${PROXY_URL:-}
       PROXY_EMAIL: ${PROXY_EMAIL:-}
       PROXY_KENNWORT: ${PROXY_KENNWORT:-}
+      MAIL_SERVER: ${MAIL_SERVER:-}
+      MAIL_PORT: ${MAIL_PORT:-}
+      MAIL_BENUTZER: ${MAIL_BENUTZER:-}
+      MAIL_KENNWORT: ${MAIL_KENNWORT:-}
+      MAIL_ABSENDER: ${MAIL_ABSENDER:-}
     volumes:
       - daten:/data
     cap_drop: [ALL]
