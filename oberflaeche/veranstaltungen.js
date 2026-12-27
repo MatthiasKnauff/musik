@@ -41,8 +41,8 @@ function fest(v) {
     <div class="reihe"><a class="knopf" href="${esc(v.adresse)}/dj" target="_blank">DJ-Seite</a><a class="knopf rand" href="${esc(v.adresse)}/wand" target="_blank">Beamer</a><button class="rand" data-was="kopieren" data-adresse="${esc(v.adresse)}">Gäste-Link kopieren</button></div>
     <label class="schalter"><input type="checkbox" data-was="adresszeile" ${k} ${v.adresseZeigen ? 'checked' : ''}> Auf dem Beamer steht die Adresse unter dem QR-Code</label>
     <div class="reihe"><button class="text" data-was="bearbeiten" ${k}>Bearbeiten</button>${v.beendet
-    ? `<button class="text" data-was="oeffnen" ${k}>Wieder öffnen</button>${v.erste ? '' : `<button class="text" data-was="loeschen" data-frage="Samt Fotos und Adresse endgültig löschen?" ${k}>Löschen</button>`}`
-    : `${v.erste || v.host || !s.basis ? '' : `<button class="text" data-was="subdomain" ${k}>${esc(`${v.kennung}.${s.basis}`)} einrichten</button>`}<button class="text" data-was="beenden" data-frage="Wünsche und Fotos schließen?" ${k}>Beenden</button>`}</div>
+    ? `<button class="text" data-was="oeffnen" ${k}>Wieder öffnen</button><button class="text" data-was="loeschen" data-frage="Samt Fotos und Adresse endgültig löschen?" ${k}>Löschen</button>`
+    : `${v.host || !s.basis ? '' : `<button class="text" data-was="subdomain" ${k}>${esc(`${v.kennung}.${s.basis}`)} einrichten</button>`}<button class="text" data-was="beenden" data-frage="Wünsche und Fotos schließen?" ${k}>Beenden</button>`}</div>
   </div></article>`;
 }
 function zeichnen() {

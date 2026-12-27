@@ -22,16 +22,18 @@ Umgebungsvariablen (die Compose-Vorlage reicht sie weiter):
 |---|---|
 | `ADMIN_KENNWORT` | Kennwort für die erste Anmeldung auf `/admin`. Dort legt der Admin E-Mail-Adresse und Passwort an und meldet sich künftig damit an, auch auf jeder DJ-Seite. Das Kennwort bleibt als Notschlüssel gültig, das Feld für die E-Mail-Adresse dabei leer lassen. Ohne Kennwort bleibt `/admin` bis dahin gesperrt. Neue Veranstaltungen haben für ihre DJ-Seite zusätzlich E-Mail-Adresse und Passwort |
 | `MAIL_SERVER`, `MAIL_PORT`, `MAIL_BENUTZER`, `MAIL_KENNWORT`, `MAIL_ABSENDER` | freiwillig, für „Passwort vergessen“: Mailserver (SMTP). Port leer: 587 mit STARTTLS, 465 geht auch. Absender leer: der Benutzer |
-| `ADRESSE` | Adresse im QR-Code. Produktiv: `https://music.knauff.info`. Dort liegt die Admin-Seite, Silvester behält `silvester.knauff.info`. Leer: die Adresse, unter der die Seite gerade geöffnet ist, für Subdomains die der Admin-Seite |
+| `ADRESSE` | Adresse im QR-Code. Produktiv: `https://musik.knauff.info`. Dort liegt nur die Admin-Seite. Leer: die Adresse, unter der die Seite gerade geöffnet ist, für Subdomains die der Admin-Seite |
 | `PROXY_URL`, `PROXY_EMAIL`, `PROXY_KENNWORT` | freiwillig, für eigene Subdomains: Nginx Proxy Manager. `PROXY_URL` ist die Adresse seiner Verwaltung, lokal reicht, etwa `http://192.168.1.20:81`. Am besten ein eigenes Konto mit Sicht auf alle Einträge und Rechten nur für Proxy-Hosts und Zertifikate, dazu Lesen von Weiterleitungen und 404-Hosts |
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | freiwillig, zum Abspielen mit Spotify. Jede Veranstaltung verbindet auf ihrer DJ-Seite ihr eigenes Konto (Premium nötig). Außer dem Besitzer der App gehen höchstens fünf Konten, jedes muss vorher im Spotify-Dashboard unter „User Management“ stehen. Rückweg, für alle Veranstaltungen derselbe, im Spotify-Dashboard: `<ADRESSE>/api/spotify/zurueck` |
 
 ## Veranstaltungen
 
-Jede Veranstaltung hat eigene Wünsche, Playlist, Fotos und Einstellungen und eine eigene Adresse. Die erste liegt auf der Hauptadresse (`ADRESSE`).
-Neue bekommen eine Subdomain daneben, zum Beispiel `geburtstag.knauff.info` mit `/wand` und `/dj`. Die App prüft, ob der Name im Proxy Manager und im DNS frei ist, und legt den Proxy-Host selbst an. Ziel und Zertifikat übernimmt sie vom Eintrag der Hauptadresse; gilt das Zertifikat nicht für `*.knauff.info`, fordert sie ein eigenes bei Let's Encrypt an.
+Jede Veranstaltung hat eigene Wünsche, Playlist, Fotos und Einstellungen und eine eigene Adresse. Alle sind gleich, jede lässt sich anlegen, beenden und löschen. Am Anfang ist die Liste leer.
+Auf der Hauptadresse (`ADRESSE`) liegt nur die Admin-Seite, `/`, `/dj`, `/wand` und `/kamera` führen dort zu ihr.
+Eine Veranstaltung bekommt eine Subdomain daneben, zum Beispiel `geburtstag.knauff.info` mit `/wand` und `/dj`. Die App prüft, ob der Name im Proxy Manager und im DNS frei ist, und legt den Proxy-Host selbst an. Ziel und Zertifikat übernimmt sie vom Eintrag der Hauptadresse; gilt das Zertifikat nicht für `*.knauff.info`, fordert sie ein eigenes bei Let's Encrypt an.
 Nötig sind ein DNS-Eintrag `*.knauff.info` und die drei `PROXY_…`-Werte. Ohne sie (etwa auf dem Testserver) liegen neue Veranstaltungen unter `/geburtstag`, `/geburtstag/wand` und `/geburtstag/dj`.
-Die erste (`silvester`) speichert direkt im Datenordner, alle weiteren unter `veranstaltungen/<adresse>`.
+Jede speichert unter `veranstaltungen/<adresse>`. Die `silvester.db` direkt im Datenordner gehört der Verwaltung.
+Die frühere feste Silvesterparty entfernt die App beim ersten Start dieser Fassung einmalig und endgültig, samt Wünschen und Fotos.
 Das Spotify-Konto gilt für alle. Automatisch weiter spielt nur die Veranstaltung, die zuletzt ein Lied gestartet hat.
 
 ## Musikdienste

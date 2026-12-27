@@ -4,7 +4,7 @@ import { readFileSync, readdirSync, existsSync, createReadStream, statSync, writ
 import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import qrcode from 'qrcode-generator';
-import { veranstaltungen, ERSTE } from './veranstaltungen.js';
+import { veranstaltungen } from './veranstaltungen.js';
 import { VORSCHLAEGE, deezer, schluessel, suchen, ausSuche, nachschlagen, deezerLink } from './musik.js';
 import * as spotify from './spotify.js';
 import * as subdomain from './subdomain.js';
@@ -18,7 +18,7 @@ const VERSION = process.env.APP_VERSION || 'Entwicklung';
 const TEST = process.env.APP_ENV === 'test';
 const KENNWORT = process.env.ADMIN_KENNWORT || '';
 const WEGE = { '/': '/index.html', '/wand': '/wand.html', '/dj': '/admin.html', '/kamera': '/kamera.html', '/admin': '/veranstaltungen.html' };
-const feste = veranstaltungen(DATEN, new Set(['api', 'fotos', 'schrift', 'gesund', 'wand', 'dj', 'admin', 'kamera']), () => ({ haupt: subdomain.hauptHost, erste: subdomain.adresseDerErsten(ERSTE) }));
+const feste = veranstaltungen(DATEN, new Set(['api', 'fotos', 'schrift', 'gesund', 'wand', 'dj', 'admin', 'kamera']));
 const { ablage, haupt } = feste;
 const { lesen, merken } = ablage;
 const db = { prepare: (q) => ablage.db.prepare(q), exec: (q) => ablage.db.exec(q) }; // immer die Veranstaltung der laufenden Anfrage
@@ -44,7 +44,7 @@ const kekse = (req) => Object.fromEntries((req.headers.cookie || '').split(';').
 const sicher = (req) => req.headers['x-forwarded-proto'] === 'https';
 const grundadresse = (req) => (subdomain.hauptadresse || `${sicher(req) ? 'https' : 'http'}://${req.headers.host}`).replace(/\/$/, '');
 const hostVon = (req) => (req.headers.host || '').toLowerCase().replace(/:\d+$/, '');
-const eigenerHost = () => feste.eintrag(ablage.kennung).host || '';
+const eigenerHost = () => feste.eintrag(ablage.kennung)?.host || '';
 const eigeneAdresse = (req) => eigenerHost() ? 'https://' + eigenerHost() : grundadresse(req) + ablage.wurzel;
 const html = (t) => t.replace(/[&<>"]/g, (z) => `&#${z.charCodeAt(0)};`);
 const text = (wert, max) => String(wert ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -304,7 +304,7 @@ function adminStand(req) {
     laeuft: mitStatus('laeuft')[0] || null, pausiert: spieler().pausiert(), verlauf: einstellungen().dienst === 'spotify' ? spieler().verlauf(mitStatus('laeuft')[0]?.id) : null, gespielt: mitStatus('gespielt'),
     playlists: db.prepare('SELECT p.id, p.dienst, p.name, COUNT(t.id) AS anzahl FROM playlist p JOIN playlisttitel t ON t.playlist = p.id GROUP BY p.id ORDER BY p.zeit').all(), deezerprofil: Boolean(lesen('deezerprofil', '')),
     fotoliste: db.prepare('SELECT id, name, text, sichtbar, zeit FROM foto ORDER BY zeit DESC').all(),
-    spotify: { eingerichtet: spotify.eingerichtet, verbunden: spotify.verbunden(ablage), darfListen: spotify.darfListen(ablage), https: eigeneAdresse(req).startsWith('https://'), fragen: ablage.kennung !== ERSTE && !lesen('spotifygefragt', false), link: lesen('spotify', {}).link || null },
+    spotify: { eingerichtet: spotify.eingerichtet, verbunden: spotify.verbunden(ablage), darfListen: spotify.darfListen(ablage), https: eigeneAdresse(req).startsWith('https://'), fragen: !lesen('spotifygefragt', false), link: lesen('spotify', {}).link || null },
   };
 }
 
@@ -412,7 +412,7 @@ setInterval(() => feste.alle(() => countdownSpielen().catch((e) => console.warn(
 // ---------------------------------------------------------------- Veranstaltungen
 // Countdown und Neujahrsgruß gibt es nur an einem 31. Dezember.
 function mitternacht() {
-  if (ablage.kennung === ERSTE && process.env.MITTERNACHT) return Date.parse(process.env.MITTERNACHT);
+  if (process.env.MITTERNACHT) return Date.parse(process.env.MITTERNACHT);
   const [jahr, tag] = [feste.eintrag(ablage.kennung).datum.slice(0, 4), feste.eintrag(ablage.kennung).datum.slice(5)];
   return tag === '12-31' ? Date.parse(`${Number(jahr) + 1}-01-01T00:00:00+01:00`) : null;
 }
@@ -423,7 +423,7 @@ const angaben = (d) => {
   return { name, datum };
 };
 const uebersicht = (req) => feste.liste().map(({ zugang, ...v }) => feste.in(v.kennung, () => ({
-  ...v, mail: zugang?.mail || '', erste: v.kennung === ERSTE, wurzel: ablage.wurzel, adresse: eigeneAdresse(req),
+  ...v, mail: zugang?.mail || '', wurzel: ablage.wurzel, adresse: eigeneAdresse(req),
   wuensche: db.prepare('SELECT COUNT(DISTINCT song) AS n FROM stimme').get().n, fotos: db.prepare('SELECT COUNT(*) AS n FROM foto').get().n,
   gaeste: db.prepare('SELECT COUNT(*) AS n FROM (SELECT gast FROM stimme UNION SELECT gast FROM foto)').get().n,
 })));
@@ -443,7 +443,7 @@ const VERANSTALTUNG = {
     await allein(kennung, async () => { if (feste.eintrag(kennung)) throw new Fehler(409, 'Diese Adresse ist schon vergeben.'); feste.anlegen({ kennung, ...v, beendet: false, ...(subdomain.eingerichtet() && await proxy(subdomain.einrichten(kennung))) }); });
   },
   async subdomain(d, v) { // für Veranstaltungen, die noch auf der Hauptadresse liegen
-    if (v.kennung === ERSTE || v.host || !subdomain.eingerichtet()) throw new Fehler(409, 'Hier geht keine eigene Subdomain.');
+    if (v.host || !subdomain.eingerichtet()) throw new Fehler(409, 'Hier geht keine eigene Subdomain.');
     const fehler = await proxy(subdomain.belegt(v.kennung)); if (fehler) throw new Fehler(409, fehler);
     await allein(v.kennung, async () => { feste.aendern(v.kennung, await proxy(subdomain.einrichten(v.kennung))); });
   },
@@ -459,7 +459,6 @@ const VERANSTALTUNG = {
     if (d.an === true) feste.in(v.kennung, () => { if (dran()) uebernehmen(''); }); // Spotify nicht weiter steuern
   },
   async loeschen(d, v) {
-    if (v.kennung === ERSTE) throw new Fehler(409, 'Die erste Veranstaltung lässt sich nicht löschen.');
     if (!v.beendet) throw new Fehler(409, 'Bitte die Veranstaltung zuerst beenden.');
     await allein(v.kennung, async () => { if (v.host && subdomain.eingerichtet()) await proxy(subdomain.entfernen(v)); });
     feste.loeschen(v.kennung); for (const m of [alleSpieler, fehlversuche, verschickt]) m.delete(v.kennung);
@@ -491,11 +490,14 @@ async function deezerSteuern(aktion, id) {
 const suchzaehler = new Map();
 setInterval(() => suchzaehler.clear(), 60000).unref();
 
+// Was es auf der Hauptadresse außer /api/veranstaltungen und den Dateien der Oberfläche gibt
+const VERWALTUNG = new Set(['/admin', '/gesund', '/robots.txt', '/api/admin/anmelden', '/api/admin/vergessen', '/api/admin/abmelden', '/api/spotify/zurueck']);
 async function bearbeiten(req, res, url, weg) {
   const post = req.method === 'POST';
   if (!post && req.method !== 'GET' && req.method !== 'HEAD') throw new Fehler(405, 'Das geht hier nicht.');
-  const fremd = ablage.kennung !== ERSTE || (eigenerHost() && hostVon(req) === eigenerHost()); // Adresse einer Veranstaltung, ohne Admin-Seite
-  if (weg.startsWith('/api/veranstaltungen') && fremd) throw new Fehler(404, 'Diese Seite gibt es nicht.');
+  if (ablage.basis && (WEGE[weg] || weg.endsWith('.html')) && weg !== '/admin') { res.writeHead(302, { location: '/admin' }); return res.end(); } // Wand, DJ- und Handyseite gibt es nur bei einer Veranstaltung
+  if (ablage.basis && !(weg.startsWith('/api/veranstaltungen') || VERWALTUNG.has(weg) || !post && dateien.has(weg))) throw new Fehler(404, 'Diese Seite gibt es nicht.');
+  if (weg.startsWith('/api/veranstaltungen') && !ablage.basis) throw new Fehler(404, 'Diese Seite gibt es nicht.');
   if (weg.startsWith('/api/veranstaltungen') && !process.env.ADRESSE && sicher(req) && istAdmin(req)) { // ohne ADRESSE gilt die, unter der die Admin-Seite offen ist
     const hier = `https://${req.headers.host}`;
     if (hier !== haupt.lesen('hauptadresse', '')) { haupt.merken('hauptadresse', hier); subdomain.setzeHauptadresse(hier); }
@@ -511,13 +513,12 @@ async function bearbeiten(req, res, url, weg) {
       res.writeHead(200, { 'content-type': TYP['.svg'], 'cache-control': 'no-cache' });
       return res.end(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges"><path fill="#2b0d26" d="${d}"/></svg>`);
     }
-    if (ablage.basis && WEGE[weg] && weg !== '/admin') { res.writeHead(302, { location: weg === '/' ? '/admin' : eigeneAdresse(req) + weg }); return res.end(); }
-    if (weg === '/admin' && fremd) { res.writeHead(302, { location: grundadresse(req) + '/admin' }); return res.end(); }
+    if (weg === '/admin' && !ablage.basis) { res.writeHead(302, { location: grundadresse(req) + '/admin' }); return res.end(); }
     const f = dateien.get(WEGE[weg] || weg);
     if (f) {
       if (weg === '/' || weg === '/kamera') gastHolen(req, res);
       res.writeHead(200, { 'content-type': f.typ, 'cache-control': weg.startsWith('/schrift/') ? 'public, max-age=604800' : 'no-cache' });
-      return res.end(f.typ.startsWith('text/html') ? String(f.inhalt).replace('<title>Silvesterparty', () => '<title>' + html(feste.eintrag(ablage.kennung).name)) : f.inhalt);
+      return res.end(f.typ.startsWith('text/html') && !ablage.basis ? String(f.inhalt).replace('<title>Party', () => '<title>' + html(feste.eintrag(ablage.kennung).name)) : f.inhalt);
     }
     const foto = /^\/fotos\/([0-9a-f-]{36})\.jpg$/.exec(weg);
     if (foto) return fotoZeigen(req, res, foto[1]);
@@ -583,7 +584,7 @@ async function bearbeiten(req, res, url, weg) {
       const code = url.searchParams.get('code'), zustand = url.searchParams.get('state') || '', a = spotify.anfrage(zustand);
       if (!a) throw new Fehler(400, 'Diese Anmeldung bei Spotify ist abgelaufen. Bitte auf der DJ-Seite neu verbinden.');
       const nach = (ort) => { res.writeHead(302, { location: a.ort + ort }); res.end(); };
-      if (a.kennung !== ablage.kennung || ablage.basis) return nach('/api/spotify/zurueck' + url.search);
+      if (a.kennung !== ablage.kennung) return nach('/api/spotify/zurueck' + url.search);
       if (!istDj(req) || !gleich(kekse(req).spotify || '', zustand)) throw new Fehler(403, 'Bitte im selben Browser auf der DJ-Seite neu verbinden.'); // sonst verbände ein zugeschickter Link ein fremdes Konto
       if (!code) return nach('/dj?spotify=abgelehnt');
       try { await spotify.angemeldet(ablage, zustand, code); } catch (e) { console.warn('Spotify-Anmeldung:', e.message); return nach('/dj?spotify=' + (e.status === 403 ? 'freischalten' : 'fehler')); }
@@ -614,7 +615,7 @@ async function bearbeiten(req, res, url, weg) {
 
   const keks = (name, wert, dauer = 1209600) => res.setHeader('set-cookie', `${name}=${wert}; Path=/; Max-Age=${dauer}; HttpOnly; SameSite=Lax${sicher(req) ? '; Secure' : ''}`);
   if (weg === '/api/admin/anmelden') { // seite 'admin': Dort hilft der Zugang einer Veranstaltung nicht
-    const d = await daten(req), v = feste.eintrag(ablage.kennung), konto = adminKonto(), eigener = d.seite === 'admin' ? null : v.zugang;
+    const d = await daten(req), v = feste.eintrag(ablage.kennung), konto = adminKonto(), eigener = d.seite === 'admin' ? null : v?.zugang;
     if (zuOft(fehlversuche, 10, 60000)) throw new Fehler(429, 'Zu viele Versuche. Bitte eine Minute warten.');
     if (KENNWORT && gleich(d.kennwort || '', KENNWORT)) { keks('admin', adminMarke()); return antwort(res, { ok: true }); }
     fehlversuche.get(ablage.kennung).push(Date.now()); // vor dem Rechnen, sonst hilft gleichzeitiges Probieren
@@ -626,7 +627,7 @@ async function bearbeiten(req, res, url, weg) {
     return antwort(res, { ok: true });
   }
   if (weg === '/api/admin/vergessen') {
-    const d = await daten(req), v = feste.eintrag(ablage.kennung), konto = adminKonto(), eigener = d.seite === 'admin' ? null : v.zugang;
+    const d = await daten(req), v = feste.eintrag(ablage.kennung), konto = adminKonto(), eigener = d.seite === 'admin' ? null : v?.zugang;
     if (!konto && !eigener) throw new Fehler(404, 'Hier gibt es noch keinen Zugang mit E-Mail-Adresse.');
     if (!mail.eingerichtet) throw new Fehler(503, 'Der Mailversand ist noch nicht eingerichtet.');
     const schicken = async (wer, alt, speichern, name, ort) => {
@@ -727,16 +728,13 @@ async function bearbeiten(req, res, url, weg) {
   throw new Fehler(404, 'Diese Aktion gibt es nicht.');
 }
 
-// Playlists aus Version 0.1.5 lagen nur bei den Vorschlägen
-feste.in(ERSTE, () => { if (!lesen('playlisteingereiht')) { for (const p of db.prepare('SELECT id FROM playlist ORDER BY zeit').all()) anhaengen(p.id); merken('playlisteingereiht', true); } });
-
 export const server = createServer((req, res) => {
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('x-frame-options', 'SAMEORIGIN');
   res.setHeader('referrer-policy', 'same-origin');
   res.setHeader('content-security-policy', "default-src 'self'; media-src 'self' https://*.dzcdn.net; img-src 'self' blob: https://*.dzcdn.net https://*.mzstatic.com https://*.scdn.co; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
-  const url = new URL(req.url.replace(/^\/+/, '/'), 'http://x'), { kennung, weg, wurzel, basis } = feste.zuordnen(hostVon(req), url.pathname);
-  feste.in(kennung, () => bearbeiten(req, res, url, weg), wurzel, basis).catch((e) => {
+  const url = new URL(req.url.replace(/^\/+/, '/'), 'http://x'), { kennung, weg, wurzel } = feste.zuordnen(hostVon(req), url.pathname);
+  feste.in(kennung, () => bearbeiten(req, res, url, weg), wurzel).catch((e) => {
     if (!e.status) console.error(e);
     if (res.headersSent) return res.destroy();
     if (e.status === 413) res.setHeader('connection', 'close');

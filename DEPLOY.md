@@ -14,7 +14,7 @@
 | | Server |
 |---|---|
 | Test | docker1 · Port 8077 · http://192.168.131.14:8077 · Volume `silvester-test` |
-| Produktiv | docker3 · Port 8077 · https://silvester.knauff.info · Volume `silvester-prod` |
+| Produktiv | docker3 · Port 8077 · https://musik.knauff.info · Volume `silvester-prod` |
 
 ## Aufbau
 

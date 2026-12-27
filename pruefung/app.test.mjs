@@ -53,20 +53,26 @@ if (!server.listening) await new Promise((r) => server.once('listening', r));
 const app = `http://127.0.0.1:${server.address().port}`;
 after(() => { server.close(); server.closeAllConnections(); dienste.close(); dienste.closeAllConnections(); });
 
+const WO = '/party'; // alles hier spielt in einer Veranstaltung
 function handy() {
   let keks = '';
   return async (weg, daten, typ = 'application/json') => {
-    const r = await fetch(app + weg, { redirect: 'manual', headers: { cookie: keks, ...(daten !== undefined && { 'content-type': typ }) }, ...(daten !== undefined && { method: 'POST', body: Buffer.isBuffer(daten) ? daten : JSON.stringify(daten) }) });
+    const r = await fetch(app + WO + weg, { redirect: 'manual', headers: { cookie: keks, ...(daten !== undefined && { 'content-type': typ }) }, ...(daten !== undefined && { method: 'POST', body: Buffer.isBuffer(daten) ? daten : JSON.stringify(daten) }) });
     for (const k of r.headers.getSetCookie()) keks = [...keks.split('; ').filter((x) => x && x.split('=')[0] !== k.split('=')[0]), k.split(';')[0]].join('; ');
     const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = t; }
     return { status: r.status, j, ort: r.headers.get('location') };
   };
 }
 const a = handy(), b = handy(), admin = handy();
+{ // die App startet leer
+  const r = await fetch(app + '/api/admin/anmelden', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ seite: 'admin', kennwort: 'geheim' }) });
+  const neu = await fetch(app + '/api/veranstaltungen/neu', { method: 'POST', headers: { 'content-type': 'application/json', cookie: r.headers.getSetCookie()[0].split(';')[0] }, body: JSON.stringify({ name: 'Party', datum: '2026-12-31', kennung: 'party', mail: 'dj@beispiel.de', mail2: 'dj@beispiel.de', passwort: 'geheim123' }) });
+  assert.equal(neu.status, 200);
+}
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(300)]);
 
 test('Seiten, Vorschläge und Suche', async () => {
-  for (const w of ['/', '/wand', '/dj', '/admin', '/gast.js', '/wand.js', '/admin.js', '/stil.css', '/qr.svg']) assert.equal((await a(w)).status, 200, w);
+  for (const w of ['/', '/wand', '/dj', '/gast.js', '/wand.js', '/admin.js', '/stil.css', '/qr.svg']) assert.equal((await a(w)).status, 200, w);
   assert.ok((await a('/api/suche?q=')).j.treffer.length > 15);
   const { treffer } = (await a('/api/suche?q=september')).j;
   assert.equal(treffer.length, 1); // dasselbe Lied aus Vorschlägen und Deezer erscheint nur einmal
@@ -140,7 +146,7 @@ test('Spotify: verbinden und Rangliste schreiben', async () => {
   assert.equal((await a('/api/spotify/verbinden')).status, 401);
   const zu = new URL((await admin('/api/spotify/verbinden')).ort);
   assert.equal(zu.searchParams.get('redirect_uri'), app + '/api/spotify/zurueck');
-  assert.equal((await admin('/api/spotify/zurueck?code=c&state=' + zu.searchParams.get('state'))).ort, app + '/dj');
+  assert.equal((await admin('/api/spotify/zurueck?code=c&state=' + zu.searchParams.get('state'))).ort, app + '/party/dj');
   const r = await admin('/api/admin/spotify', {});
   assert.equal(r.j.anzahl, 1);
   assert.equal(spotifyRufe.at(-1)[1], '/playlists/liste/items'); assert.match(spotifyRufe.at(-1)[2], /spotify:track/);
@@ -307,7 +313,7 @@ test('DJ: an eine Stelle im Lied springen', async () => {
 });
 test('Gespielte Lieder bleiben unten stehen und kommen nur beim Wiederholen noch einmal', async () => {
   const { DatabaseSync } = await import('node:sqlite'), { readdirSync } = await import('node:fs');
-  const datei = readdirSync(process.env.DATEN, { recursive: true }).find((x) => String(x).endsWith('silvester.db'));
+  const datei = readdirSync(process.env.DATEN, { recursive: true }).find((x) => String(x).endsWith(join('party', 'silvester.db')));
   const nummer = (id) => { const db = new DatabaseSync(join(process.env.DATEN, datei)); db.prepare('UPDATE song SET deezer = ? WHERE id = ?').run(String(id), id); db.close(); };
   const st = async () => (await admin('/api/admin/stand')).j, tu = (aktion, id) => admin('/api/admin/steuern', { aktion, id }), modus = (wiederholen) => admin('/api/admin/einstellung', { wiederholen });
   const bild = async () => { const s = await st(); return [s.laeuft?.titel, s.playlist.map((l) => l.titel).join(''), s.vorbei.map((l) => l.titel).join('')].join('|'); };
@@ -488,7 +494,7 @@ test('Wand: Cover von Spotify werden durch das von Deezer ersetzt, wenn Titel un
   await admin('/api/admin/leeren', {});
   await admin('/api/admin/playlist', { text: 'Earth, Wind & Fire - September\nNiemand - September' });
   const { DatabaseSync } = await import('node:sqlite'), { readdirSync } = await import('node:fs');
-  const datei = readdirSync(process.env.DATEN, { recursive: true }).find((x) => x.endsWith('silvester.db'));
+  const datei = readdirSync(process.env.DATEN, { recursive: true }).find((x) => x.endsWith(join('party', 'silvester.db')));
   const db = new DatabaseSync(join(process.env.DATEN, datei)); db.exec("UPDATE song SET cover = 'https://i.scdn.co/image/a'"); db.close();
   const cover = async () => (await a('/api/wand')).j.gleich.map((x) => x.cover);
   assert.match((await cover())[0], /scdn/);

@@ -19,7 +19,7 @@ const smtp = createServer((c) => { // nimmt jede Mail an
 });
 await new Promise((r) => smtp.listen(0, '127.0.0.1', r));
 const DATEN = mkdtempSync(join(tmpdir(), 'silvester-'));
-Object.assign(process.env, { PORT: '0', DATEN, ADMIN_KENNWORT: 'geheim', MAIL_SERVER: '127.0.0.1', MAIL_PORT: String(smtp.address().port), MAIL_ABSENDER: 'party@beispiel.de', ADRESSE: 'https://silvester.beispiel.de' });
+Object.assign(process.env, { PORT: '0', DATEN, ADMIN_KENNWORT: 'geheim', MAIL_SERVER: '127.0.0.1', MAIL_PORT: String(smtp.address().port), MAIL_ABSENDER: 'party@beispiel.de', ADRESSE: 'https://musik.beispiel.de' });
 for (const n of ['MAIL_BENUTZER', 'MAIL_KENNWORT', 'PROXY_URL']) delete process.env[n];
 const { server } = await import('../src/server.js');
 if (!server.listening) await new Promise((r) => server.once('listening', r));
@@ -45,7 +45,7 @@ test('Neue Veranstaltung nur mit E-Mail (zweimal gleich) und Passwort', async ()
   await admin('/api/admin/anmelden', { kennwort: 'geheim' });
   for (const d of [{ mail: '' }, { mail: 'anna', mail2: 'anna' }, { mail: 'a@b.de,c@d.de', mail2: 'a@b.de,c@d.de' }, { mail2: 'ana@beispiel.de' }, { mail2: undefined }, { passwort: 'kurz' }, { passwort: undefined }]) assert.equal((await neu(d)).status, 400, JSON.stringify(d));
   const { status, j } = await neu({}); assert.equal(status, 200);
-  assert.equal(j.veranstaltungen[1].mail, 'anna@beispiel.de'); assert.doesNotMatch(JSON.stringify(j), /zugang|wert|rosenrot/);
+  assert.equal(j.veranstaltungen[0].mail, 'anna@beispiel.de'); assert.doesNotMatch(JSON.stringify(j), /zugang|wert|rosenrot/);
   assert.equal((await neu({ kennung: 'tulpe', mail: 'tom@beispiel.de', mail2: 'tom@beispiel.de' })).status, 200);
   for (const f of readdirSync(DATEN).filter((n) => n.startsWith('silvester.db'))) assert.ok(!readFileSync(join(DATEN, f)).includes('rosenrot1'), 'Passwort steht im Klartext in ' + f);
 });
@@ -54,17 +54,17 @@ test('Der Zugang gilt nur für die eigene DJ-Seite', async () => {
   assert.equal(await rein(dj, A, 'falsch123'), 401); assert.equal(await rein(dj, 'tom@beispiel.de', 'rosenrot1'), 401);
   assert.equal(await rein(dj, ' anna@beispiel.de ', 'rosenrot1'), 200); assert.equal(await stand(dj), 200);
   assert.equal((await dj('/rose/api/admin/einstellung', { takt: 60 })).status, 200);
-  assert.equal(await stand(dj, '/tulpe'), 401); assert.equal(await stand(dj, ''), 401);
+  assert.equal(await stand(dj, '/tulpe'), 401); assert.equal(await stand(dj, ''), 404);
   assert.equal((await dj('/api/veranstaltungen')).status, 401); assert.equal((await dj('/api/veranstaltungen/loeschen', { kennung: 'rose' })).status, 401);
   assert.equal(await rein(dj, A, 'rosenrot1', '/tulpe'), 401); assert.equal(await rein(dj, A, 'rosenrot1', ''), 401);
   assert.equal(await rein(handy(), '', 'geheim'), 200); // das Admin-Kennwort öffnet jede DJ-Seite
 });
 test('Passwort vergessen: neues kommt per Mail, das alte gilt bis zur ersten Anmeldung', async () => {
   assert.equal((await dj('/rose/api/admin/vergessen', { mail: 'fremd@beispiel.de' })).status, 200);
-  assert.equal((await dj('/api/admin/vergessen', { mail: A })).status, 404); // Silvester hat keinen eigenen Zugang
+  assert.equal((await dj('/api/admin/vergessen', { mail: A })).status, 404); // die Verwaltung hat noch keinen Zugang
   assert.equal((await handy()('/rose/api/admin/vergessen', { mail: A })).status, 200);
   await warten(1); // an die fremde Adresse ging nichts
-  const t = klartext(mails[0]); assert.match(mails[0], /^To: <?anna@beispiel\.de>?/m); assert.match(t, /https:\/\/silvester\.beispiel\.de\/rose\/dj/);
+  const t = klartext(mails[0]); assert.match(mails[0], /^To: <?anna@beispiel\.de>?/m); assert.match(t, /https:\/\/musik\.beispiel\.de\/rose\/dj/);
   const [passwort] = /^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}\r?$/m.exec(t);
   assert.equal(await rein(handy(), A, 'rosenrot1'), 200); assert.equal(await stand(dj), 200);
   assert.equal(await rein(handy(), 'tom@beispiel.de', passwort), 401);
@@ -79,7 +79,8 @@ test('Der Admin ändert den Zugang, ältere Veranstaltungen gehen ohne', async (
   assert.equal(await aendern({ mail: 'tim@beispiel.de' }), 400); assert.equal(await aendern({ mail: '' }), 400);
   assert.equal(await aendern({ mail: 'tim@beispiel.de', mail2: 'tim@beispiel.de', passwort: 'tulpengelb' }), 200);
   assert.equal(await rein(handy(), 'tim@beispiel.de', 'tulpengelb', '/tulpe'), 200);
-  assert.equal(await aendern({ kennung: 'silvester', name: 'Silvesterparty', datum: '2026-12-31', mail: '' }), 200);
+  const { oeffnen } = await import('../src/db.js'), db = oeffnen(DATEN), ohne = (v) => v.kennung === 'tulpe' ? { ...v, zugang: undefined } : v, vorher = db.lesen('veranstaltungen');
+  db.merken('veranstaltungen', vorher.map(ohne)); assert.equal(await aendern({ mail: '' }), 200); db.merken('veranstaltungen', vorher); db.db.close();
   assert.equal((await admin('/api/veranstaltungen/zugang')).j.mail, '');
 });
 test('Admin: legt E-Mail und Passwort an, ADMIN_KENNWORT bleibt Notschlüssel', async () => {
@@ -95,13 +96,13 @@ test('Admin: legt E-Mail und Passwort an, ADMIN_KENNWORT bleibt Notschlüssel', 
   assert.equal((await admin('/api/veranstaltungen')).j.konto, 'chef@beispiel.de'); assert.doesNotMatch(JSON.stringify((await admin('/api/veranstaltungen')).j), /chefsache|wert/);
   assert.deepEqual((await handy()('/api/veranstaltungen')).j, { angemeldet: false, kennwortFehlt: false, mitMail: true });
   const chef = handy(); assert.equal(await hin(chef, M, 'falsch123'), 401); assert.equal(await hin(chef, 'tim@beispiel.de', 'chefsache1'), 401); assert.equal(await hin(chef, 'tim@beispiel.de', 'tulpengelb'), 401);
-  assert.equal(await hin(chef, M, 'chefsache1'), 200); assert.equal(await seite(chef), 200); assert.equal(await stand(chef, '/tulpe'), 200); assert.equal(await stand(chef, ''), 200);
+  assert.equal(await hin(chef, M, 'chefsache1'), 200); assert.equal(await seite(chef), 200); assert.equal(await stand(chef, '/tulpe'), 200);
   const amPult = handy(); assert.equal(await rein(amPult, M, 'chefsache1', '/tulpe'), 200); assert.equal(await seite(amPult), 200);
   assert.equal(await rein(handy(), 'tim@beispiel.de', 'tulpengelb', '/tulpe'), 200);
   // Passwort vergessen
   const n = mails.length; assert.equal((await handy()('/api/admin/vergessen', { seite: 'admin', mail: 'tim@beispiel.de' })).status, 200);
   assert.equal((await handy()('/api/admin/vergessen', { seite: 'admin', mail: M })).status, 200); await warten(n + 1);
-  const t = klartext(mails[n]); assert.match(mails[n], /^To: <?chef@beispiel\.de>?/m); assert.match(t, /https:\/\/silvester\.beispiel\.de\/admin/);
+  const t = klartext(mails[n]); assert.match(mails[n], /^To: <?chef@beispiel\.de>?/m); assert.match(t, /https:\/\/musik\.beispiel\.de\/admin/);
   const passwort = /^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}\r?$/m.exec(t)[0].trim(), neu = handy();
   assert.equal(await seite(chef), 200); assert.equal(await hin(neu, M, passwort), 200); assert.equal(await seite(neu), 200); assert.equal(await seite(chef), 401); assert.equal(await hin(handy(), M, 'chefsache1'), 401);
   // ändern, Notschlüssel, abmelden

@@ -11,18 +11,16 @@ export let hauptadresse = '', basis = '';
 export let hauptHost = '';
 export function setzeHauptadresse(t) {
   hauptadresse = mitHttps(t);
-  [, hauptHost = '', basis = ''] = /^https:\/\/([a-z0-9-]+\.([a-z0-9-]+(?:\.[a-z0-9-]+)+))$/.exec(hauptadresse) || []; // silvester.knauff.info -> knauff.info
+  [, hauptHost = '', basis = ''] = /^https:\/\/([a-z0-9-]+\.([a-z0-9-]+(?:\.[a-z0-9-]+)+))$/.exec(hauptadresse) || []; // musik.knauff.info -> knauff.info
 }
 setzeHauptadresse(process.env.ADRESSE || '');
 const fehlt = Object.entries({ PROXY_URL: PROXY, PROXY_EMAIL: EMAIL, PROXY_KENNWORT: KENNWORT }).filter(([, w]) => !w).map(([n]) => n);
 // Der Testserver bekommt keine: Der Eintrag nach dem Vorbild der Hauptadresse würde auf den Produktivserver zeigen.
 export const hindernis = () => process.env.APP_ENV === 'test' ? 'Das ist der Testserver, hier liegen neue Veranstaltungen hinter seiner Adresse. Eigene Subdomains gibt es auf dem Produktivserver.'
-  : !basis ? 'Für eigene Subdomains fehlt in der Deploy-Automatik beim Produktivserver die richtige ADRESSE, zum Beispiel https://music.knauff.info.'
+  : !basis ? 'Für eigene Subdomains fehlt in der Deploy-Automatik beim Produktivserver die richtige ADRESSE, zum Beispiel https://musik.knauff.info.'
   : fehlt.length ? `Für eigene Subdomains fehlt in der Deploy-Automatik beim Produktivserver noch ${fehlt.join(', ')}.` : '';
 export const eingerichtet = () => !hindernis();
 export const adresseFuer = (kennung) => `${kennung}.${basis}`;
-// Silvester lag zuerst auf der Hauptadresse. Zieht die um, etwa nach music.knauff.info, bleibt silvester.knauff.info seine eigene Adresse.
-export const adresseDerErsten = (kennung) => basis && hauptHost !== adresseFuer(kennung) ? adresseFuer(kennung) : '';
 
 const namen = new Resolver({ timeout: 3000, tries: 2 });
 if (process.env.DNS_SERVER) namen.setServers([process.env.DNS_SERVER]);
