@@ -5,7 +5,7 @@ import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import qrcode from 'qrcode-generator';
 import { veranstaltungen } from './veranstaltungen.js';
-import { VORSCHLAEGE, deezer, schluessel, suchen, ausSuche, nachschlagen, deezerLink } from './musik.js';
+import { VORSCHLAEGE, deezer, schluessel, suchen, ausSuche, nachschlagen, appleProbe, deezerLink } from './musik.js';
 import * as spotify from './spotify.js';
 import * as subdomain from './subdomain.js';
 import * as mail from './mail.js';
@@ -209,19 +209,25 @@ async function djSuche(q) {
   const { lieder, namen } = beiSpotify ? await spotify.suchen(ablage, q) : { lieder: await suchen(q), namen: [] };
   return { quelle: beiSpotify ? 'spotify' : 'deezer', lieder, woerter: vervollstaendigen(q, lieder, namen) };
 }
-// Hörprobe von Deezer (30 Sekunden), egal womit gespielt wird: Spotify kann nur auf einem Gerät zugleich spielen. Die Adresse gilt nur kurz.
+// Hörprobe (30 Sekunden) von Deezer, sonst von Apple, egal womit gespielt wird: Spotify kann nur auf einem Gerät zugleich spielen. Die Adresse gilt nur kurz.
+const probenlied = (d) => d.get('id') ? db.prepare('SELECT id, titel, interpret, deezer FROM song WHERE id = ?').get(Number(d.get('id'))) : d.get('spotify') ? spotify.ausSuche(d.get('spotify')) : ausSuche(d.get('deezer'));
+const probenquelle = new Map(); // Lied -> Link zu Apple, wenn die letzte Hörprobe von dort kam
 async function hoerprobe(d) {
-  const s = d.get('id') ? db.prepare('SELECT id, titel, interpret, deezer FROM song WHERE id = ?').get(Number(d.get('id'))) : d.get('spotify') ? spotify.ausSuche(d.get('spotify')) : ausSuche(d.get('deezer'));
+  const s = probenlied(d);
   if (!s) throw new Fehler(404, 'Dieses Lied steht nicht mehr auf der Liste.');
-  const probe = async (nr) => nr && /^\d+$/.test(nr) ? (await deezer('/track/' + nr)).preview : '';
-  let url = await probe(s.deezer).catch(() => '');
-  if (!url) {
+  const probe = async (nr) => { const url = nr && /^\d+$/.test(nr) ? (await deezer('/track/' + nr)).preview : ''; return url && new URL(url).protocol === 'https:' ? url : ''; };
+  const wer = schluessel(s.titel, s.interpret); let url = await probe(s.deezer).catch(() => ''), gestoert = null;
+  if (!url) try {
     const t = await nachschlagen(s.titel, s.interpret);
     if (t?.deezer && t.deezer !== s.deezer) url = await probe(t.deezer);
     if (url && s.id && !s.deezer) db.prepare('UPDATE song SET deezer = ? WHERE id = ? AND deezer IS NULL').run(t.deezer, s.id);
-  }
-  if (!url || new URL(url).protocol !== 'https:') throw new Fehler(404, 'Zu diesem Lied gibt es keine Hörprobe.');
-  return url;
+  } catch (e) { gestoert = e; }
+  probenquelle.delete(wer);
+  if (url) return url;
+  const apple = await appleProbe(s.titel, s.interpret).catch((e) => { gestoert = e; });
+  if (apple) { probenquelle.set(wer, apple.link); if (probenquelle.size > 500) probenquelle.delete(probenquelle.keys().next().value); return apple.url; }
+  if (gestoert) throw gestoert;
+  throw new Fehler(404, 'Zu diesem Lied gibt es keine Hörprobe.');
 }
 function trefferLesen(d) {
   const t = d.spotify ? spotify.ausSuche(d.spotify) : ausSuche(d.deezer);
@@ -579,6 +585,10 @@ async function bearbeiten(req, res, url, weg) {
       try { ziel = await hoerprobe(url.searchParams); } catch (e) { if (e instanceof Fehler) throw e; console.warn('Hörprobe:', e.message); throw new Fehler(502, 'Die Hörprobe klappt gerade nicht.'); }
       res.writeHead(302, { location: ziel, 'cache-control': 'no-store' }); return res.end();
     }
+    if (weg === '/api/admin/probenquelle') { // null: von Deezer
+      if (!istDj(req)) throw new Fehler(401, 'Bitte anmelden.');
+      const s = probenlied(url.searchParams); return antwort(res, { apple: s ? probenquelle.get(schluessel(s.titel, s.interpret)) ?? null : null });
+    }
     if (weg === '/api/admin/suche') {
       if (!istDj(req)) throw new Fehler(401, 'Bitte anmelden.');
       const q = text(url.searchParams.get('q'), 80);
@@ -743,7 +753,7 @@ export const server = createServer((req, res) => {
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('x-frame-options', 'SAMEORIGIN');
   res.setHeader('referrer-policy', 'same-origin');
-  res.setHeader('content-security-policy', "default-src 'self'; media-src 'self' https://*.dzcdn.net; img-src 'self' blob: https://*.dzcdn.net https://*.mzstatic.com https://*.scdn.co; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
+  res.setHeader('content-security-policy', "default-src 'self'; media-src 'self' https://*.dzcdn.net https://*.itunes.apple.com; img-src 'self' blob: https://*.dzcdn.net https://*.mzstatic.com https://*.scdn.co; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
   const url = new URL(req.url.replace(/^\/+/, '/'), 'http://x'), { kennung, weg, wurzel } = feste.zuordnen(hostVon(req), url.pathname);
   feste.in(kennung, () => bearbeiten(req, res, url, weg), wurzel).catch((e) => {
     if (!e.status) console.error(e);

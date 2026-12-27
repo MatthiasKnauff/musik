@@ -42,8 +42,9 @@ async function deezerSuche(q) {
   return j.data.map((t) => ({ titel: t.title, interpret: t.artist.name, deezer: String(t.id), cover: t.album?.cover_medium || null }));
 }
 
+const appleSuche = (q) => json(`${APPLE}/search?entity=song&country=DE&limit=15&term=${encodeURIComponent(q)}`);
 async function apple(q) {
-  const j = await json(`${APPLE}/search?entity=song&country=DE&limit=15&term=${encodeURIComponent(q)}`);
+  const j = await appleSuche(q);
   return j.results.map((t) => ({ titel: t.trackName, interpret: t.artistName, deezer: null, cover: t.artworkUrl100 || null }));
 }
 
@@ -58,6 +59,18 @@ export async function suchen(q) {
   for (const t of treffer) if (t.deezer) { bekannt.set(t.deezer, t); kappen(bekannt, 5000); }
   zwischen.set(wort, treffer); kappen(zwischen, 500);
   return treffer;
+}
+
+// Hörprobe von Apple, wenn Deezer keine hat. Apple erlaubt etwa 20 Abrufe in der Minute, deshalb der Zwischenspeicher, und verlangt den Hinweis samt Link zum Lied.
+const appleProben = new Map(), vonApple = (url) => { try { const u = new URL(url); return u.protocol === 'https:' && u.hostname.endsWith('.apple.com') ? u.href : ''; } catch { return ''; } };
+export async function appleProbe(titel, interpret) {
+  const s = schluessel(titel, interpret), da = appleProben.get(s), [name, wer] = s.split('|');
+  if (da?.bis > Date.now()) return da.probe;
+  const treffer = (await appleSuche(`${titel} ${interpret}`)).results.filter((t) => t.trackName && t.artistName && vonApple(t.previewUrl)).map((t) => [t, ...schluessel(t.trackName, t.artistName).split('|')]);
+  const t = (treffer.find(([, a, b]) => a === name && b === wer) || treffer.find(([, a, b]) => a === name && b && wer && (b.includes(wer) || wer.includes(b))))?.[0];
+  const probe = t ? { url: vonApple(t.previewUrl), link: vonApple(t.trackViewUrl) } : null;
+  appleProben.set(s, { probe, bis: Date.now() + 3600000 }); kappen(appleProben, 1000);
+  return probe;
 }
 
 export const ausSuche = (nummer) => bekannt.get(String(nummer));
