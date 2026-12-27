@@ -23,3 +23,4 @@ input[type=text],input[type=email],input[type=password],input[type=search]{width
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .schalter{display:flex;align-items:center;gap:12px;min-height:44px;font-weight:700}
 .schalter input{width:24px;height:24px;flex:none;accent-color:var(--gruen)}
+.vermerk{display:flex;align-items:center;justify-content:center;gap:5px;padding:8px 20px calc(8px + env(safe-area-inset-bottom));font-size:11px;line-height:1;opacity:.75}.vermerk svg{height:11px}

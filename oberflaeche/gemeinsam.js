@@ -23,3 +23,8 @@ export function feuerwerk(x, y, r, farbe, n = 16, w = 9, klasse = 'rakete') {
   }
   return `<g class="${klasse}" style="animation-delay:-${(x % 7) / 2}s"><path d="${d}" fill="none" stroke="${farbe}" stroke-width="${w}" stroke-linecap="round"/><g fill="${farbe}">${p}</g></g>`;
 }
+
+// Vermerk am Ende jeder Seite, auf dem Beamer in der Ecke. Das M nimmt die Schriftfarbe an, so passt er auf hellen und dunklen Grund.
+const vermerk = document.createElement('footer'); vermerk.className = 'vermerk';
+vermerk.innerHTML = `<svg aria-hidden="true" viewBox="0 -112 1664 912"><path fill="currentColor" d="M0 0L276 309A242 242 0 0 0 524 309L800 0V800H0Z"/><path fill="#c8553d" d="M864 0H1664L1216 400L1664 800H864Z"/><circle cx="400" cy="100" r="135" fill="none" stroke="currentColor" stroke-width="120"/><circle cx="400" cy="100" r="60" fill="#c8553d"/></svg>© ${new Date().getFullYear()} Matthias Knauff`;
+document.body.append(vermerk);

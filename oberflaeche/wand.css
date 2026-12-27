@@ -71,3 +71,4 @@ h1{font-size:var(--h1,92px);white-space:nowrap}
 .ecke img{display:block}
 .offline{position:absolute;left:24px;top:16px;padding:6px 16px;border-radius:16px;background:#000a;font-size:24px}
 .spalte>*{flex:none}
+.vermerk{position:fixed;left:.8vw;bottom:.5vh;padding:0;color:#fff;font-size:max(8px,.75vw);text-shadow:0 0 3px #000}.vermerk svg{height:1em}
