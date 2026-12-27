@@ -26,7 +26,7 @@ const db = { prepare: (q) => ablage.db.prepare(q), exec: (q) => ablage.db.exec(q
 if (!process.env.ADRESSE) subdomain.setzeHauptadresse(haupt.lesen('hauptadresse', ''));
 if (!haupt.lesen('geheim')) haupt.merken('geheim', randomBytes(32).toString('hex'));
 
-const VORGABE = { modus: 'wechsel', takt: 30, wuensche: true, fotos: true, freigabe: false, dienst: 'deezer', geraet: null, automatik: true, wiederholen: 'aus', blenden: true, beamergroesse: 100, handygroesse: 100, thema: 'feuerwerk', handyfarbe: 'auto', countdown: true, countdownab: '23:45', countdownzwischen: true, countdownmal: 2, countdownlied: null };
+const VORGABE = { modus: 'wechsel', takt: 30, wuensche: true, fotos: true, freigabe: false, dienst: 'deezer', geraet: null, automatik: true, wiederholen: 'aus', blenden: true, beamergroesse: 100, handygroesse: 100, thema: 'feuerwerk', handyfarbe: 'auto', countdown: true, countdownab: '23:45', ansichtenaus: [], countdownzwischen: true, countdownmal: 2, countdownlied: null };
 const einstellungen = () => ({ ...VORGABE, ...lesen('party', {}) });
 
 class Fehler extends Error { constructor(status, text) { super(text); this.status = status; } }
@@ -340,12 +340,14 @@ function adminStand(req) {
   };
 }
 
+const ANSICHTEN = ['liste', 'top3', 'grossunten', 'grossrechts', 'polaroidunten', 'polaroidrechts', 'vieleunten', 'vielerechts'];
 const PRUEFEN = {
   modus: (w) => ['wechsel', 'liste', 'fotos', 'countdown'].includes(w), takt: (w) => [15, 30, 60, 120].includes(w),
   wuensche: (w) => typeof w === 'boolean', automatik: (w) => typeof w === 'boolean', wiederholen: (w) => ['aus', 'alle', 'gemischt'].includes(w), blenden: (w) => typeof w === 'boolean', fotos: (w) => typeof w === 'boolean', dienst: (w) => ['deezer', 'spotify'].includes(w),
   geraet: (w) => w === null || (typeof w?.id === 'string' && typeof w?.name === 'string' && w.id.length < 200 && w.name.length < 200), freigabe: (w) => typeof w === 'boolean',
   beamergroesse: (w) => Number.isInteger(w) && w >= 70 && w <= 130, handygroesse: (w) => Number.isInteger(w) && w >= 80 && w <= 140,
   thema: (w) => THEMEN.some((t) => t.id === w), handyfarbe: (w) => ['auto', 'hell', 'dunkel'].includes(w),
+  ansichtenaus: (w) => Array.isArray(w) && new Set(w).size === w.length && w.every((n) => ANSICHTEN.includes(n)),
   countdown: (w) => typeof w === 'boolean', countdownab: (w) => /^([01]\d|2[0-3]):[0-5]\d$/.test(w), countdownzwischen: (w) => typeof w === 'boolean', countdownmal: (w) => [1, 2, 5, 10, 15, 30].includes(w),
 };
 const KUERZESTES = 10000;
@@ -582,7 +584,7 @@ async function bearbeiten(req, res, url, weg) {
     if (weg === '/api/wand') {
       const p = einstellungen(), songs = rangliste(), laeuft = mitStatus('laeuft')[0] || null, gleich = alsNaechstes(3);
       coverTauschen([laeuft, ...gleich, ...songs.slice(0, 11)].filter(Boolean)).catch((e) => console.warn('Cover:', e.message));
-      return antwort(res, { version: VERSION, modus: p.modus, takt: p.takt, countdownAn: countdownAn(), countdownAb: countdownAb(), countdownMal: p.countdownzwischen ? p.countdownmal : 0, groesse: p.beamergroesse, thema: p.thema, jetzt: Date.now(), name: feste.eintrag(ablage.kennung).name, mitternacht: mitternacht(), adresse: eigeneAdresse(req).replace(/^https?:\/\//, ''), adresseZeigen: feste.eintrag(ablage.kennung).adresseZeigen === true, songs: songs.slice(0, 11), stimmen: songs.reduce((n, s) => n + s.stimmen, 0), laeuft, gleich, fotos: fotos(60) });
+      return antwort(res, { version: VERSION, modus: p.modus, takt: p.takt, ansichtenAus: p.ansichtenaus, countdownAn: countdownAn(), countdownAb: countdownAb(), countdownMal: p.countdownzwischen ? p.countdownmal : 0, groesse: p.beamergroesse, thema: p.thema, jetzt: Date.now(), name: feste.eintrag(ablage.kennung).name, mitternacht: mitternacht(), adresse: eigeneAdresse(req).replace(/^https?:\/\//, ''), adresseZeigen: feste.eintrag(ablage.kennung).adresseZeigen === true, songs: songs.slice(0, 11), stimmen: songs.reduce((n, s) => n + s.stimmen, 0), laeuft, gleich, fotos: fotos(60) });
     }
     if (weg === '/api/admin/stand') {
       const mitMail = djs(feste.eintrag(ablage.kennung)).length + admins().length > 0;

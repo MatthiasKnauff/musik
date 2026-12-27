@@ -59,6 +59,7 @@ Hell, Dunkel oder „Wie das Handy des Gasts“ gilt für die Handyseite aller G
 ## Regeln
 
 Eine Stimme je Lied und Handy (Kennung im Cookie), kein Gesamtlimit. Fotos erscheinen sofort, außer die Freigabe ist eingeschaltet.
+Partyfotos zeigt der Beamer in sechs Ansichten, die sich abwechseln. Im Reiter „Beamer“ der DJ-Seite lässt sich jede einzeln abschalten, ebenso Wunschliste und Top 3.
 Liegt eine Veranstaltung auf dem 31.12., übernimmt der Countdown ab 23:45 Uhr die Wand, vorher erscheint er im Wechsel alle zwei Minuten. Beides stellt der DJ im Reiter „Beamer“ ein, ebenso ein Lied, das beim Ablauf spielt.
 
 Prüfen: `npm ci && npm test`

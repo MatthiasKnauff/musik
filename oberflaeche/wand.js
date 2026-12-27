@@ -87,6 +87,96 @@ const gleich = () => d.gleich.length ? `<div class="kasten gleich">Gleich läuft
 const qrBreite = () => d.gleich.length ? 330 : 377; // macht rechts Platz für „Gleich läuft“
 const stimmen = (n) => `${n} ${n === 1 ? 'Stimme' : 'Stimmen'}`;
 
+const masse = new Map(), gemessen = new Set(), adr = (p) => `${WURZEL}/fotos/${p.id}.jpg`;
+function mass(p) { // Breite durch Höhe. Bis das Foto geladen ist, gilt das übliche Hochformat vom Handy
+  if (!masse.has(p.id)) {
+    masse.set(p.id, .75); const b = new Image();
+    b.onload = () => { masse.set(p.id, b.naturalWidth / b.naturalHeight); fertig(); }; b.onerror = () => fertig(); b.src = adr(p);
+    const fertig = () => { gemessen.add(p.id); if (art === 'foto' && ungemessen && fotoReihe.slice(0, 10).every((f) => gemessen.has(f.id))) { aussuchen(); zeigen(false); } };
+  }
+  return masse.get(p.id);
+}
+const wer = (p) => `${p.name ? `von ${esc(p.name)}, ` : ''}${uhrzeit(p.zeit)} Uhr`, bild = (p) => `<img src="${adr(p)}" alt="" decoding="sync">`;
+const tapete = () => `<svg class="grund" aria-hidden="true" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMax slice"><circle cx="260" cy="1000" r="620" fill="${t.fotokreis}"/>${t.figuren ? figur(t, 0, 1050, 110, 62) + figur(t, 1, 1868, 380, 52) + figur(t, 2, 46, 560, 44) : ''}</svg>${oben()}${fallend(t)}`;
+const musik = () => { const g = d.gleich[0]; return `${d.laeuft ? `<div><small>Läuft gerade</small><strong class="zwei">${esc(d.laeuft.titel)}, ${esc(d.laeuft.interpret)}</strong></div>` : ''}${g ? `<div><small>Gleich läuft</small><strong class="zwei">${esc(g.titel)}, ${esc(g.interpret)}</strong></div>` : ''}`; };
+// Welche Fotos als Nächstes zusammen eine Fläche füllen: das vorderste immer, dazu die passenden aus den folgenden.
+function auswahl(w, h) {
+  const [erstes, ...rest] = fotoReihe.slice(0, 7), ziel = w / h; let gut = [erstes], wert = Infinity;
+  for (let m = 0; m < 1 << rest.length; m++) {
+    const f = [erstes, ...rest.filter((_, i) => m >> i & 1)]; if (f.length > 4) continue;
+    const s = f.reduce((n, p) => n + mass(p), 0), v = Math.abs(Math.log(s / ziel)) + rest.reduce((n, _, i) => n + (m >> i & 1 ? i * .004 : 0), 0);
+    if (v < wert) { wert = v; gut = f; }
+  }
+  return gut;
+}
+const inschrift = (p, gr = 46) => `<div class="von">${p.text && gr ? `<span class="gross kurz" style="font-size:${gr}px">${esc(p.text)}</span>` : ''}<span class="kurz">${gr || !p.name ? wer(p) : `von ${esc(p.name)}`}</span></div>`; // auf den kleinen Fotos ist nur Platz für den Namen
+function zeile(f, w, h) {
+  const s = f.reduce((n, p) => n + mass(p), 0), voll = s > w / h * .78;
+  return `<div class="reihe" style="width:${w}px;height:${h}px;align-items:center;gap:10px">${f.map((p) => { const ph = h - 80; return `<div class="hoch" style="${voll ? `flex:${mass(p)} 1 0;height:100%` : `width:${Math.round(ph * mass(p))}px;height:${ph}px;outline:14px solid #fff`}">${bild(p)}${inschrift(p)}</div>`; }).join('')}</div>`;
+}
+const unterm = (h) => `<div class="leiste" style="height:${h}px"><div class="qr" style="padding:14px">${qr(h - 60)}</div><div class="gross" style="flex:none;font-size:52px">Scannen und<br>mitmachen</div>${musik()}</div>`;
+const abzug = (p, w, dreh, y) => `<div class="polaroid" style="position:relative;top:${y}px;flex:none;width:${Math.round(w) + 36}px;padding:18px 18px 14px;transform:rotate(${dreh}deg)"><img src="${adr(p)}" alt="" style="aspect-ratio:${mass(p)}"><div style="flex-direction:column;gap:0;align-items:flex-start;font-size:26px">${p.text ? `<span class="gross kurz" style="max-width:100%;font-size:38px">${esc(p.text)}</span>` : ''}<span class="kurz">${wer(p)}</span></div></div>`;
+const kachel = (p, x, y, w, h, gross) => `<div class="hoch" style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px">${bild(p)}${inschrift(p, gross ? 52 : 0)}</div>`;
+// Partyfotos in sechs Ansichten, die der Reihe nach durchlaufen, abwechselnd mit QR-Code unten und rechts.
+const FOTO = {
+  // 1: große Fotos bis an den Rand, a mit QR unten, r mit QR rechts
+  a(f) {
+    const h = H - 236;
+    return `<div class="petrol bild">${tapete()}${zeile(f, B, h)}${unterm(236)}</div>`;
+  },
+  r(f) {
+    const w = B - 624;
+    return `<div class="petrol bild">${tapete()}${zeile(f, w, H)}<div class="rechts spalte">${karte(qrBreite(), 'Dein Foto hier zeigen')}${d.laeuft ? lied(d.laeuft) : ''}${gleich()}</div></div>`;
+  },
+  // 2: Abzüge hochkant, p mit QR unten, b mit QR rechts
+  p(f) {
+    const h = H - 236, ph = Math.min(h - 210, (B - 200 - 70 * f.length) / f.reduce((n, p) => n + mass(p), 0));
+    return `<div class="petrol bild">${tapete()}<div class="reihe" style="height:${h}px;gap:44px;align-items:center">${f.map((p, i) => abzug(p, ph * mass(p), [-3, 2, -2, 3][i], [10, -8, 14, -4][i])).join('')}</div>${unterm(236)}</div>`;
+  },
+  b(f) {
+    const w = B - 624, ph = Math.min(H - 300, (w - 60 - 80 * f.length) / f.reduce((n, p) => n + mass(p), 0));
+    return `<div class="petrol bild">${tapete()}<div class="reihe" style="left:24px;width:${w}px;height:${H}px;gap:30px;align-items:center">${f.map((p, i) => abzug(p, ph * mass(p), [-3, 2, -2][i], [-24, 30, -10][i])).join('')}</div>
+      <div class="rechts spalte">${karte(qrBreite(), 'Dein Foto hier zeigen')}${d.laeuft ? lied(d.laeuft) : ''}${gleich()}</div></div>`;
+  },
+  // 3: eins groß, viele klein. m mit QR unten, c mit QR rechts
+  m(f) {
+    const h = H - 236, g = f.length % 2 ? 1 : 2, n = (f.length - g) / 2; if (n < 1) return FOTO.a(f); // inzwischen wurde eins ausgeblendet
+    const w = summe(f.slice(0, g)) * h + 10 * g, kb = (B - w - 10 * (n - 1)) / n, kh = h / 2 - 5;
+    return `<div class="petrol bild">${tapete()}${f.slice(0, g).map((p, i) => kachel(p, i * (mass(f[0]) * h + 10), 0, h * mass(p), h, 1)).join('')}${f.slice(g).map((p, i) => kachel(p, w + (i % n) * (kb + 10), Math.floor(i / n) * (kh + 10), kb, kh)).join('')}${unterm(236)}</div>`;
+  },
+  // Das neueste groß in voller Höhe, zwei weitere daneben, rechts die Spalte.
+  c(f) {
+    const [p, ...k] = f, w = Math.min(B * .5, H * mass(p)), kb = Math.round((H - 10) / 2 * .75);
+    return `<div class="petrol bild">${tapete()}<div class="hoch" style="position:absolute;left:0;top:0;width:${w}px;height:${H}px">${bild(p)}<div class="von"><span class="gross kurz" style="font-size:60px">${esc(p.text)}</span><span class="kurz" style="font-size:34px">${wer(p)}</span></div></div>
+      ${k.map((p, i) => `<div class="hoch" style="position:absolute;left:${w + 10}px;top:${i * (H / 2 + 5)}px;width:${kb}px;height:${H / 2 - 5}px">${bild(p)}<div class="von"><span class="kurz">${wer(p)}</span></div></div>`).join('')}
+      <div class="rechts spalte" style="width:${Math.min(560, B - w - kb - 100)}px;right:${Math.max(40, (B - w - 10 - kb - 560) / 2)}px">${karte(qrBreite(), 'Dein Foto hier zeigen')}${d.laeuft ? lied(d.laeuft) : ''}${gleich()}</div></div>`;
+  },
+};
+const FOLGE = { a: 'grossunten', b: 'polaroidrechts', m: 'vieleunten', r: 'grossrechts', p: 'polaroidunten', c: 'vielerechts' };
+let ansicht = '', folge = 'c', ungemessen = false;
+const gezeigt = () => fotoReihe.slice(0, Math.max(1, schon)), an = (name) => !(d.ansichtenAus || []).includes(name); // der DJ kann jede Ansicht abschalten
+const summe = (f) => f.reduce((n, p) => n + mass(p), 0);
+// Eins oder zwei groß, daneben zwei Reihen kleine. Nur Hochkantfotos, und nur wenn genug da sind.
+function kachelwand() {
+  const h = H - 236, hoch = fotoReihe.filter((p) => mass(p) < 1);
+  for (const g of [1, 2]) {
+    const n = Math.round((B - summe(hoch.slice(0, g)) * h) / (h / 2 * .75));
+    if (n > 0 && hoch.length >= g + 2 * n) return hoch.slice(0, g + 2 * n);
+  }
+  return null;
+}
+// Welche Fotos eine Ansicht zeigen würde, null heißt: dafür sind es zu wenige passende.
+const WAHL = {
+  a: () => auswahl(B, H - 236), r: () => auswahl(B - 624, H), p: () => auswahl(B * .86, (H - 236) * .72), b: () => auswahl((B - 624) * .84, H * .6).slice(0, 3), m: kachelwand,
+  c: () => { const f = fotoReihe.filter((p) => mass(p) < 1).slice(0, 3); return f.length > 2 ? f : null; },
+};
+// Stellt die Fotos für die nächste Ansicht in der Reihe nach vorn.
+function aussuchen() {
+  const alle = Object.keys(FOLGE), ab = alle.indexOf(folge) + 1, erlaubt = [...alle.slice(ab), ...alle.slice(0, ab)].filter((k) => an(FOLGE[k])); let f = null;
+  for (const k of erlaubt.length ? erlaubt : ['a']) if (f = WAHL[k]()) { ansicht = k; break; }
+  if (!f) { ansicht = folge === 'a' ? 'r' : 'a'; f = WAHL[ansicht](); } // eingeschaltet ist nur, was mehr Fotos braucht
+  fotoReihe = [...f, ...fotoReihe.filter((p) => !f.includes(p))]; schon = f.length; ungemessen = fotoReihe.slice(0, 10).some((p) => !gemessen.has(p.id));
+}
 const BILD = {
   liste() {
     const max = d.songs[0]?.stimmen || 1;
@@ -94,18 +184,7 @@ const BILD = {
     return `<div class="nacht bild">${grund(1500, 260, (t.figuren ? figur(t, 0, 1225, 110, 56) : feuerwerk(1180, 100, 74, '#ff7d6e', 12, 7)) + unten(), hinten())}<div class="liste"><div class="kopf"><h1>Eure Wunschliste</h1>${d.stimmen ? stimmen(d.stimmen) : ''}</div>${zeilen || '<p class="gross" style="font-size:64px;margin:120px 0 0">Noch ist alles offen.<br>Wer wünscht sich das erste Lied?</p>'}</div>
       <div class="rechts spalte">${karte(qrBreite(), 'Song wünschen,<br>Foto zeigen')}${d.laeuft ? lied(d.laeuft) : ''}${gleich()}</div></div>`;
   },
-  fotowand() {
-    const g = d.gleich[0], f = fotoReihe.slice(0, 3), x = B / 1920, m = (H - 1080) / 2, ort = [[90 * x, 52, 920 * x, 576 + 2 * m, -2], [1090 * x, 56, 420 * x, 280 + m, 3], [1410 * x, 344 + m, 420 * x, 280 + m, -3]];
-    return `<div class="petrol bild"><svg class="grund" aria-hidden="true" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMax slice"><circle cx="260" cy="1000" r="620" fill="${t.fotokreis}"/>${t.figuren ? figur(t, 0, 1050, 110, 62) + figur(t, 1, 1868, 380, 52) + figur(t, 2, 46, 560, 44) : `<g fill="none" stroke-width="22" stroke-linecap="round"><path stroke="#ff8a7c" d="M1180 -20C1240 60 1140 100 1210 170"/><path stroke="#ffd66b" d="M1880 380C1800 420 1900 480 1820 540S1890 640 1830 700"/><path stroke="#7fe0cf" d="M30 40C110 70 60 150 20 190"/></g>`}</svg>${oben()}${fallend(t)}
-      ${f.map((p, i) => { const [x, y, b, h, w] = ort[i]; return `<div class="polaroid" style="left:${x}px;top:${y}px;width:${b}px;transform:rotate(${w}deg);${i ? 'padding:18px 18px 14px' : ''}"><img src="${WURZEL}/fotos/${p.id}.jpg" style="height:${h}px" alt=""><div>${i ? '' : `<span class="gross kurz">${esc(p.text)}</span>`}<span class="kurz">${p.name ? `von ${esc(p.name)}, ` : ''}${uhrzeit(p.zeit)} Uhr</span></div></div>`; }).join('')}
-      <div class="leiste"><div class="qr">${qr(adresse() ? 200 : 232)}${adresse()}</div><div class="gross" style="flex:none;font-size:56px">Scannen und<br>mitmachen</div>${d.laeuft || g ? `<div>${d.laeuft ? `<small>Läuft gerade</small><strong class="${g ? 'kurz' : 'zwei'}">${esc(d.laeuft.titel)}, ${esc(d.laeuft.interpret)}</strong>` : ''}${g ? `<small>Gleich läuft</small><strong class="${d.laeuft ? 'kurz' : 'zwei'}">${esc(g.titel)}, ${esc(g.interpret)}</strong>` : ''}</div>` : ''}${d.songs[0] ? `<div><small style="color:${t.f[0]}">Platz 1 der Wunschliste</small><strong class="zwei">${esc(d.songs[0].titel)}, ${esc(d.songs[0].interpret)}</strong></div>` : ''}</div></div>`;
-  },
-  foto() {
-    const p = fotoReihe[0], g = d.gleich[0];
-    return `<div class="bild" style="background:${t.tief}"><img src="${WURZEL}/fotos/${p.id}.jpg" alt="" style="position:absolute;left:-40px;top:-40px;width:${B - 400}px;height:${H + 80}px;object-fit:cover;filter:blur(28px) brightness(.6)"><img src="${WURZEL}/fotos/${p.id}.jpg" alt="" style="position:absolute;left:0;top:0;width:${B - 480}px;height:${H}px;object-fit:contain">
-      <div class="petrol spalte" style="position:absolute;right:0;top:0;width:480px;height:${H}px;padding:56px 40px 48px;display:flex;flex-direction:column;gap:20px;justify-content:space-between"><div>${p.text ? `<div class="gross" style="font-size:${g ? 48 : 60}px;line-height:1.05;overflow-wrap:anywhere;margin-bottom:14px">${esc(p.text)}</div>` : ''}<div style="font-size:34px;font-weight:700">${p.name ? `von ${esc(p.name)}, ` : ''}${uhrzeit(p.zeit)} Uhr</div></div>
-      ${d.laeuft ? `<div style="font-size:30px;font-weight:700"><div style="font-size:28px;color:${t.f[0]}">Läuft gerade</div><div class="${g ? 'kurz' : 'zwei'}" style="font-size:40px;font-weight:800;line-height:1.15">${esc(d.laeuft.titel)}</div><div class="kurz">${esc(d.laeuft.interpret)}</div></div>` : ''}${g ? `<div class="gleich" style="font-size:30px;font-weight:700"><div style="font-size:28px;color:${t.f[0]}">Gleich läuft</div><div class="kurz">${esc(g.titel)}, ${esc(g.interpret)}</div></div>` : ''}${karte(g ? 310 : 330, 'Dein Foto hier zeigen')}</div></div>`;
-  },
+  foto: () => FOTO[ansicht](gezeigt()),
   top3() {
     const m = H - 1080, h = [[540 + m, 310], [400 + m * 0.6, 280], [300 + m * 0.23, 265]].map((x) => Math.round(Math.max(...x)));
     return `<div class="nacht bild">${grund(700, 420, (t.figuren ? figur(t, 1, 180, 300, 90) + figur(t, 2, 1200, 270, 90) + unten() : feuerwerk(180, 330, 96, '#ff7d6e') + feuerwerk(1235, 300, 96, '#7fe0cf')), hinten())}<h1 style="position:absolute;left:72px;top:52px">Die Top 3 des Abends</h1>
@@ -133,8 +212,10 @@ function sonderbild() {
 function reihe() {
   const mitFoto = fotoReihe.length > 0;
   if (d.modus === 'liste' || !mitFoto && d.modus === 'fotos') return ['liste'];
-  if (d.modus === 'fotos') return fotoReihe.length > 1 ? ['fotowand', 'foto'] : ['foto'];
-  return ['liste', ...(mitFoto ? [fotoReihe.length > 1 ? 'fotowand' : 'foto'] : []), ...(d.songs.length > 2 ? ['top3'] : []), ...(fotoReihe.length > 1 ? ['foto'] : [])];
+  if (d.modus === 'fotos') return ['foto'];
+  const foto = mitFoto && Object.values(FOLGE).some(an) ? ['foto'] : [], sonst = [...(an('liste') ? ['liste'] : []), ...(an('top3') && d.songs.length > 2 ? ['top3'] : [])];
+  if (!sonst.length) return foto.length ? foto : ['liste'];
+  return sonst.flatMap((x, i) => i && fotoReihe.length < 2 ? [x] : [x, ...foto]); // ein einzelnes Foto kommt nur einmal je Runde
 }
 function zeigen(neu) {
   const html = BILD[art]() + (offline ? '<div class="offline">Keine Verbindung</div>' : '');
@@ -153,10 +234,10 @@ function weiter() {
   zwischen = Boolean(art) && zwischendurch() && Date.now() >= zwischenAb;
   if (zwischen) { art = 'countdown'; wechselAb = Date.now() + d.takt * 1000; zwischenAb = Date.now() + d.countdownMal * 60000; return zeigen(true); }
   const r = reihe(); nr = (nr + 1) % r.length;
-  if (r[nr].startsWith('foto')) { // vorn in der Reihe stehen die zuletzt gezeigten Fotos, die rücken ans Ende
-    fotoReihe.push(...fotoReihe.splice(0, schon)); schon = Math.min(r[nr] === 'foto' ? 1 : 3, fotoReihe.length);
+  if (r[nr] === 'foto') { // vorn in der Reihe stehen die zuletzt gezeigten Fotos, die rücken ans Ende
+    fotoReihe.push(...fotoReihe.splice(0, schon)); folge = ansicht || folge; aussuchen();
   }
-  const neu = art !== r[nr] || r[nr].startsWith('foto');
+  const neu = art !== r[nr] || r[nr] === 'foto';
   art = r[nr]; wechselAb = Date.now() + d.takt * 1000; zeigen(neu);
 }
 function uhr() {
@@ -189,6 +270,8 @@ async function laden() {
     bekannt = da;
     const vorn = fotoReihe.slice(0, schon).filter((f) => da.has(f.id)), rest = fotoReihe.slice(schon).filter((f) => da.has(f.id));
     schon = vorn.length; fotoReihe = [...vorn, ...frisch, ...rest]; // Neues kommt als Nächstes dran
+    for (const f of fotoReihe.slice(0, schon + 10)) mass(f);
+    if (art === 'foto' && !schon) wechselAb = 0; // alle gezeigten wurden ausgeblendet
     takt(); zeigen(false);
   } catch { offline = true; if (d) zeigen(false); }
 }

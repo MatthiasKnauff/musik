@@ -50,7 +50,7 @@ const GRIFF = '<span class="griff" aria-hidden="true"><svg width="14" height="20
 function zeichnen() {
   if (zug?.an) return; // nicht unter der Hand umbauen
   setze('#modi', MODI.filter(([w]) => s.mitternacht || w !== 'countdown').map(([w, n, u]) => `<button data-modus="${w}" aria-pressed="${s.modus === w}" class="${s.modus === w ? 'an' : ''}">${n}<small>${u}</small></button>`).join(''));
-  countdownZeichnen(); themenZeichnen();
+  ansichtenZeichnen(); countdownZeichnen(); themenZeichnen();
   setze('#fest', `${esc(s.name)}<small class="wer">Version ${esc(s.version)}</small>`);
   setze('#takte', '<b>Wechsel alle</b>' + TAKTE.map(([w, n]) => `<button data-takt="${w}" aria-pressed="${s.takt === w}" class="rand ${s.takt === w ? 'an' : ''}">${n}</button>`).join(''));
   const mitDeezer = s.dienst === 'deezer', pult = mitDeezer || s.spotify.verbunden, steht = !mitDeezer && s.pausiert;
@@ -200,6 +200,26 @@ async function suchen() {
 }
 $('#suchwort').addEventListener('input', () => { clearTimeout(suchuhr); suchuhr = setTimeout(suchen, 350); });
 $('#suchwort').addEventListener('keydown', (e) => { if (e.key === 'Enter') suchen(); });
+
+// ---- Welche Bilder im Wechsel vorkommen, jedes mit einer kleinen Skizze
+const kasten = (...k) => k.map(([x, y, b, h, art = 'f', w = 0]) => `<rect class="${art}" x="${x}" y="${y}" width="${b}" height="${h}" rx="1"${w ? ` transform="rotate(${w} ${x + b / 2} ${y + h / 2})"` : ''}/>`).join('');
+const UNTEN = [[3, 28, 6, 6, 'q'], [12, 30, 22, 2, 't']], RECHTS = [[48, 4, 12, 12, 'q'], [48, 19, 12, 5, 't'], [48, 27, 12, 5, 't']];
+const ANSICHTEN = [
+  ['liste', 'Wunschliste', [[4, 4, 30, 3], [4, 11, 24, 3], [4, 18, 18, 3], [4, 25, 12, 3], ...RECHTS]], ['top3', 'Top 3', [[4, 18, 12, 18], [18, 10, 12, 26], [32, 23, 12, 13], ...RECHTS]],
+  ['grossunten', 'Große Fotos, QR unten', [[0, 0, 20.6, 26], [21.6, 0, 20.6, 26], [43.2, 0, 20.8, 26], ...UNTEN]], ['grossrechts', 'Große Fotos, QR rechts', [[0, 0, 21, 36], [22, 0, 21, 36], ...RECHTS]],
+  ['polaroidunten', 'Polaroids, QR unten', [[5, 4, 14, 19, 'f', -4], [25, 4, 14, 19, 'f', 3], [45, 4, 14, 19, 'f', -3], ...UNTEN]], ['polaroidrechts', 'Polaroids, QR rechts', [[4, 6, 17, 24, 'f', -4], [25, 6, 17, 24, 'f', 3], ...RECHTS]],
+  ['vieleunten', 'Groß und klein, QR unten', [[0, 0, 20, 26], ...[21, 32, 43, 54].flatMap((x) => [[x, 0, 10, 12.5], [x, 13.5, 10, 12.5]]), ...UNTEN]], ['vielerechts', 'Groß und klein, QR rechts', [[0, 0, 27, 36], [28, 0, 13, 17.5], [28, 18.5, 13, 17.5], ...RECHTS]],
+];
+$('#ansichten>div').innerHTML = ANSICHTEN.map(([n, name, k]) => `<label><input type="checkbox" data-ansicht="${n}"><svg aria-hidden="true" viewBox="0 0 64 36">${kasten(...k)}</svg><span>${name}</span></label>`).join('');
+function ansichtenZeichnen() {
+  $('#ansichten').hidden = !['wechsel', 'fotos'].includes(s.modus);
+  for (const f of document.querySelectorAll('[data-ansicht]')) { f.checked = !s.ansichtenaus.includes(f.dataset.ansicht); f.parentElement.hidden = s.modus === 'fotos' && ['liste', 'top3'].includes(f.dataset.ansicht); }
+}
+$('#ansichten').addEventListener('change', async (e) => {
+  const aus = [...document.querySelectorAll('[data-ansicht]')].filter((f) => !f.checked).map((f) => f.dataset.ansicht);
+  if ([...document.querySelectorAll('[data-ansicht]')].every((f) => !f.checked || f.parentElement.hidden)) { e.target.checked = true; return melden('Eine Ansicht muss an bleiben.'); }
+  s.ansichtenaus = aus; await tun('einstellung', { ansichtenaus: aus }); $('#wand').contentWindow.postMessage('neu', location.origin);
+});
 
 // ---- Countdown: Zeit, Einblenden im Wechsel und das Lied zum Ablauf
 let cfund = [], cuhr, clauf = 0, ctext = '';

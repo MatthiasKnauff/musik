@@ -76,3 +76,6 @@ h1{font-size:var(--h1,92px);white-space:nowrap}
 .faellt{position:absolute;top:-70px;opacity:.75;will-change:transform;animation:faellt 20s linear infinite}
 @keyframes faellt{to{transform:translateY(1700px) rotate(var(--dreh))}}
 .oben{position:absolute;left:0;top:0}
+.reihe{position:absolute;left:0;top:0;width:100%;display:flex;justify-content:center}
+.hoch{position:relative;overflow:hidden}.hoch img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+.von{position:absolute;left:0;right:0;bottom:0;padding:70px 26px 18px;display:flex;flex-direction:column;font-size:28px;font-weight:700;text-shadow:0 1px 6px #000;background:linear-gradient(transparent,#000b)}.von .gross{font-size:46px}
