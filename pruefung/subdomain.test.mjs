@@ -36,7 +36,7 @@ const npm = createServer(async (req, res) => {
 });
 await new Promise((r) => npm.listen(0, r));
 
-Object.assign(process.env, { PORT: '0', DATEN: mkdtempSync(join(tmpdir(), 'silvester-')), ADMIN_KENNWORT: 'geheim', ADRESSE: 'https://silvester.beispiel.de', PROXY_URL: `http://127.0.0.1:${npm.address().port}`, PROXY_EMAIL: 'a@b.de', PROXY_KENNWORT: 'pw', DNS_SERVER: `127.0.0.1:${namen.address().port}`, DEEZER_API: 'http://127.0.0.1:1', APPLE_API: 'http://127.0.0.1:1', SPOTIFY_CLIENT_ID: 'a', SPOTIFY_CLIENT_SECRET: 'b' });
+Object.assign(process.env, { PORT: '0', DATEN: mkdtempSync(join(tmpdir(), 'silvester-')), ADMIN_KENNWORT: 'geheim', ADRESSE: 'https://silvester.beispiel.de', PROXY_URL: `127.0.0.1:${npm.address().port}`, PROXY_EMAIL: 'a@b.de', PROXY_KENNWORT: 'pw', DNS_SERVER: `127.0.0.1:${namen.address().port}`, DEEZER_API: 'http://127.0.0.1:1', APPLE_API: 'http://127.0.0.1:1', SPOTIFY_CLIENT_ID: 'a', SPOTIFY_CLIENT_SECRET: 'b' });
 const { server } = await import('../src/server.js');
 if (!server.listening) await new Promise((r) => server.once('listening', r));
 after(() => { server.close(); server.closeAllConnections(); npm.close(); npm.closeAllConnections(); namen.close(); });

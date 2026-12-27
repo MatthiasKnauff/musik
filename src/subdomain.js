@@ -2,7 +2,7 @@
 // Vorbild ist der Eintrag der Hauptadresse: gleiches Ziel, und sein Zertifikat, wenn es für alle Subdomains gilt.
 import { Resolver } from 'node:dns/promises';
 
-const PROXY = (process.env.PROXY_URL || '').replace(/\/$/, '');
+const PROXY = (process.env.PROXY_URL || '').trim().replace(/\/+$/, '').replace(/^(?!https?:\/\/)(?=.)/, 'http://'); // meist eine lokale Adresse wie 192.168.1.20:81
 const EMAIL = process.env.PROXY_EMAIL || '', KENNWORT = process.env.PROXY_KENNWORT || '';
 const HAUPT = /^https:\/\/([a-z0-9-]+\.([a-z0-9-]+(?:\.[a-z0-9-]+)+))\/?$/.exec((process.env.ADRESSE || '').toLowerCase()) || []; // silvester.knauff.info -> knauff.info
 export const basis = HAUPT[2] || '';
