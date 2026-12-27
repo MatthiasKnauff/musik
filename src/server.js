@@ -5,7 +5,7 @@ import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import qrcode from 'qrcode-generator';
 import { veranstaltungen, ERSTE } from './veranstaltungen.js';
-import { VORSCHLAEGE, schluessel, suchen, ausSuche, nachschlagen, deezerLink, deezerDauer } from './musik.js';
+import { VORSCHLAEGE, schluessel, suchen, ausSuche, nachschlagen, deezerLink } from './musik.js';
 import * as spotify from './spotify.js';
 import * as subdomain from './subdomain.js';
 import * as playlists from './playlists.js';
@@ -302,7 +302,7 @@ const VERANSTALTUNG = {
   },
 };
 
-// Deezer spielt im eingebetteten Player auf der DJ-Seite. Der Server sucht nur das Lied aus und merkt sich, was läuft.
+// Deezer spielt in einem eigenen Browserfenster. Der Server sucht nur das Lied aus und merkt sich, was läuft.
 async function deezerNummer(s) {
   if (s.deezer) return s.deezer;
   const t = await nachschlagen(s.titel, s.interpret).catch(() => null);
@@ -318,7 +318,7 @@ async function deezerSteuern(aktion, id) {
     const nummer = await deezerNummer(s); if (!nummer) continue; // bei Deezer nicht zu finden: überspringen
     ADMIN.song({ id: s.id, aktion: 'spielen' });
     if (aktion === 'zurueck' && jetzt && jetzt.id !== s.id) zurueckstellen(jetzt.id);
-    return { id: s.id, nummer, dauer: await deezerDauer(nummer).catch(() => null) };
+    return { id: s.id, nummer };
   }
   if (aktion === 'spielen' && wahl.length) throw new Fehler(404, `Deezer findet „${wahl[0].titel}“ nicht.`);
   return null;
@@ -484,7 +484,7 @@ export const server = createServer((req, res) => {
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('x-frame-options', 'SAMEORIGIN');
   res.setHeader('referrer-policy', 'same-origin');
-  res.setHeader('content-security-policy', "default-src 'self'; img-src 'self' blob: https://*.dzcdn.net https://*.mzstatic.com https://*.scdn.co; style-src 'self' 'unsafe-inline'; frame-src 'self' https://widget.deezer.com; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
+  res.setHeader('content-security-policy', "default-src 'self'; img-src 'self' blob: https://*.dzcdn.net https://*.mzstatic.com https://*.scdn.co; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
   const url = new URL(req.url.replace(/^\/+/, '/'), 'http://x'), { kennung, weg, wurzel } = feste.zuordnen((req.headers.host || '').toLowerCase().replace(/:\d+$/, ''), url.pathname);
   feste.in(kennung, () => bearbeiten(req, res, url, weg), wurzel).catch((e) => {
     if (!e.status) console.error(e);

@@ -17,7 +17,6 @@ const dienste = createServer(async (req, res) => {
     const q = u.searchParams.get('q').toLowerCase();
     return j({ data: alle.filter((t) => q.includes(t.title.slice(0, 5).toLowerCase())) });
   }
-  if (u.pathname.startsWith('/track/')) return j({ duration: 215 });
   if (u.pathname === '/playlist/42') return j({ title: 'Deezer-Hits' });
   if (u.pathname === '/playlist/42/tracks') { const ab = Number(u.searchParams.get('index')); return j({ next: ab ? undefined : 'x', data: Array.from({ length: ab ? 20 : 100 }, (_, i) => ({ id: 1000 + ab + i, title: `Hit ${ab + i}`, artist: { name: 'Star' }, album: { cover_medium: 'https://cdn-images.dzcdn.net/h.jpg' } })) }); }
   if (u.pathname === '/user/9/playlists') return j({ data: [{ id: 42, title: 'Deezer-Hits', nb_tracks: 120 }] });
@@ -251,7 +250,7 @@ test('DJ: Vor und Zurück mit Deezer', async () => {
   for (const g of (await st()).gespielt) await admin('/api/admin/song', { id: g.id, aktion: 'entfernen' });
   await admin('/api/admin/playlist', { text: 'Niemand - Unauffindbar\nEarth, Wind & Fire - September\nABBA - Dancing Queen' });
   const [weg, september, queen] = (await st()).playlist;
-  assert.deepEqual((await tu('start')).j.deezer, { id: september.id, nummer: '1', dauer: 215 }); // das unauffindbare wird übersprungen
+  assert.deepEqual((await tu('start')).j.deezer, { id: september.id, nummer: '1' }); // das unauffindbare wird übersprungen
   assert.equal((await st()).laeuft.id, september.id);
   assert.equal((await tu('vor')).j.deezer.nummer, '3');
   assert.equal((await tu('vor')).status, 409); assert.equal((await st()).laeuft.id, queen.id);

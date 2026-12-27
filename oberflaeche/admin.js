@@ -17,31 +17,17 @@ async function laden() {
   if ($('#wand').getAttribute('src') !== WURZEL + '/wand') { $('#wand').src = WURZEL + '/wand'; $('#wandlink').href = WURZEL + '/wand'; }
   zeichnen();
 }
-// ---- Deezer: Der Player nimmt nur Start und Pause an und meldet nur, was in ihm selbst gedrückt wird. Das Ende meldet er nicht, darum zählt die Seite die Spielzeit mit.
-const DEEZER = 'https://widget.deezer.com';
-let deezer = null;
-function deezerAn(l) {
-  deezer = { ...l, seit: Date.now(), gespielt: 0, ab: null, pausiert: false };
-  $('#deezerplayer').src = `${DEEZER}/widget/light/track/${l.nummer}?autoplay=1&tracklist=false&radius=true`; $('#deezer').hidden = false; zeichnen();
+// ---- Deezer: Eingebettet spielt Deezer jedem nur 30 Sekunden vor, auch mit Abo. Ganze Lieder laufen im Deezer-Fenster, alle in demselben.
+let fenster = null;
+function deezerFenster() { // gleich beim Klick öffnen, nach dem Warten auf den Server gilt es als Werbefenster
+  if (!fenster || fenster.closed) fenster = open('', 'deezer');
+  if (!fenster) melden('Der Browser blockiert das Deezer-Fenster. Bitte Pop-ups für diese Seite erlauben.');
+  return fenster;
 }
-const deezerZeit = () => deezer.gespielt + (deezer.ab ? Date.now() - deezer.ab : 0);
-function deezerZaehlen(an) {
-  deezer.gespielt = deezerZeit(); deezer.ab = an ? Date.now() : null; deezer.pausiert = !an; zeichnen();
+function deezerAn(j) {
+  if (j) { fenster.location.href = `https://www.deezer.com/track/${j.deezer.nummer}?autoplay=true`; return; }
+  try { if (fenster.location.href === 'about:blank') fenster.close(); } catch {} // spielt schon etwas, dann bleibt es offen
 }
-function deezerAus() { deezer = null; $('#deezer').hidden = true; $('#deezerplayer').src = 'about:blank'; }
-addEventListener('message', (e) => {
-  if (e.origin !== DEEZER || e.source !== $('#deezerplayer').contentWindow || !deezer) return;
-  if (e.data?.action === 'play') deezerZaehlen(true);
-  else if (e.data?.action === 'pause' && !(deezer.dauer && deezerZeit() > deezer.dauer * 1000 - 3000)) deezerZaehlen(false); // kurz vor Schluss ist es das Ende
-});
-setInterval(async () => {
-  if (!s?.automatik || !deezer?.dauer || !deezer.ab || deezerZeit() < deezer.dauer * 1000 + 1500) return;
-  const alt = deezer; deezer.ab = null;
-  try { const j = await api('admin/steuern', { aktion: 'vor' }); await laden(); deezerAn(j.deezer); } catch (e) {
-    if (e.status !== 409) { alt.ab = Date.now(); alt.gespielt = alt.dauer * 1000; return; } // keine Verbindung: gleich noch einmal
-    deezerAus(); tun('song', { id: alt.id, aktion: 'fertig' });
-  }
-}, 500);
 
 const MODI = [['wechsel', 'Beides im Wechsel', 'Wunschliste, Fotos und Top 3'], ['liste', 'Nur Wunschliste', 'bleibt fest stehen'], ['fotos', 'Nur Partyfotos', 'laufen durch'], ['countdown', 'Countdown', 'ab 23:45 Uhr von selbst']];
 const TAKTE = [[15, '15 Sek.'], [30, '30 Sek.'], [60, '1 Min.'], [120, '2 Min.']];
@@ -56,10 +42,9 @@ function zeichnen() {
   setze('#modi', MODI.filter(([w]) => s.mitternacht || w !== 'countdown').map(([w, n, u]) => `<button data-modus="${w}" aria-pressed="${s.modus === w}" class="${s.modus === w ? 'an' : ''}">${n}<small>${u}</small></button>`).join(''));
   $('#fest').textContent = s.name;
   setze('#takte', '<b>Wechsel alle</b>' + TAKTE.map(([w, n]) => `<button data-takt="${w}" aria-pressed="${s.takt === w}" class="rand ${s.takt === w ? 'an' : ''}">${n}</button>`).join(''));
-  if (deezer && (s.dienst !== 'deezer' || (s.laeuft?.id !== deezer.id && Date.now() - deezer.seit > 6000))) deezerAus(); // anderer Dienst, oder ein anderes Gerät hat übernommen
-  const mitDeezer = s.dienst === 'deezer', pult = mitDeezer || s.spotify.verbunden, steht = mitDeezer ? !deezer || deezer.pausiert : s.pausiert;
+  const mitDeezer = s.dienst === 'deezer', pult = mitDeezer || s.spotify.verbunden, steht = !mitDeezer && s.pausiert;
   const taste = (a, n, bild, aus) => `<button class="taste ${a}" data-steuern="${a}" aria-label="${n}" title="${n}" ${aus ? 'disabled' : ''}>${bild}</button>`;
-  const mitte = !s.laeuft || steht ? taste('start', 'Start', START) : taste('pause', 'Pause', PAUSE);
+  const mitte = !s.laeuft || steht ? taste('start', 'Start', START) : mitDeezer ? '' : taste('pause', 'Pause', PAUSE); // Pause gibt es bei Deezer nur im Deezer-Fenster
   setze('#jetzt', pult || s.laeuft ? `<div class="jetzt">${s.laeuft ? `<div>${pult && steht ? 'Angehalten' : 'Läuft gerade'}<b>${esc(s.laeuft.titel)}</b>${esc(s.laeuft.interpret)}</div>` : '<div>Es läuft noch nichts<b>Bereit</b></div>'}${pult ? `<div class="tasten" role="group" aria-label="Musik steuern">${taste('zurueck', 'Zurück', VOR, !s.laeuft && !s.gespielt.length)}${mitte}${taste('vor', 'Vor', VOR)}</div>` : ''}</div>` : '');
   const spielen = (l) => mitDeezer && l.link.includes('/search/') // ohne Deezer-Nummer hilft nur die Suche bei Deezer
     ? `<a class="knopf rund" href="${esc(l.link)}" target="_blank" rel="noopener" data-song="${l.id}" data-aktion="spielen" aria-label="${esc(l.titel)} in Deezer suchen" title="In Deezer suchen">${PLAY}</a>`
@@ -74,7 +59,7 @@ function zeichnen() {
   setze('#dienst', '<b>Abspielen mit</b>' + [['deezer', 'Deezer'], ['spotify', 'Spotify']].map(([w, n]) => `<button data-dienst="${w}" aria-pressed="${s.dienst === w}" class="rand ${s.dienst === w ? 'an' : ''}">${n}</button>`).join(''));
   const wahl = [...geraete]; if (s.geraet && !wahl.some((g) => g.name === s.geraet.name)) wahl.push({ ...s.geraet, fehlt: true });
   const weiter = `<label class="schalter"><input type="checkbox" id="automatik" ${s.automatik ? 'checked' : ''}> Automatisch weiter: erst die Playlist, dann die Wünsche nach Stimmen</label>`;
-  setze('#spielort', !mitSpotify ? weiter : !k.eingerichtet ? '<p>In der Deploy-Automatik fehlen noch SPOTIFY_CLIENT_ID und SPOTIFY_CLIENT_SECRET.</p>'
+  setze('#spielort', !mitSpotify ? '<p class="wer">Deezer spielt ganze Lieder nur in seinem eigenen Fenster. Vor und Zurück wechseln dort das Lied, Pause drückst du im Deezer-Fenster. Alles von hier aus steuern und automatisch weiter geht nur mit Spotify.</p>' : !k.eingerichtet ? '<p>In der Deploy-Automatik fehlen noch SPOTIFY_CLIENT_ID und SPOTIFY_CLIENT_SECRET.</p>'
     : !k.verbunden ? (k.https ? `<a class="knopf" href="${WURZEL}/api/spotify/verbinden">Mit Spotify verbinden</a>` : '<p>Verbinden geht nur über die https-Adresse, also auf dem Produktivserver.</p>')
     : `<label for="geraet"><b>Gerät</b></label><div class="reihe"><select id="geraet"><option value="">Das gerade aktive</option>${wahl.map((g) => `<option value="${esc(g.name)}" ${s.geraet?.name === g.name ? 'selected' : ''}>${esc(g.name)}${g.fehlt ? ' (nicht erreichbar)' : ''}</option>`).join('')}</select><button class="rand" id="geraetesuchen">Geräte suchen</button></div>${geraete.length ? '' : '<p class="wer">Kein Gerät gefunden. Öffne Spotify dort, wo die Musik laufen soll, und such noch einmal.</p>'}${weiter}`);
   setze('#spotify', k.verbunden ? `<div class="reihe"><button class="rand" id="abgleich">Rangliste als Spotify-Playlist speichern</button>${k.link ? `<a class="knopf rand" href="${esc(k.link)}" target="_blank" rel="noopener">Playlist öffnen</a>` : ''}</div>` : '');
@@ -166,16 +151,13 @@ document.addEventListener('click', async (e) => {
   if (d.modus) return tun('einstellung', { modus: d.modus });
   if (d.takt) return tun('einstellung', { takt: Number(d.takt) });
   if (d.dienst) return tun('einstellung', { dienst: d.dienst });
-  if (d.abspielen && s.dienst === 'deezer') { const j = await tun('steuern', { aktion: 'spielen', id: Number(d.abspielen) }); if (j) deezerAn(j.deezer); return; }
+  if (d.abspielen && s.dienst === 'deezer') { if (deezerFenster()) deezerAn(await tun('steuern', { aktion: 'spielen', id: Number(d.abspielen) })); return; }
   if (d.abspielen) { k.disabled = true; const j = await tun('abspielen', { id: Number(d.abspielen) }); k.disabled = false; if (j) melden(`Läuft auf „${j.geraet}“.`); return; }
-  if (d.steuern === 'pause' && deezer || d.steuern === 'start' && deezer?.pausiert) {
-    const an = d.steuern === 'start'; $('#deezerplayer').contentWindow.postMessage({ action: an ? 'play' : 'pause' }, DEEZER); deezerZaehlen(an);
-    $(`[data-steuern="${an ? 'pause' : 'start'}"]`)?.focus(); return;
-  }
   if (d.steuern) {
+    const mitDeezer = s.dienst === 'deezer'; if (mitDeezer && !deezerFenster()) return;
     const tasten = [...k.parentElement.children]; tasten.forEach((t) => { t.disabled = true; });
     const j = await tun('steuern', { aktion: d.steuern });
-    if (j?.deezer) deezerAn(j.deezer);
+    if (mitDeezer) deezerAn(j);
     if (!j) { $('#jetzt').dataset.html = ''; zeichnen(); }
     $(`[data-steuern="${{ pause: 'start', start: 'pause' }[d.steuern] || d.steuern}"]`)?.focus(); return;
   }
