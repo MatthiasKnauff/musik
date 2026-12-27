@@ -7,7 +7,7 @@ Musikwünsche mit Rangliste, Partyfotos und Beamer-Ansicht in einer App.
 | `/` | Gäste am Handy: Lieder wünschen, abstimmen, Fotos schicken |
 | `/kamera` | Partykamera fürs Handy: Jedes Foto geht beim Auslösen sofort hoch, ohne Nachfrage. Braucht `https`, sonst öffnet sie die Kamera-App des Handys und jedes Foto muss dort einmal bestätigt werden |
 | `/wand` | Beamer. Doppelklick schaltet auf Vollbild |
-| `/dj` | Musik steuern (Start, Pause, Vor, Zurück mit Spotify), Beamer steuern, Lieder in Deezer öffnen, Fotos ausblenden |
+| `/dj` | Musik steuern (Start, Pause, Vor, Zurück mit Spotify, auch mit Leertaste und Pfeiltasten), Beamer steuern, Lieder in Deezer öffnen, Fotos ausblenden |
 | `/admin` | Veranstaltungen anlegen, ändern, beenden und löschen |
 
 ## Anlegen in der Deploy-Automatik

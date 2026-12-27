@@ -43,7 +43,7 @@ function zeichnen() {
   $('#fest').textContent = s.name;
   setze('#takte', '<b>Wechsel alle</b>' + TAKTE.map(([w, n]) => `<button data-takt="${w}" aria-pressed="${s.takt === w}" class="rand ${s.takt === w ? 'an' : ''}">${n}</button>`).join(''));
   const mitDeezer = s.dienst === 'deezer', pult = mitDeezer || s.spotify.verbunden, steht = !mitDeezer && s.pausiert;
-  const taste = (a, n, bild, aus) => `<button class="taste ${a}" data-steuern="${a}" aria-label="${n}" title="${n}" ${aus ? 'disabled' : ''}>${bild}</button>`;
+  const taste = (a, n, bild, aus) => `<button class="taste ${a}" data-steuern="${a}" aria-label="${n}" title="${n} (${{ vor: 'Pfeil rechts', zurueck: 'Pfeil links' }[a] || 'Leertaste'})" ${aus ? 'disabled' : ''}>${bild}</button>`;
   const mitte = !s.laeuft || steht ? taste('start', 'Start', START) : mitDeezer ? '' : taste('pause', 'Pause', PAUSE); // Pause gibt es bei Deezer nur im Deezer-Fenster
   setze('#jetzt', pult || s.laeuft ? `<div class="jetzt">${s.laeuft ? `<div>${pult && steht ? 'Angehalten' : 'Läuft gerade'}<b>${esc(s.laeuft.titel)}</b>${esc(s.laeuft.interpret)}</div>` : '<div>Es läuft noch nichts<b>Bereit</b></div>'}${pult ? `<div class="tasten" role="group" aria-label="Musik steuern">${taste('zurueck', 'Zurück', VOR, !s.laeuft && !s.gespielt.length)}${mitte}${taste('vor', 'Vor', VOR)}</div>` : ''}</div>` : '');
   const spielen = (l) => mitDeezer && l.link.includes('/search/') // ohne Deezer-Nummer hilft nur die Suche bei Deezer
@@ -144,7 +144,8 @@ function rollen() {
 addEventListener('pointerdown', (e) => {
   const l = e.target.closest('.liste .lied'); if (!l || e.button || e.target.closest('button,a')) return;
   if (e.pointerType !== 'mouse' && !e.target.closest('.griff')) return; // mit dem Finger am Griff, sonst ließe sich die Liste nicht rollen
-  e.preventDefault(); zug = { id: Number(l.dataset.id), treffer: fund.lieder[l.dataset.treffer], l, x0: e.clientX, y0: e.clientY, an: false, zeiger: e.pointerId };
+  e.preventDefault(); document.activeElement?.blur(); // sonst landet die Leertaste danach noch im Suchfeld
+  zug = { id: Number(l.dataset.id), treffer: fund.lieder[l.dataset.treffer], l, x0: e.clientX, y0: e.clientY, an: false, zeiger: e.pointerId };
 });
 addEventListener('pointermove', (e) => {
   if (!zug || e.pointerId !== zug.zeiger) return;
@@ -166,6 +167,18 @@ function ablegen(gilt) {
 }
 addEventListener('pointerup', () => ablegen(true)); addEventListener('pointercancel', () => ablegen(false));
 addEventListener('keydown', (e) => { if (e.key === 'Escape') ablegen(false); });
+
+// ---- Tasten: Leertaste für Start und Pause, Pfeile für Vor und Zurück. In Feldern und Schaltern bleiben sie, was sie sind.
+// Auf einem Knopf gilt die Leertaste auch der Musik, sonst drückte sie den zuletzt angeklickten noch einmal. Knöpfe gehen mit Enter.
+const TASTEN = { ' ': 'start', ArrowRight: 'vor', ArrowLeft: 'zurueck' };
+const musiktaste = (e) => !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && !zug && $('.tasten') && !$('#seite').hidden && !e.target.closest?.('input,textarea,select,summary') && TASTEN[e.key];
+addEventListener('keydown', (e) => {
+  const a = musiktaste(e); if (!a) return;
+  e.preventDefault(); if (e.repeat) return;
+  const k = $(a === 'start' ? '[data-steuern="start"],[data-steuern="pause"]' : `[data-steuern="${a}"]`);
+  if (k) k.click(); else melden('Pause geht bei Deezer nur im Deezer-Fenster.');
+});
+addEventListener('keyup', (e) => { if (e.key === ' ' && musiktaste(e)) e.preventDefault(); }); // Firefox drückt Knöpfe erst beim Loslassen
 
 // Endgültiges braucht einen zweiten Druck
 function bestaetigt(k, frage) {
@@ -189,7 +202,7 @@ document.addEventListener('click', async (e) => {
     const j = await tun('steuern', { aktion: d.steuern });
     if (mitDeezer) deezerAn(j);
     if (!j) { $('#jetzt').dataset.html = ''; zeichnen(); }
-    $(`[data-steuern="${{ pause: 'start', start: 'pause' }[d.steuern] || d.steuern}"]`)?.focus(); return;
+    $(`[data-steuern="${{ pause: 'start', start: 'pause' }[d.steuern] || d.steuern}"]`)?.focus({ preventScroll: true }); return;
   }
   if (k.id === 'geraetesuchen') return geraeteSuchen();
   if (d.konto) return kontoZeigen(d.konto);
