@@ -83,7 +83,7 @@ function zeichnen() {
 
 // ---- Größe der ganzen Seite. Wie viele Spalten passen, richtet sich danach, deshalb Klassen statt @media
 // ---- Wellenform: Spotify gibt weder die Töne noch ihre Lautstärke heraus. Das Muster entsteht deshalb aus Titel und Interpret, echt sind nur Länge und Stelle.
-let gelesen = 0, zieht = false, zeigt = null; // zeigt: Stelle unter dem Mauszeiger
+let gelesen = 0, zieht = null, zeigt = null; // zieht: Lied und Stelle beim Ziehen, zeigt: Stelle unter dem Mauszeiger
 const minuten = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
 function wellenbild(l) {
   let z = 7; for (const c of l.titel + l.interpret) z = (z * 31 + c.charCodeAt(0)) >>> 0;
@@ -92,32 +92,40 @@ function wellenbild(l) {
   for (let i = 0; i < N; i++) { const h = Math.max(1.5, 14 * teile[Math.floor(i / N * 9)] * (0.6 + zufall() * 0.6)); d += `M${i + 0.2} ${(14 - h).toFixed(1)}h.6V${(14 + h).toFixed(1)}h-.6z`; }
   return `<svg aria-hidden="true" viewBox="0 0 ${N} 28" preserveAspectRatio="none" fill="currentColor"><path d="${d}"/></svg>`;
 }
-const welle = (l, dauer = 0) => `<div class="welle">${wellenbild(l)}<div class="um">${wellenbild(l)}</div><i></i><input type="range" id="stelle" min="0" max="${dauer || 1}" step="1000" value="0" aria-label="Stelle im Lied" ${dauer ? '' : 'disabled'}></div><span class="zeit"></span>`;
+const welle = (l, dauer = 0) => `<div class="welle">${wellenbild(l)}<div class="um">${wellenbild(l)}</div><i></i><u></u><input type="range" id="stelle" min="0" max="${dauer || 1}" step="1000" value="0" aria-label="Stelle im Lied" ${dauer ? '' : 'disabled'}></div><span class="zeit"></span>`;
 function stelleJetzt() { const v = s?.verlauf; return !v ? 0 : Math.min(v.dauer || 0, v.stelle + (s.pausiert ? 0 : performance.now() - gelesen)); }
 function stelleZeigen() {
   const f = $('#stelle'), dauer = s?.verlauf?.dauer; if (!f) return;
-  const jetzt = zieht ? Number(f.value) : stelleJetzt(), w = f.parentElement;
-  if (!zieht) f.value = jetzt;
+  const jetzt = zieht ? zieht.stelle : stelleJetzt(), w = f.parentElement;
+  f.value = jetzt; w.classList.toggle('fest', !dauer); w.classList.toggle('zieht', Boolean(zieht));
   w.style.setProperty('--um', dauer ? jetzt / dauer * 100 + '%' : '0%');
   w.classList.toggle('zeigt', zeigt !== null); if (zeigt !== null) w.style.setProperty('--zeigt', zeigt / dauer * 100 + '%');
   f.setAttribute('aria-valuetext', dauer ? `${minuten(jetzt)} von ${minuten(dauer)}` : 'noch unbekannt');
   w.nextElementSibling.textContent = dauer ? `${minuten(zeigt ?? jetzt)} / ${minuten(dauer)}` : '';
 }
 setInterval(stelleZeigen, 500);
-$('#jetzt').addEventListener('pointermove', (e) => {
-  if (e.target.id !== 'stelle' || e.target.disabled || e.pointerType === 'touch') return;
-  const r = e.target.getBoundingClientRect(); zeigt = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * s.verlauf.dauer; stelleZeigen();
+// Tippen und Ziehen mit Maus und Finger. Nicht über das Feld darunter: Auf dem iPhone ließe es sich nur an seinem Griff ziehen. Das Feld bleibt für die Tastatur.
+const stelleBei = (e) => { const r = $('.welle').getBoundingClientRect(); return Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * s.verlauf.dauer); };
+function hinspringen(id, stelle) {
+  if (s.laeuft?.id !== id || !s.verlauf) return zeichnen(); // inzwischen läuft ein anderes Lied
+  s.verlauf.stelle = stelle; gelesen = performance.now(); stelleZeigen(); tun('springen', { id, stelle });
+}
+$('#jetzt').addEventListener('pointerdown', (e) => {
+  if (!e.target.closest('.welle') || e.button || zieht || !s.verlauf?.dauer) return;
+  e.preventDefault(); document.activeElement?.blur(); // sonst gälten Leertaste und Pfeile weiter der Leiste statt der Musik
+  zieht = { id: s.laeuft.id, stelle: stelleBei(e), zeiger: e.pointerId }; zeigt = null; stelleZeigen();
 });
-$('#jetzt').addEventListener('pointerout', (e) => { if (e.target.id === 'stelle') { zeigt = null; stelleZeigen(); } });
-$('#jetzt').addEventListener('pointerdown', (e) => { if (e.target.id === 'stelle' && !e.target.disabled) zieht = true; });
-for (const was of ['pointerup', 'pointercancel']) addEventListener(was, () => { if (zieht) setTimeout(() => { zieht = false; stelleZeigen(); }); }); // erst nach dem change
-$('#jetzt').addEventListener('input', () => { if (zieht) stelleZeigen(); });
-$('#jetzt').addEventListener('change', (e) => {
-  if (e.target.id !== 'stelle') return;
-  const stelle = Number(e.target.value);
-  if (zieht) e.target.blur(); // sonst gälten Leertaste und Pfeile weiter der Leiste statt der Musik
-  s.verlauf.stelle = stelle; gelesen = performance.now(); tun('springen', { id: s.laeuft.id, stelle });
+addEventListener('pointermove', (e) => {
+  if (zieht) { if (e.pointerId === zieht.zeiger && s.verlauf?.dauer) { zieht.stelle = stelleBei(e); stelleZeigen(); } return; }
+  const an = e.pointerType !== 'touch' && s?.verlauf?.dauer && e.target.closest?.('.welle') ? stelleBei(e) : null;
+  if (an !== zeigt) { zeigt = an; stelleZeigen(); }
 });
+for (const was of ['pointerup', 'pointercancel']) addEventListener(was, (e) => {
+  if (!zieht || e.pointerId !== zieht.zeiger) return;
+  const { id, stelle } = zieht; zieht = null;
+  if (was === 'pointerup') hinspringen(id, stelle); else zeichnen();
+});
+$('#jetzt').addEventListener('change', (e) => { if (e.target.id === 'stelle') hinspringen(s.laeuft.id, Number(e.target.value)); });
 
 let groesse = 100;
 try { groesse = Number(localStorage.groesse) || 100; } catch {}
