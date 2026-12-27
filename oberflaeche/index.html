@@ -8,6 +8,7 @@
 <title>Silvesterparty</title>
 <link rel="icon" href="/zeichen.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/stil.css">
+<link rel="stylesheet" href="/schnellkamera.css">
 <link rel="stylesheet" href="/gast.css">
 </head>
 <body>
@@ -53,7 +54,9 @@
     <p id="zu-fotos" class="hinweis" hidden>Fotos sind gerade geschlossen.</p>
     <form id="fotoform">
       <input id="datei" type="file" accept="image/*" hidden>
-      <button type="button" id="waehlen" class="rahmen"><svg aria-hidden="true" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.5" r="3.6"/></svg>Foto aufnehmen oder wählen</button>
+      <input id="sofortdatei" type="file" accept="image/*" capture="environment" hidden>
+      <button type="button" id="schnell" class="rahmen"><svg aria-hidden="true" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.5" r="3.6"/></svg>Schnell fotografieren<small>Jedes Foto geht sofort an die Wand</small></button>
+      <button type="button" id="waehlen" class="rand">Foto auswählen</button>
       <div id="polaroid" hidden><img id="vorschau" alt="Dein gewähltes Foto"><span id="vorschautext"></span></div>
       <div class="zwei">
         <div><label for="f-name">Dein Name</label><input id="f-name" type="text" maxlength="30" autocomplete="given-name"></div>

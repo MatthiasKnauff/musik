@@ -11,6 +11,7 @@
 <title>Silvesterparty</title>
 <link rel="icon" href="/zeichen.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/stil.css">
+<link rel="stylesheet" href="/schnellkamera.css">
 <link rel="stylesheet" href="/kamera.css">
 </head>
 <body>
@@ -35,19 +36,6 @@
     <button type="button" id="nochmal" class="rand">Kamera noch einmal versuchen</button>
   </div>
 </main>
-<section id="kamera" aria-label="Kamera" hidden>
-  <video id="sucher" autoplay playsinline muted></video>
-  <div id="blitz"></div>
-  <div id="leiste">
-    <img id="letztes" alt="Dein letztes Foto" hidden>
-    <button type="button" id="ausloeser" aria-label="Foto aufnehmen und abschicken"></button>
-    <div id="rechts">
-      <button type="button" id="licht" class="rund" aria-label="Licht" aria-pressed="false" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M13 2 5 14h6l-1 8 8-12h-6z"/></svg></button>
-      <button type="button" id="wechseln" class="rund" aria-label="Kamera wechseln"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 14-5l2 2M20 3v5h-5M20 13a8 8 0 0 1-14 5l-2-2M4 21v-5h5"/></svg></button>
-    </div>
-  </div>
-</section>
-<p id="status" role="status" hidden></p>
 <script type="module" src="/kamera.js"></script>
 </body>
 </html>

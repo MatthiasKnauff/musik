@@ -1,4 +1,5 @@
 import { WURZEL, $, esc, api, cover } from './gemeinsam.js';
+import { schnellkamera, geht } from './schnellkamera.js';
 let stand = null, treffer = [], suchnr = 0, bild = null, laedt = false;
 
 let uhr;
@@ -40,7 +41,7 @@ function zeichnen() {
   $('#testband').hidden = !stand.test;
   $('#version').textContent = stand.version;
   $('#zu-wuensche').hidden = stand.wuenscheOffen;
-  $('#zu-fotos').hidden = stand.fotosOffen; $('#fotoform').hidden = !stand.fotosOffen;
+  if (!stand.fotosOffen) kameraZu(); $('#zu-fotos').hidden = stand.fotosOffen; $('#fotoform').hidden = !stand.fotosOffen;
   const l = stand.laeuft, farben = ['#f0b92e', '#f0776a', '#3fb5a4'], max = stand.songs[0]?.stimmen || 1;
   $('#laeuft').innerHTML = l ? `<div class="jetzt">Läuft gerade<b>${esc(l.titel)}</b>${esc(l.interpret)}</div>` : '';
   $('#liste').innerHTML = stand.songs.map((s, i) => `<li class="zeile"><span class="platz">${s.platz}</span><div class="inhalt"><div class="titel">${esc(s.titel)}</div><div class="wer">${esc(s.interpret)}${s.meine ? stimmentext(s) : ''}</div><div class="balken" style="width:${Math.round(s.stimmen / max * 100)}%;background:${farben[i] || '#d3a9c3'}"></div></div>
@@ -119,6 +120,18 @@ $('#datei').addEventListener('change', async () => {
   $('#polaroid').hidden = false; $('#waehlen').hidden = true; $('#anderes').hidden = false; $('#senden').disabled = false;
 });
 $('#f-text').addEventListener('input', () => { $('#vorschautext').textContent = $('#f-text').value; });
+// Schnell fotografieren: Kamera in der Seite, jedes Foto geht ohne Nachfrage hoch. Ohne https bleibt nur die Kamera-App.
+const kameraZu = () => { if (history.state?.kamera) history.back(); else kamera.schliessen(); };
+const kamera = schnellkamera({ name: () => $('#f-name').value, zu: kameraZu, ausfall: kameraZu, angekommen: laden });
+$('#schnell').addEventListener('click', async () => {
+  try { localStorage.setItem('name', $('#f-name').value); } catch { /* siehe unten */ }
+  if (!geht()) return $('#sofortdatei').click();
+  if (!history.state?.kamera) history.pushState({ kamera: true }, ''); // die Zurück-Taste schließt dann nur die Kamera
+  try { await kamera.oeffnen(); } catch (e) { kameraZu(); melden(e.message + ' „Foto auswählen“ geht trotzdem.'); }
+});
+$('#sofortdatei').addEventListener('change', () => { const d = $('#sofortdatei').files[0]; $('#sofortdatei').value = ''; if (d) kamera.hochladen(d); });
+addEventListener('popstate', () => { if (!history.state?.kamera) kamera.schliessen(); });
+if (history.state?.kamera) history.replaceState(null, ''); // Seite bei offener Kamera neu geladen
 try { $('#f-name').value = localStorage.getItem('name') || ''; } catch { /* ohne Speicher geht es auch */ }
 $('#fotoform').addEventListener('submit', async (e) => {
   e.preventDefault(); if (!bild) return;
