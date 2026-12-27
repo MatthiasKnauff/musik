@@ -1,7 +1,7 @@
-# Silvesterparty-App. Die Pipeline setzt ghcr.io/matthiasknauff/silvester:test-af7c1ab und test ein, Portainer HOST_PORT, VOLUME_NAME und die übrigen Werte.
+# Silvesterparty-App. Die Pipeline setzt ghcr.io/matthiasknauff/silvester:test-d18a8ca und test ein, Portainer HOST_PORT, VOLUME_NAME und die übrigen Werte.
 services:
   app:
-    image: ghcr.io/matthiasknauff/silvester:test-af7c1ab
+    image: ghcr.io/matthiasknauff/silvester:test-d18a8ca
     container_name: silvester-test
     restart: unless-stopped
     init: true
