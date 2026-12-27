@@ -20,6 +20,8 @@ h1{font-size:92px;white-space:nowrap}
 .karte span{max-width:100%;font-size:28px;font-weight:700}
 .kasten{display:flex;flex-direction:column;gap:6px;padding:28px 36px;border-radius:36px;background:#d8443a;font-size:28px;font-weight:700}
 .kasten .gross{font-size:46px}
+.kasten.gleich{gap:4px;padding:20px 36px;background:#6b2a5c}
+.gleich strong{font-size:34px;font-weight:800;color:#ffd66b}
 .liste{position:absolute;left:72px;top:52px;width:1224px}
 .liste .kopf{display:flex;align-items:baseline;gap:32px;margin-bottom:26px;font-size:32px;font-weight:700;color:#f3c9de}
 .liste h1{color:#fff}
@@ -42,6 +44,7 @@ h1{font-size:92px;white-space:nowrap}
 .leiste .qr{flex:none;padding:20px;border-radius:20px;background:#fff}
 .leiste .qr img{display:block}
 .leiste small{display:block;font-size:26px;font-weight:700;color:#f3c9de}
+.leiste strong.kurz{display:block;margin-bottom:10px}
 .leiste strong{font-size:38px;line-height:1.15;font-weight:800}
 .podest{position:absolute;left:72px;bottom:0;width:1236px;display:flex;align-items:flex-end;gap:24px;text-align:center}
 .podest>div{flex:1}
