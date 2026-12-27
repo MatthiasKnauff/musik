@@ -5,9 +5,16 @@ function melden(t) { const m = $('#meldung'); m.textContent = t; m.hidden = fals
 async function laden() {
   try { s = await api('veranstaltungen'); } catch (e) {
     if (e.status !== 401) return s || melden(e.message);
-    $('#seite').hidden = true; $('#anmelden').hidden = false; $('#ohne').hidden = !e.daten.kennwortFehlt; return;
+    $('#seite').hidden = true; $('#anmelden').hidden = false; $('#ohne').hidden = !e.daten.kennwortFehlt; $('#mitmail').hidden = $('#vergessen').hidden = !e.daten.mitMail; return;
   }
-  $('#anmelden').hidden = true; $('#seite').hidden = false; zeichnen(); if (!geprueft) zugang();
+  $('#anmelden').hidden = true; $('#seite').hidden = false; zeichnen(); if (!geprueft) { zugang(); kontoZeigen(!s.konto); }
+}
+function kontoZeigen(auf) { // beim ersten Mal steht es von selbst da, später über „Zugang ändern“
+  const neu = !s.konto; $('#konto').hidden = !auf; if (!auf) return;
+  $('#kontotitel').textContent = neu ? 'Leg deinen Benutzer an' : 'Zugang ändern';
+  $('#kontotext').textContent = neu ? 'Damit meldest du dich ab jetzt hier und auf allen DJ-Seiten an.' : 'Andere Geräte müssen sich danach neu anmelden.';
+  $('#k-mail').value = s.konto; $('#k-mail2').value = $('#k-passwort').value = ''; $('#k-mail2').required = $('#k-passwort').required = neu; $('#kontozu').textContent = neu ? 'Später' : 'Abbrechen';
+  $('#k-mail2-name').textContent = neu ? 'E-Mail-Adresse wiederholen' : 'Neue Adresse wiederholen'; $('#k-passwort-name').textContent = neu ? 'Passwort (mindestens 8 Zeichen)' : 'Neues Passwort (leer: bleibt)';
 }
 async function zugang() { // sagt genau, woran eigene Subdomains gerade scheitern
   geprueft = true;
@@ -45,6 +52,7 @@ function zeichnen() {
   setze('#beendet', alt.map(fest).join(''));
   $('#alte').hidden = !alt.length; $('#altezahl').textContent = alt.length;
   $('#vorn').textContent = s.basis ? '' : s.grundadresse + '/'; $('#hinten').textContent = s.basis ? '.' + s.basis : '';
+  $('#wer').textContent = s.konto ? `Admin: ${s.konto}` : 'Noch kein Benutzer angelegt'; $('#kontoauf').textContent = s.konto ? 'Zugang ändern' : 'Benutzer anlegen';
   $('#version').textContent = `${s.test ? 'Testserver, ' : ''}Version ${s.version}`;
 }
 
@@ -101,6 +109,20 @@ $('main').addEventListener('click', async (e) => {
 });
 $('#anmelden').addEventListener('submit', async (e) => {
   e.preventDefault();
-  try { await api('admin/anmelden', { kennwort: $('#kennwort').value }); $('#kennwort').value = ''; laden(); } catch (f) { melden(f.message); }
+  try { await api('admin/anmelden', { seite: 'admin', mail: $('#anmail').value, kennwort: $('#kennwort').value }); $('#kennwort').value = ''; laden(); } catch (f) { melden(f.message); }
 });
+$('#vergessen').addEventListener('click', async (e) => {
+  const m = $('#anmail'); if (!m.value.trim() || !m.reportValidity()) { m.focus(); return melden('Bitte zuerst deine E-Mail-Adresse eintragen.'); }
+  e.target.disabled = true;
+  try { await api('admin/vergessen', { seite: 'admin', mail: m.value }); melden('Stimmt die Adresse, kommt gleich ein neues Passwort per Mail. Schau auch im Spam-Ordner nach.'); } catch (f) { melden(f.message); }
+  e.target.disabled = false;
+});
+$('#kontoform').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try { s.konto = (await api('veranstaltungen/konto', { mail: $('#k-mail').value, mail2: $('#k-mail2').value, passwort: $('#k-passwort').value })).konto; kontoZeigen(false); zeichnen(); melden('Dein Zugang ist gespeichert.'); }
+  catch (f) { melden(f.message); if (f.status === 401) laden(); }
+});
+$('#kontoauf').addEventListener('click', () => { kontoZeigen(true); $('#konto').scrollIntoView(); $('#k-mail').focus(); });
+$('#kontozu').addEventListener('click', () => kontoZeigen(false));
+$('#abmelden').addEventListener('click', async () => { try { await api('admin/abmelden', {}); geprueft = false; laden(); } catch (f) { melden(f.message); } });
 laden(); setInterval(() => { if (!document.hidden && !$('#seite').hidden && !offen) laden(); }, 10000);

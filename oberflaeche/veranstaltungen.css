@@ -1,6 +1,7 @@
 #anmelden{max-width:380px;margin:12vh auto 0;padding:24px;display:flex;flex-direction:column;gap:14px}
 header{padding:32px max(20px,calc((100vw - 1100px)/2));background:#ffe3a0}
-#neu{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;align-items:end;margin-top:20px}
+#konto{padding:28px max(20px,calc((100vw - 1100px)/2));display:flex;flex-direction:column;gap:12px}#konto p{margin:0}
+#neu,#kontoform{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;align-items:end;margin-top:20px}
 label{display:block;margin-bottom:6px;font-weight:700}
 input[type=date]{width:100%;height:50px;padding:0 14px;border:2px solid var(--tinte);border-radius:14px;background:#fff;color:var(--tinte);font:500 17px Figtree,sans-serif}
 #neu button{min-height:50px;justify-self:start}
@@ -20,5 +21,6 @@ main{max-width:1140px;margin:auto;padding:32px 20px 80px;display:flex;flex-direc
 .text{min-height:44px;padding:0 6px;background:none;color:var(--tinte);text-decoration:underline}
 .bearbeiten{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:16px;align-items:end}.bearbeiten>:first-child{grid-column:span 2}.bearbeiten>.reihe{grid-column:1/-1}
 summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer;text-decoration:underline}
-@media(max-width:860px){#neu,.bearbeiten{grid-template-columns:1fr}.bearbeiten>:first-child{grid-column:auto}.fest .qr{width:88px;height:88px}.fest{gap:16px}}
+@media(max-width:860px){#neu,#kontoform,.bearbeiten{grid-template-columns:1fr}.bearbeiten>:first-child{grid-column:auto}.fest .qr{width:88px;height:88px}.fest{gap:16px}}
 #hinten{padding-right:14px}#frei,#zugang,#post{margin:10px 0 0;font-weight:700}#frei:empty{display:none}#frei.ja{color:#0b524d}#frei.nein,#zugang.nein{color:#96221a}
+#kontoform{margin-top:0}#kontoform .reihe{grid-column:1/-1}main>.reihe{margin-top:12px}

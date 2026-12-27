@@ -81,13 +81,17 @@ function gastPflicht(req) {
 
 const adminMarke = () => createHmac('sha256', haupt.lesen('geheim')).update('admin|' + KENNWORT).digest('hex');
 const gleich = (a, b) => { const h = (x) => createHmac('sha256', 'v').update(String(x)).digest(); return timingSafeEqual(h(a), h(b)); };
-const istAdmin = (req) => Boolean(KENNWORT) && gleich(kekse(req).admin || '', adminMarke());
+// Der Admin meldet sich mit E-Mail und Passwort an. ADMIN_KENNWORT gilt, bis er sich die gibt, und danach als Notschlüssel, damit sich niemand aussperrt.
+const adminKonto = () => haupt.lesen('adminkonto', null);
+const kontoMarke = (z) => createHmac('sha256', haupt.lesen('geheim')).update(`adminkonto|${z.mail}|${z.wert}`).digest('hex');
+const istAdmin = (req) => { const k = kekse(req).admin || '', z = adminKonto(); return Boolean(KENNWORT) && gleich(k, adminMarke()) || Boolean(z) && gleich(k, kontoMarke(z)); };
+const kennwortFehlt = () => !KENNWORT && !adminKonto();
 // Wer eine Veranstaltung ausrichtet, darf mit E-Mail und Passwort auf ihre DJ-Seite, aber nicht auf andere und nicht auf die Admin-Seite.
 const djKeks = () => 'dj_' + ablage.kennung;
 const djMarke = (z) => createHmac('sha256', haupt.lesen('geheim')).update(`dj|${ablage.kennung}|${z.mail}|${z.wert}`).digest('hex');
 const istDj = (req) => { const z = feste.eintrag(ablage.kennung).zugang; return istAdmin(req) || Boolean(z) && gleich(kekse(req)[djKeks()] || '', djMarke(z)); };
-const fehlversuche = new Map(), verschickt = new Map(); // je Veranstaltung die Zeitpunkte
-const zuOft = (wo, anzahl, spanne) => { const z = (wo.get(ablage.kennung) || []).filter((t) => Date.now() - t < spanne); wo.set(ablage.kennung, z); return z.length >= anzahl; };
+const fehlversuche = new Map(), verschickt = new Map(); // je Veranstaltung die Zeitpunkte, für den Admin unter ''
+const zuOft = (wo, anzahl, spanne, wer = ablage.kennung) => { const z = (wo.get(wer) || []).filter((t) => Date.now() - t < spanne); wo.set(wer, z); return z.length >= anzahl; };
 
 // ---------------------------------------------------------------- Lieder
 const RANG = `SELECT s.*, COUNT(t.gast) AS stimmen, MAX(t.gast = ?) AS meine FROM song s JOIN stimme t ON t.song = s.id
@@ -539,8 +543,8 @@ async function bearbeiten(req, res, url, weg) {
       return antwort(res, { version: VERSION, modus: p.modus, takt: p.takt, countdownAn: countdownAn(), countdownAb: countdownAb(), countdownMal: p.countdownzwischen ? p.countdownmal : 0, groesse: p.beamergroesse, jetzt: Date.now(), name: feste.eintrag(ablage.kennung).name, mitternacht: mitternacht(), adresse: eigeneAdresse(req).replace(/^https?:\/\//, ''), adresseZeigen: feste.eintrag(ablage.kennung).adresseZeigen === true, songs: songs.slice(0, 11), stimmen: songs.reduce((n, s) => n + s.stimmen, 0), laeuft, gleich, fotos: fotos(60) });
     }
     if (weg === '/api/admin/stand') {
-      const mitMail = Boolean(feste.eintrag(ablage.kennung).zugang);
-      if (!istDj(req)) return antwort(res, { angemeldet: false, kennwortFehlt: !KENNWORT && !mitMail, mitMail }, 401);
+      const mitMail = Boolean(feste.eintrag(ablage.kennung).zugang || adminKonto());
+      if (!istDj(req)) return antwort(res, { angemeldet: false, kennwortFehlt: !mitMail && kennwortFehlt(), mitMail }, 401);
       return antwort(res, { angemeldet: true, ...adminStand(req) });
     }
     if (weg === '/api/veranstaltungen/zugang') {
@@ -553,8 +557,8 @@ async function bearbeiten(req, res, url, weg) {
       return antwort(res, { grund: await belegt(url.searchParams.get('kennung') || '') });
     }
     if (weg === '/api/veranstaltungen') {
-      if (!istAdmin(req)) return antwort(res, { angemeldet: false, kennwortFehlt: !KENNWORT }, 401);
-      return antwort(res, { veranstaltungen: uebersicht(req), grundadresse: grundadresse(req).replace(/^https?:\/\//, ''), basis: subdomain.eingerichtet() ? subdomain.basis : '', version: VERSION, test: TEST });
+      if (!istAdmin(req)) return antwort(res, { angemeldet: false, kennwortFehlt: kennwortFehlt(), mitMail: Boolean(adminKonto()) }, 401);
+      return antwort(res, { konto: adminKonto()?.mail || '', veranstaltungen: uebersicht(req), grundadresse: grundadresse(req).replace(/^https?:\/\//, ''), basis: subdomain.eingerichtet() ? subdomain.basis : '', version: VERSION, test: TEST });
     }
     if (weg === '/api/admin/konto') {
       if (!istDj(req)) throw new Fehler(401, 'Bitte anmelden.');
@@ -608,30 +612,41 @@ async function bearbeiten(req, res, url, weg) {
   }
   if (weg === '/api/foto') return antwort(res, await fotoAnnehmen(req, url, gastPflicht(req)));
 
-  if (weg === '/api/admin/anmelden') {
-    const d = await daten(req), v = feste.eintrag(ablage.kennung), ende = `; Path=/; Max-Age=1209600; HttpOnly; SameSite=Lax${sicher(req) ? '; Secure' : ''}`;
+  const keks = (name, wert, dauer = 1209600) => res.setHeader('set-cookie', `${name}=${wert}; Path=/; Max-Age=${dauer}; HttpOnly; SameSite=Lax${sicher(req) ? '; Secure' : ''}`);
+  if (weg === '/api/admin/anmelden') { // seite 'admin': Dort hilft der Zugang einer Veranstaltung nicht
+    const d = await daten(req), v = feste.eintrag(ablage.kennung), konto = adminKonto(), eigener = d.seite === 'admin' ? null : v.zugang;
     if (zuOft(fehlversuche, 10, 60000)) throw new Fehler(429, 'Zu viele Versuche. Bitte eine Minute warten.');
-    if (KENNWORT && gleich(d.kennwort || '', KENNWORT)) { res.setHeader('set-cookie', `admin=${adminMarke()}${ende}`); return antwort(res, { ok: true }); }
+    if (KENNWORT && gleich(d.kennwort || '', KENNWORT)) { keks('admin', adminMarke()); return antwort(res, { ok: true }); }
     fehlversuche.get(ablage.kennung).push(Date.now()); // vor dem Rechnen, sonst hilft gleichzeitiges Probieren
-    const z = v.zugang && await anmelden(v.zugang, d.mail, d.kennwort);
-    if (!z) throw new Fehler(401, v.zugang ? 'E-Mail-Adresse oder Passwort stimmt nicht.' : 'Das Passwort stimmt nicht.');
+    const a = konto && await anmelden(konto, d.mail, d.kennwort), z = !a && eigener && await anmelden(eigener, d.mail, d.kennwort);
+    if (!a && !z) throw new Fehler(401, konto || eigener ? 'E-Mail-Adresse oder Passwort stimmt nicht.' : 'Das Passwort stimmt nicht.');
     fehlversuche.get(ablage.kennung).pop();
-    if (z !== v.zugang) feste.aendern(v.kennung, { zugang: z });
-    res.setHeader('set-cookie', `${djKeks()}=${djMarke(z)}${ende}`);
+    if (a) { if (a !== konto) haupt.merken('adminkonto', a); keks('admin', kontoMarke(a)); }
+    else { if (z !== eigener) feste.aendern(v.kennung, { zugang: z }); keks(djKeks(), djMarke(z)); }
     return antwort(res, { ok: true });
   }
   if (weg === '/api/admin/vergessen') {
-    const d = await daten(req), v = feste.eintrag(ablage.kennung);
-    if (!v.zugang) throw new Fehler(404, 'Diese Veranstaltung hat keinen eigenen Zugang.');
+    const d = await daten(req), v = feste.eintrag(ablage.kennung), konto = adminKonto(), eigener = d.seite === 'admin' ? null : v.zugang;
+    if (!konto && !eigener) throw new Fehler(404, 'Hier gibt es noch keinen Zugang mit E-Mail-Adresse.');
     if (!mail.eingerichtet) throw new Fehler(503, 'Der Mailversand ist noch nicht eingerichtet.');
-    if (mailForm(d.mail) === v.zugang.mail && !zuOft(verschickt, 3, 3600000)) {
-      verschickt.get(v.kennung).push(Date.now());
-      const { passwort, zugang } = await neuesPasswort(v.zugang), wo = eigenerHost() || subdomain.hauptadresse ? `Anmelden: ${eigeneAdresse(req)}/dj\n\n` : ''; // nie eine Adresse aus der Anfrage verschicken
-      feste.aendern(v.kennung, { zugang });
-      mail.senden(zugang.mail, `Neues Passwort für ${v.name}`, `Hallo,\n\ndein neues Passwort für „${v.name}“ lautet:\n\n${passwort}\n\n${wo}Es gilt ab deiner ersten Anmeldung damit und muss innerhalb von 24 Stunden benutzt werden. Bis dahin gilt auch das alte.\n\nHast du kein neues Passwort angefordert, dann kannst du diese Mail ignorieren.\n`)
-        .catch((e) => { verschickt.get(v.kennung)?.pop(); console.error('Mail:', e.message); });
-    }
+    const schicken = async (wer, alt, speichern, name, ort) => {
+      if (mailForm(d.mail) !== alt?.mail || zuOft(verschickt, 3, 3600000, wer)) return;
+      verschickt.get(wer).push(Date.now());
+      const { passwort, zugang } = await neuesPasswort(alt), wo = ort ? `Anmelden: ${ort}\n\n` : '';
+      speichern(zugang);
+      mail.senden(zugang.mail, `Neues Passwort für ${name}`, `Hallo,\n\ndein neues Passwort für „${name}“ lautet:\n\n${passwort}\n\n${wo}Es gilt ab deiner ersten Anmeldung damit und muss innerhalb von 24 Stunden benutzt werden. Bis dahin gilt auch das alte.\n\nHast du kein neues Passwort angefordert, dann kannst du diese Mail ignorieren.\n`)
+        .catch((e) => { verschickt.get(wer)?.pop(); console.error('Mail:', e.message); });
+    }; // nie eine Adresse aus der Anfrage verschicken
+    if (eigener && mailForm(d.mail) === eigener.mail) await schicken(v.kennung, eigener, (zugang) => feste.aendern(v.kennung, { zugang }), v.name, eigenerHost() || subdomain.hauptadresse ? eigeneAdresse(req) + '/dj' : '');
+    else await schicken('', konto, (z) => haupt.merken('adminkonto', z), 'Music', subdomain.hauptadresse && subdomain.hauptadresse + '/admin');
     return antwort(res, { ok: true }); // dieselbe Antwort, ob die Adresse stimmt oder nicht
+  }
+  if (weg === '/api/admin/abmelden') { await daten(req); keks('admin', '', 0); return antwort(res, { ok: true }); }
+  if (weg === '/api/veranstaltungen/konto') {
+    if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');
+    const z = await zugangAus(await daten(req), adminKonto(), klage);
+    haupt.merken('adminkonto', z); keks('admin', kontoMarke(z)); // andere Geräte melden sich damit neu an
+    return antwort(res, { konto: z.mail });
   }
   if (weg.startsWith('/api/veranstaltungen/')) {
     if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');

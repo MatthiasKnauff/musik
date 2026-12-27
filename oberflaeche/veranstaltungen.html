@@ -13,10 +13,22 @@
 <form id="anmelden" hidden>
   <h1>Music</h1>
   <p id="ohne" hidden>Es ist noch kein Passwort gesetzt. Trag in der Deploy-Automatik beim Projekt die Umgebungsvariable ADMIN_KENNWORT ein.</p>
-  <label for="kennwort"><b>Passwort</b></label><input id="kennwort" type="password" autocomplete="current-password" required>
+  <div id="mitmail" hidden><label for="anmail">E-Mail-Adresse</label><input id="anmail" type="email" autocomplete="username"></div>
+  <div><label for="kennwort">Passwort</label><input id="kennwort" type="password" autocomplete="current-password" required></div>
   <button>Anmelden</button>
+  <button type="button" class="rand" id="vergessen" hidden>Passwort vergessen</button>
 </form>
 <div id="seite" hidden>
+<section id="konto" hidden>
+  <h2 id="kontotitel"></h2>
+  <p id="kontotext"></p>
+  <form id="kontoform">
+    <div><label for="k-mail">E-Mail-Adresse (Benutzername)</label><input id="k-mail" type="email" maxlength="200" autocomplete="username" required></div>
+    <div><label for="k-mail2" id="k-mail2-name"></label><input id="k-mail2" class="tippen" type="email" maxlength="200" autocomplete="off"></div>
+    <div><label for="k-passwort" id="k-passwort-name"></label><input id="k-passwort" type="password" minlength="8" maxlength="200" autocomplete="new-password"></div>
+    <div class="reihe"><button>Speichern</button><button type="button" class="rand" id="kontozu">Abbrechen</button></div>
+  </form>
+</section>
 <header>
   <h1>Neue Veranstaltung</h1>
   <form id="neu">
@@ -36,6 +48,7 @@
   <h2>Veranstaltungen</h2>
   <div id="liste"></div>
   <details id="alte" hidden><summary>Beendet (<span id="altezahl"></span>)</summary><div id="beendet"></div></details>
+  <div class="reihe"><span class="wer" id="wer"></span><button class="text" id="kontoauf">Zugang ändern</button><button class="text" id="abmelden">Abmelden</button></div>
   <p class="wer" id="version"></p>
 </main>
 </div>
