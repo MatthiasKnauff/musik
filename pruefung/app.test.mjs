@@ -226,6 +226,7 @@ test('DJ: Start, Pause, Vor und Zurück', async () => {
   await admin('/api/admin/leeren', {});
   const alt = (await st()).laeuft; if (alt) await admin('/api/admin/song', { id: alt.id, aktion: 'entfernen' });
   for (const g of (await st()).gespielt) await admin('/api/admin/song', { id: g.id, aktion: 'entfernen' });
+  for (const l of (await st()).playlist) await admin('/api/admin/song', { id: l.id, aktion: 'entfernen' });
   assert.equal((await tu('zurueck')).status, 409); assert.equal((await tu('vor')).status, 409);
   await admin('/api/admin/playlist', { text: 'ABBA - Waterloo\nABBA - Fernando' });
   await a('/api/wunsch', { titel: 'September', interpret: 'Earth, Wind & Fire' });
@@ -283,6 +284,43 @@ test('DJ: an eine Stelle im Lied springen', async () => {
   spielt = { ...spielt, is_playing: false };
   for (const l of [laeuft, ...(await st()).playlist, ...(await st()).gespielt]) await admin('/api/admin/song', { id: l.id, aktion: 'entfernen' });
   for (const p of (await st()).playlists) await admin('/api/admin/playlistweg', { id: p.id });
+});
+test('Gespielte Lieder bleiben unten stehen und kommen nur beim Wiederholen noch einmal', async () => {
+  const { DatabaseSync } = await import('node:sqlite'), { readdirSync } = await import('node:fs');
+  const datei = readdirSync(process.env.DATEN, { recursive: true }).find((x) => String(x).endsWith('silvester.db'));
+  const nummer = (id) => { const db = new DatabaseSync(join(process.env.DATEN, datei)); db.prepare('UPDATE song SET deezer = ? WHERE id = ?').run(String(id), id); db.close(); };
+  const st = async () => (await admin('/api/admin/stand')).j, tu = (aktion, id) => admin('/api/admin/steuern', { aktion, id }), modus = (wiederholen) => admin('/api/admin/einstellung', { wiederholen });
+  const bild = async () => { const s = await st(); return [s.laeuft?.titel, s.playlist.map((l) => l.titel).join(''), s.vorbei.map((l) => l.titel).join('')].join('|'); };
+  const lauf = async (n) => { let t = ''; for (let i = 0; i < n; i++) { assert.equal((await tu('vor')).status, 200); t += (await st()).laeuft.titel; await new Promise((r) => setTimeout(r, 2)); } return t; };
+  await admin('/api/admin/leeren', {}); for (const l of (await st()).playlist) await admin('/api/admin/song', { id: l.id, aktion: 'entfernen' });
+  const namen = [...'ABCDEF']; await admin('/api/admin/playlist', { text: namen.map((x) => 'Band ' + x + ' - ' + x).join('\n') });
+  for (const l of (await st()).playlist) nummer(l.id);
+  await admin('/api/admin/einstellung', { dienst: 'deezer' });
+  assert.equal(await lauf(6), 'ABCDEF'); assert.equal(await bild(), 'F||ABCDE');
+  assert.equal((await tu('vor')).status, 409); // aus: nichts startet von selbst
+  assert.equal((await modus('immer')).status, 400);
+  await modus('alle'); assert.deepEqual((await a('/api/wand')).j.gleich.map((l) => l.titel), ['A', 'B', 'C']);
+  assert.equal(await lauf(8), 'ABCDEFAB');
+  assert.equal((await a('/api/wunsch', { titel: 'September', interpret: 'Earth, Wind & Fire' })).status, 200);
+  const w = (await st()).songs.find((l) => l.titel === 'September'); nummer(w.id);
+  assert.equal(await lauf(2), 'SeptemberC'); // Wünsche gehen vor
+  assert.equal((await st()).vorbei.length, 5); // der Wunsch gehört nicht zur Playlist
+  await tu('zurueck'); await tu('zurueck'); assert.equal((await st()).laeuft.titel, 'B'); await admin('/api/admin/song', { id: w.id, aktion: 'entfernen' });
+
+  await admin('/api/admin/leeren', {}); await modus('gemischt'); const runden = [await lauf(6), await lauf(6)];
+  for (const x of runden.slice(0, 1)) assert.ok(new Set(x).size >= 5);
+  const alles = runden.join(''); for (let i = 1; i < alles.length; i++) assert.notEqual(alles[i], alles[i - 1]);
+  await modus('aus'); assert.equal((await tu('vor')).status, 409);
+  const { vorbei } = await st(); assert.equal(vorbei.length, 5);
+  await admin('/api/admin/song', { id: vorbei[3].id, aktion: 'einreihen', vor: vorbei[0].id }); // nach ganz oben gezogen: kommt wieder dran
+  assert.deepEqual((await st()).playlist.map((l) => l.id), [vorbei[3].id]); assert.equal((await st()).vorbei.length, 4);
+  await admin('/api/admin/song', { id: vorbei[0].id, aktion: 'einreihen', vor: null }); assert.equal((await st()).vorbei.at(-1).id, vorbei[0].id); // unter den gespielten bleibt es gespielt
+  await admin('/api/admin/song', { id: vorbei[1].id, aktion: 'einreihen', vor: vorbei[3].id }); assert.deepEqual((await st()).playlist.map((l) => l.id), [vorbei[1].id, vorbei[3].id]);
+  await admin('/api/admin/leeren', {}); assert.equal((await st()).vorbei.length, 0);
+  for (const p of (await st()).playlists) await admin('/api/admin/playlistweg', { id: p.id });
+  const { laeuft } = await st(); if (laeuft) await admin('/api/admin/song', { id: laeuft.id, aktion: 'entfernen' });
+  for (const l of (await st()).playlist) await admin('/api/admin/song', { id: l.id, aktion: 'entfernen' });
+  await admin('/api/admin/einstellung', { dienst: 'spotify' });
 });
 test('Spotify: beim Wechsel aus- und einblenden, die Lautstärke kommt immer zurück', async () => {
   const st = async () => (await admin('/api/admin/stand')).j, tu = (aktion) => admin('/api/admin/steuern', { aktion });

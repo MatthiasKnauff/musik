@@ -44,6 +44,7 @@ Das Kopfhörer-Zeichen spielt eine Hörprobe (30 Sekunden, von Deezer) in dem Br
 Mit Spotify liegt zwischen den Tasten eine Wellenform, ein Klick springt an diese Stelle im Lied. Ihr Muster ist erfunden, weil Spotify die echte Wellenform nicht herausgibt; Länge und Stelle stimmen. Die Größe der DJ-Seite steht in den Einstellungen (Knopf ganz rechts) und gilt nur in diesem Browser. Die Größe von Beamer und Handyseite steht in den Reitern „Beamer“ und „Handy“ und gilt für alle.
 In der Mitte der DJ-Seite lässt sich ganz Spotify durchsuchen (ohne Verbindung Deezer), Treffer kommen per Ziehen oder „+“ in die Playlist.
 Auf der DJ-Seite per Link (Deezer, Spotify), aus dem eigenen Konto oder als Textliste laden. Die Lieder kommen ans Ende der Playlist und erscheinen den Gästen als Vorschläge.
+Gespielte Lieder rutschen in der Playlist nach unten und werden grau. Der Knopf neben „Vor“ schaltet um: alle wiederholen, alle gemischt wiederholen oder aus. Beim Wiederholen kommen offene Wünsche zuerst.
 Musikwünsche stehen rechts daneben und lassen sich an jede Stelle der Playlist ziehen.
 Deezer: nur öffentliche Playlists, die eigenen über den Profil-Link. Spotify: Konto verbinden; von Spotify selbst erstellte Playlists sind gesperrt.
 

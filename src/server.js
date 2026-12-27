@@ -25,7 +25,7 @@ const db = { prepare: (q) => ablage.db.prepare(q), exec: (q) => ablage.db.exec(q
 if (!process.env.ADRESSE) subdomain.setzeHauptadresse(haupt.lesen('hauptadresse', ''));
 if (!haupt.lesen('geheim')) haupt.merken('geheim', randomBytes(32).toString('hex'));
 
-const VORGABE = { modus: 'wechsel', takt: 30, wuensche: true, fotos: true, freigabe: false, dienst: 'deezer', geraet: null, automatik: true, blenden: true, beamergroesse: 100, handygroesse: 100 };
+const VORGABE = { modus: 'wechsel', takt: 30, wuensche: true, fotos: true, freigabe: false, dienst: 'deezer', geraet: null, automatik: true, wiederholen: 'aus', blenden: true, beamergroesse: 100, handygroesse: 100 };
 const einstellungen = () => ({ ...VORGABE, ...lesen('party', {}) });
 
 class Fehler extends Error { constructor(status, text) { super(text); this.status = status; } }
@@ -123,9 +123,18 @@ function aufnehmen(titel, interpret, bekannt = {}) {
 }
 
 // Die Playlist: Lieder mit einem Platz, von oben nach unten gespielt.
-const playlist = () => db.prepare("SELECT * FROM song WHERE platz IS NOT NULL AND status = 'offen' ORDER BY platz, id").all();
+const gemischt = () => einstellungen().wiederholen === 'gemischt';
+const playlist = () => db.prepare(`SELECT * FROM song WHERE platz IS NOT NULL AND status = 'offen' ORDER BY ${gemischt() ? 'misch, platz' : 'platz'}, id`).all();
+// Gespielte Lieder bleiben unten stehen. Von selbst laufen sie nur beim Wiederholen noch einmal, das älteste zuerst.
+const vorbei = () => db.prepare(`SELECT * FROM song WHERE platz IS NOT NULL AND status = 'gespielt' ORDER BY ${gemischt() ? 'misch, ' : ''}gespielt, id`).all();
+const nochmal = () => einstellungen().wiederholen === 'aus' ? [] : vorbei();
+const spaeter = (n) => Date.now() + Math.random() * n / 2 * 210000; // gemischt: irgendwo in der hinteren Hälfte der nächsten Runde, damit nichts gleich noch einmal kommt
+function mischen() {
+  const setzen = db.prepare('UPDATE song SET misch = ? WHERE id = ?'), alt = vorbei();
+  db.exec('BEGIN'); for (const s of playlist()) setzen.run(Math.random(), s.id); for (const s of alt) setzen.run(s.gespielt + Math.random() * alt.length / 2 * 210000, s.id); db.exec('COMMIT');
+}
 // Für die Wand: was als Nächstes aus der Playlist kommt. Was Spotify nicht findet, überspringt die Automatik.
-const alsNaechstes = (anzahl) => { const p = einstellungen(); return playlist().filter((s) => !(p.dienst === 'spotify' && s.spotify === '')).slice(0, anzahl).map((s) => ({ id: s.id, titel: s.titel, interpret: s.interpret, cover: s.cover })); };
+const alsNaechstes = (anzahl) => { const p = einstellungen(); return [...playlist(), ...(db.prepare(RANG).all('').length ? [] : nochmal())].filter((s) => !(p.dienst === 'spotify' && s.spotify === '')).slice(0, anzahl).map((s) => ({ id: s.id, titel: s.titel, interpret: s.interpret, cover: s.cover })); };
 // Spotify verbietet, seine Cover abzudunkeln. Für die Wand kommt deshalb das Cover desselben Lieds von Deezer.
 const coverVersuch = new Map(); let coverSuche = false;
 async function coverTauschen(lieder) {
@@ -148,7 +157,19 @@ function ordnen(ids) {
 function einreihen(id, vor) {
   if (!db.prepare("SELECT 1 FROM song WHERE id = ? AND status = 'offen'").get(id)) throw new Fehler(404, 'Dieses Lied steht nicht mehr auf der Liste.');
   const ids = playlist().map((s) => s.id).filter((x) => x !== id), stelle = ids.indexOf(vor);
-  ids.splice(stelle < 0 ? ids.length : stelle, 0, id); ordnen(ids);
+  ids.splice(stelle < 0 ? ids.length : stelle, 0, id);
+  if (!gemischt()) return ordnen(ids);
+  const setzen = db.prepare('UPDATE song SET misch = ?, platz = COALESCE(platz, (SELECT MAX(platz) + 1 FROM song), 1) WHERE id = ?'); // die eigentliche Reihenfolge bleibt für später
+  db.exec('BEGIN'); ids.forEach((x, i) => setzen.run(i + 1, x)); db.exec('COMMIT');
+}
+// Ein gespieltes Lied nach oben ziehen holt es zurück. Unter den gespielten ändert es nur seinen Platz.
+function verschieben(id, vor) {
+  const alle = [...playlist(), ...vorbei()].filter((s) => s.id !== id), s = db.prepare('SELECT * FROM song WHERE id = ?').get(id), i = alle.findIndex((x) => x.id === vor);
+  if (s?.status !== 'gespielt') return einreihen(id, vor);
+  const danach = alle[i], davor = i < 0 ? alle.at(-1) : alle[i - 1];
+  if (danach?.status === 'offen' || (davor?.status !== 'gespielt' && (danach || davor))) { ADMIN.song({ id, aktion: 'zurueck' }); return einreihen(id, vor); }
+  const feld = gemischt() ? 'misch' : 'gespielt', a = davor?.[feld], b = danach?.[feld];
+  if (a ?? b) db.prepare(`UPDATE song SET ${feld} = ? WHERE id = ?`).run(a == null ? b - 1 : b == null ? a + 1 : (a + b) / 2, id);
 }
 // Vorschläge, wie das angefangene Wort weitergeht: Interpreten und Titel. Für die Suche der Gäste und der DJ-Seite.
 function vervollstaendigen(q, lieder, namen = []) {
@@ -186,7 +207,7 @@ function trefferEinreihen(d) {
   if (db.prepare('SELECT status FROM song WHERE id = ?').get(id).status === 'laeuft') throw new Fehler(409, 'Das läuft gerade.');
   // Gab es das Lied schon, gilt jetzt genau die gewählte Fassung. Schon Gespieltes darf noch einmal kommen.
   db.prepare("UPDATE song SET status = 'offen', gespielt = NULL, spotify = COALESCE(?, spotify), deezer = COALESCE(?, deezer), cover = COALESCE(cover, ?), herkunft = COALESCE(?, herkunft) WHERE id = ?").run(t.spotify ?? null, t.deezer ?? null, t.cover ?? null, herkunft(t), id);
-  if (d.vor !== id) einreihen(id, d.vor); // sonst steht es schon genau dort
+  if (d.vor !== id || !playlist().some((s) => s.id === id)) einreihen(id, d.vor); // sonst steht es schon genau dort
 }
 function anhaengen(nummer) {
   const da = new Set(playlist().map((s) => s.id)), neu = [];
@@ -194,7 +215,8 @@ function anhaengen(nummer) {
     const id = aufnehmen(t.titel, t.interpret, t);
     if (!da.has(id) && db.prepare("SELECT 1 FROM song WHERE id = ? AND status = 'offen'").get(id)) neu.push(id);
   }
-  ordnen([...da, ...neu]);
+  const n = db.prepare('SELECT COALESCE(MAX(platz), 0) AS n FROM song').get().n, setzen = db.prepare('UPDATE song SET platz = ?, misch = ? WHERE id = ?'), misch = gemischt() ? da.size + neu.length : 1;
+  db.exec('BEGIN'); neu.forEach((id, i) => setzen.run(n + i + 1, Math.random() * misch, id)); db.exec('COMMIT');
 }
 
 function wuenschen(d, gast) {
@@ -247,6 +269,7 @@ function adminStand(req) {
     ...einstellungen(), name: feste.eintrag(ablage.kennung).name, mitternacht: mitternacht(), version: VERSION, test: TEST, adresse: eigeneAdresse(req),
     songs: rangliste().map((s) => ({ ...s, stelle: stelle.get(s.id) ?? null, link: deezerLink({ ...s, deezer: db.prepare('SELECT deezer FROM song WHERE id = ?').get(s.id).deezer }) })),
     playlist: reihe.map((s) => ({ id: s.id, titel: s.titel, interpret: s.interpret, fehlt: s.spotify === '', herkunft: s.herkunft, link: deezerLink(s) })),
+    vorbei: vorbei().map((s) => ({ id: s.id, titel: s.titel, interpret: s.interpret, fehlt: s.spotify === '', herkunft: s.herkunft, link: deezerLink(s) })),
     laeuft: mitStatus('laeuft')[0] || null, pausiert: spieler().pausiert(), verlauf: einstellungen().dienst === 'spotify' ? spieler().verlauf(mitStatus('laeuft')[0]?.id) : null, gespielt: mitStatus('gespielt'),
     playlists: db.prepare('SELECT p.id, p.dienst, p.name, COUNT(t.id) AS anzahl FROM playlist p JOIN playlisttitel t ON t.playlist = p.id GROUP BY p.id ORDER BY p.zeit').all(), deezerprofil: Boolean(lesen('deezerprofil', '')),
     fotoliste: db.prepare('SELECT id, name, text, sichtbar, zeit FROM foto ORDER BY zeit DESC').all(),
@@ -256,7 +279,7 @@ function adminStand(req) {
 
 const PRUEFEN = {
   modus: (w) => ['wechsel', 'liste', 'fotos', 'countdown'].includes(w), takt: (w) => [15, 30, 60, 120].includes(w),
-  wuensche: (w) => typeof w === 'boolean', automatik: (w) => typeof w === 'boolean', blenden: (w) => typeof w === 'boolean', fotos: (w) => typeof w === 'boolean', dienst: (w) => ['deezer', 'spotify'].includes(w),
+  wuensche: (w) => typeof w === 'boolean', automatik: (w) => typeof w === 'boolean', wiederholen: (w) => ['aus', 'alle', 'gemischt'].includes(w), blenden: (w) => typeof w === 'boolean', fotos: (w) => typeof w === 'boolean', dienst: (w) => ['deezer', 'spotify'].includes(w),
   geraet: (w) => w === null || (typeof w?.id === 'string' && typeof w?.name === 'string' && w.id.length < 200 && w.name.length < 200), freigabe: (w) => typeof w === 'boolean',
   beamergroesse: (w) => Number.isInteger(w) && w >= 70 && w <= 130, handygroesse: (w) => Number.isInteger(w) && w >= 80 && w <= 140,
 };
@@ -264,17 +287,18 @@ const ADMIN = {
   einstellung(d) {
     const neu = Object.entries(d);
     if (!neu.length || neu.some(([n, w]) => !Object.hasOwn(PRUEFEN, n) || !PRUEFEN[n](w))) throw new Fehler(400, 'Diese Einstellung gibt es nicht.');
+    if (d.wiederholen === 'gemischt' && !gemischt()) mischen();
     merken('party', { ...einstellungen(), ...d });
   },
   song(d) {
     if (d.aktion === 'spielen') {
       db.prepare("UPDATE song SET status = 'gespielt' WHERE status = 'laeuft' AND id <> ?").run(d.id);
-      db.prepare("UPDATE song SET status = 'laeuft', platz = NULL, gespielt = ? WHERE id = ?").run(Date.now(), d.id);
+      db.prepare("UPDATE song SET status = 'laeuft', gespielt = ?, misch = ? WHERE id = ?").run(Date.now(), spaeter(playlist().length + vorbei().length), d.id);
     } else if (d.aktion === 'fertig') db.prepare("UPDATE song SET status = 'gespielt' WHERE id = ?").run(d.id);
     else if (d.aktion === 'zurueck') {
       db.prepare("UPDATE song SET status = 'offen', gespielt = NULL WHERE id = ?").run(d.id);
-      if (!db.prepare('SELECT 1 FROM stimme WHERE song = ?').get(d.id)) einreihen(d.id); // ohne Stimmen gehört es in die Playlist
-    } else if (d.aktion === 'einreihen') einreihen(d.id, d.vor);
+      if (db.prepare('SELECT 1 FROM song WHERE id = ? AND (platz IS NOT NULL OR NOT EXISTS (SELECT 1 FROM stimme WHERE song = song.id))').get(d.id)) einreihen(d.id); // ohne Stimmen gehört es in die Playlist
+    } else if (d.aktion === 'einreihen') verschieben(d.id, d.vor);
     else if (d.aktion === 'herausnehmen') {
       db.prepare('UPDATE song SET platz = NULL WHERE id = ?').run(d.id);
       db.prepare('DELETE FROM song WHERE id = ? AND NOT EXISTS (SELECT 1 FROM stimme WHERE song = ?)').run(d.id, d.id);
@@ -290,17 +314,19 @@ const ADMIN = {
   },
   playlistweg(d) { // gewünschte Lieder bleiben in der Playlist
     db.prepare("DELETE FROM song WHERE status = 'offen' AND schluessel IN (SELECT schluessel FROM playlisttitel WHERE playlist = ?) AND NOT EXISTS (SELECT 1 FROM stimme WHERE song = song.id)").run(d.id);
+    db.prepare("UPDATE song SET platz = NULL WHERE status <> 'offen' AND schluessel IN (SELECT schluessel FROM playlisttitel WHERE playlist = ?) AND NOT EXISTS (SELECT 1 FROM stimme WHERE song = song.id)").run(d.id);
     db.prepare('DELETE FROM playlist WHERE id = ?').run(d.id);
   },
   leeren() {
-    db.exec('DELETE FROM stimme; DELETE FROM song WHERE platz IS NULL');
+    db.exec("DELETE FROM stimme; DELETE FROM song WHERE platz IS NULL; UPDATE song SET status = 'offen', gespielt = NULL WHERE status = 'gespielt'"); // die Playlist beginnt von vorn
     for (const f of db.prepare('SELECT id FROM foto').all()) rmSync(fotoWeg(f.id), { force: true });
     db.exec('DELETE FROM foto');
   },
 };
 
-// Als Nächstes: die Playlist von oben. Ist sie leer, die Wünsche nach Stimmen.
-const kandidaten = () => [...playlist(), ...db.prepare(RANG).all('')].filter((s) => s.spotify !== '');
+// Als Nächstes: die Playlist von oben. Ist sie leer, die Wünsche nach Stimmen, beim Wiederholen danach die Playlist noch einmal.
+const naechste = () => [...playlist(), ...db.prepare(RANG).all(''), ...nochmal()];
+const kandidaten = () => naechste().filter((s) => s.spotify !== '');
 const zurueckstellen = (id) => { ADMIN.song({ id, aktion: 'zurueck' }); einreihen(id, playlist().find((s) => s.id !== id)?.id); }; // ganz nach vorn, damit „Vor“ wieder dort landet
 // Benutzen zwei Veranstaltungen dasselbe Spotify-Konto, steuert es die, die zuletzt ein Lied gestartet hat. Mit eigenen Konten stören sie sich nicht.
 const spielt = () => { const nr = spotify.kontonummer(ablage); return nr ? 'spielt:' + nr : 'spielt'; };
@@ -384,7 +410,6 @@ async function deezerNummer(s) {
 }
 async function deezerSteuern(aktion, id) {
   const jetzt = db.prepare("SELECT * FROM song WHERE status = 'laeuft'").get();
-  const naechste = () => [...playlist(), ...db.prepare(RANG).all('')];
   const davor = () => db.prepare("SELECT * FROM song WHERE status = 'gespielt' ORDER BY gespielt DESC LIMIT 20").all();
   const wahl = { spielen: () => db.prepare('SELECT * FROM song WHERE id = ?').all(Number(id) || 0), start: () => jetzt ? [jetzt] : naechste(), vor: naechste, zurueck: () => [...davor(), ...(jetzt ? [jetzt] : [])] }[aktion]();
   for (const s of wahl.slice(0, 20)) {
