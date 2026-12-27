@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Music – Veranstaltungen</title>
-<link rel="icon" href="/zeichen.svg" type="image/svg+xml">
+<title>Matthias Knauff Partysite</title>
+<link rel="icon" href="/mk.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/stil.css">
 <link rel="stylesheet" href="/veranstaltungen.css">
 </head>
 <body>
 <form id="anmelden" hidden>
-  <h1>Music</h1>
+  <h1 class="marke"><img src="/mk.svg" alt="">Matthias Knauff Partysite</h1>
   <p id="ohne" hidden>Es ist noch kein Passwort gesetzt. Trag in der Deploy-Automatik beim Projekt die Umgebungsvariable ADMIN_KENNWORT ein.</p>
   <div id="mitmail" hidden><label for="anmail">E-Mail-Adresse</label><input id="anmail" type="email" autocomplete="username"></div>
   <div><label for="kennwort">Passwort</label><input id="kennwort" type="password" autocomplete="current-password" required></div>
@@ -19,6 +19,10 @@
   <button type="button" class="rand" id="vergessen" hidden>Passwort vergessen</button>
 </form>
 <div id="seite" hidden>
+<header>
+  <h1 class="marke"><img src="/mk.svg" alt="">Matthias Knauff Partysite</h1>
+  <button class="text" id="abmelden">Abmelden</button>
+</header>
 <section id="konto" hidden>
   <h2 id="kontotitel"></h2>
   <p id="kontotext"></p>
@@ -29,8 +33,8 @@
     <div class="reihe"><button>Speichern</button><button type="button" class="rand" id="kontozu">Abbrechen</button></div>
   </form>
 </section>
-<header>
-  <h1>Neue Veranstaltung</h1>
+<details id="anlegen">
+  <summary><h2>Neue Veranstaltung</h2></summary>
   <form id="neu">
     <div><label for="name">Name</label><input id="name" type="text" maxlength="60" autocomplete="off" required></div>
     <div><label for="datum">Datum</label><input id="datum" type="date" min="2026-01-01" max="2099-12-31" required></div>
@@ -43,17 +47,17 @@
   <p id="frei" class="wer" role="status"></p>
   <p id="zugang" class="wer" hidden></p>
   <p id="post" class="wer" hidden></p>
-</header>
+</details>
 <main>
   <h2>Veranstaltungen</h2>
   <p id="gesendet" class="wer" role="status" hidden></p>
   <div id="liste"></div>
   <details id="alte" open hidden><summary>Beendet (<span id="altezahl"></span>)</summary><div id="beendet"></div></details>
   <h2>Admins</h2>
-  <p class="wer">Admins verwalten alle Veranstaltungen und kommen auf jede DJ-Seite.</p>
+  <p class="wer">Sie verwalten alle Veranstaltungen und kommen auf jede DJ-Seite.</p>
   <ul id="admins" class="nutzer"></ul>
   <div class="reihe"><button class="rand" id="kontoauf">Admin hinzufügen</button></div>
-  <div class="reihe"><span class="wer" id="version"></span><span class="wer" id="wer"></span><button class="text" id="abmelden">Abmelden</button></div>
+  <div class="reihe"><span class="wer" id="version"></span><span class="wer" id="wer"></span></div>
 </main>
 </div>
 <div id="meldung" class="meldung" role="status" hidden></div>

@@ -674,7 +674,7 @@ async function bearbeiten(req, res, url, weg) {
     }; // nie eine Adresse aus der Anfrage verschicken
     const eigener = finden(eigene, d.mail), chef = finden(chefs, d.mail);
     if (eigener) await schicken(v.kennung, eigener, (z) => djsMerken(v.kennung, ersetzt(djs(feste.eintrag(v.kennung)), eigener, z)), v.name, eigenerHost() || subdomain.hauptadresse ? eigeneAdresse(req) + '/dj' : '');
-    else await schicken('', chef, (z) => adminsMerken(ersetzt(admins(), chef, z)), 'Music', subdomain.hauptadresse && subdomain.hauptadresse + '/admin');
+    else await schicken('', chef, (z) => adminsMerken(ersetzt(admins(), chef, z)), 'Matthias Knauff Partysite', subdomain.hauptadresse && subdomain.hauptadresse + '/admin');
     return antwort(res, { ok: true }); // dieselbe Antwort, ob die Adresse stimmt oder nicht
   }
   if (weg === '/api/admin/abmelden') { await daten(req); keks('admin', '', 0); return antwort(res, { ok: true }); }
@@ -682,7 +682,7 @@ async function bearbeiten(req, res, url, weg) {
     if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');
     const d = await daten(req), ich = adminVon(req)?.mail, z = await nutzerSpeichern(d, admins, adminsMerken), selbst = Boolean(ich) && mailForm(d.alt) === ich;
     if (selbst || admins().length === 1) keks('admin', kontoMarke(z)); // andere Geräte melden sich damit neu an
-    const post = selbst || !d.passwort ? null : await zugangSchicken(z.mail, 'Dein Zugang zu Music', `Hallo,\n\ndein Benutzer für die Admin-Seite ist eingerichtet.\n\n${zugangsdaten(z.mail, d.passwort)}\nAdmin-Seite: ${grundadresse(req)}/admin\n\nDamit kommst du auch auf jede DJ-Seite. Dein Passwort kannst du auf der Admin-Seite unter „Zugang ändern“ ändern.\n`);
+    const post = selbst || !d.passwort ? null : await zugangSchicken(z.mail, 'Dein Zugang zur Matthias Knauff Partysite', `Hallo,\n\ndein Benutzer für die Admin-Seite ist eingerichtet.\n\n${zugangsdaten(z.mail, d.passwort)}\nAdmin-Seite: ${grundadresse(req)}/admin\n\nDamit kommst du auch auf jede DJ-Seite. Dein Passwort kannst du auf der Admin-Seite unter „Zugang ändern“ ändern.\n`);
     return antwort(res, { admins: admins().map((x) => x.mail), ich: selbst || admins().length === 1 ? z.mail : ich || '', post });
   }
   if (weg === '/api/veranstaltungen/kontoweg') {

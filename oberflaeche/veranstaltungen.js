@@ -7,7 +7,7 @@ async function laden() {
     if (e.status !== 401) return s || melden(e.message);
     $('#seite').hidden = true; $('#anmelden').hidden = false; $('#ohne').hidden = !e.daten.kennwortFehlt; $('#mitmail').hidden = $('#vergessen').hidden = !e.daten.mitMail; return;
   }
-  $('#anmelden').hidden = true; $('#seite').hidden = false; zeichnen(); if (!geprueft) { zugang(); kontoZeigen(!s.admins.length); }
+  $('#anmelden').hidden = true; $('#seite').hidden = false; zeichnen(); if (!geprueft) { $('#anlegen').open = !s.veranstaltungen.length || matchMedia('(min-width:861px)').matches; zugang(); kontoZeigen(!s.admins.length); }
 }
 function kontoZeigen(auf, mail = '') { // beim ersten Mal steht es von selbst da, später über „Admin hinzufügen“ und „Ändern“
   const erster = !s.admins.length, ich = mail && mail === s.ich; $('#konto').hidden = !auf; kontoWen = mail; if (!auf) return;
@@ -47,8 +47,7 @@ function fest(v) {
     <div class="kopf"><h3>${esc(v.name)}</h3><p>${tag(v.datum)} · <a href="${esc(v.adresse)}" target="_blank">${esc(v.adresse.replace(/^https?:\/\//, ''))}</a></p>
     <p class="wer">${v.gaeste ? `${zahl(v.gaeste, 'Gast', 'Gäste')}, ${zahl(v.wuensche, 'Musikwunsch', 'Musikwünsche')}, ${zahl(v.fotos, 'Foto', 'Fotos')}` : 'Noch keine Wünsche und Fotos'}${v.nutzer.length ? ` · DJ: ${esc(v.nutzer.join(', '))}` : ''}</p></div>
     <div class="reihe"><a class="knopf" href="${esc(v.adresse)}/dj" target="_blank">DJ-Seite</a><a class="knopf rand" href="${esc(v.adresse)}/wand" target="_blank">Beamer</a><button class="rand" data-was="kopieren" data-adresse="${esc(v.adresse)}">Link kopieren</button></div>
-    <label class="schalter"><input type="checkbox" data-was="adresszeile" ${k} ${v.adresseZeigen ? 'checked' : ''}> Adresse auf dem Beamer zeigen</label>
-    <div class="reihe"><button class="text" data-was="bearbeiten" ${k}>Bearbeiten</button><button class="text" data-was="nutzer" ${k}>Nutzer (${v.nutzer.length})</button>${v.beendet
+    <div class="reihe"><label class="schalter"><input type="checkbox" data-was="adresszeile" ${k} ${v.adresseZeigen ? 'checked' : ''}> Adresse auf dem Beamer</label><button class="text" data-was="bearbeiten" ${k}>Bearbeiten</button><button class="text" data-was="nutzer" ${k}>Nutzer (${v.nutzer.length})</button>${v.beendet
     ? `<button class="text" data-was="oeffnen" ${k}>Wieder öffnen</button><button class="rand" data-was="loeschen" data-frage="Samt Fotos und Adresse endgültig löschen?" ${k}>Löschen</button>`
     : `${v.host || !s.basis ? '' : `<button class="text" data-was="subdomain" ${k}>${esc(`${v.kennung}.${s.basis}`)} einrichten</button>`}<button class="text" data-was="beenden" data-frage="Wünsche und Fotos schließen?" ${k}>Beenden</button>`}</div>
   </div></article>`;
