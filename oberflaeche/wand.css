@@ -5,9 +5,9 @@ html,body{height:100%;overflow:hidden;background:#1d0719}
 @keyframes auf{from{opacity:0;transform:scale(1.03)}}
 .bild>svg.grund{position:absolute;inset:0;width:1920px;height:1080px}
 .hinten{position:absolute;inset:0;overflow:hidden}
-.hinten>*{position:absolute;left:-160px;top:-160px;width:560px;height:350px;object-fit:cover;filter:blur(20px) saturate(1.3);transform:scale(4);transform-origin:0 0;will-change:transform}
-.hinten>div{filter:none}
-.hinten::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#2b0d26d4,#2b0d26a8)}
+.hinten>*{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;object-position:50% 25%}
+.hinten::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgb(29 7 25/var(--dunkel)) 50%,rgb(29 7 25/calc(var(--dunkel)*.8)))}
+.hinten~.liste,.hinten~h1,.hinten~.podest>div>:not(.s){text-shadow:0 0 6px #1d0719,0 2px 14px #1d0719}
 .hinten.wechsel{animation:auf 1.6s ease-out}
 .nacht{background:#3a0f33}.petrol{background:#0f5b57}
 h1{font-size:92px;white-space:nowrap}

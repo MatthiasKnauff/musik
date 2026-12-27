@@ -116,6 +116,21 @@ function aufnehmen(titel, interpret, bekannt = {}) {
 const playlist = () => db.prepare("SELECT * FROM song WHERE platz IS NOT NULL AND status = 'offen' ORDER BY platz, id").all();
 // Für die Wand: was als Nächstes aus der Playlist kommt. Was Spotify nicht findet, überspringt die Automatik.
 const alsNaechstes = (anzahl) => { const p = einstellungen(); return playlist().filter((s) => !(p.dienst === 'spotify' && s.spotify === '')).slice(0, anzahl).map((s) => ({ id: s.id, titel: s.titel, interpret: s.interpret, cover: s.cover })); };
+// Spotify verbietet, seine Cover abzudunkeln. Für die Wand kommt deshalb das Cover desselben Lieds von Deezer.
+const coverVersuch = new Map(); let coverSuche = false;
+async function coverTauschen(lieder) {
+  if (coverSuche) return;
+  coverSuche = true;
+  try {
+    for (const s of lieder) {
+      const wer = `${ablage.kennung}|${s.titel}|${s.interpret}`; // Nummern werden nach dem Leeren wieder vergeben
+      if (s.cover && !new URL(s.cover).hostname.endsWith('.scdn.co') || Date.now() < (coverVersuch.get(wer) || 0)) continue;
+      coverVersuch.set(wer, Date.now() + 600000); // klappt es nicht, erst in zehn Minuten wieder
+      const t = await nachschlagen(s.titel, s.interpret).catch((e) => { console.warn('Cover:', e.message); });
+      if (t?.deezer && t.cover) db.prepare('UPDATE song SET cover = ? WHERE id = ?').run(t.cover, s.id);
+    }
+  } finally { coverSuche = false; }
+}
 function ordnen(ids) {
   const setzen = db.prepare('UPDATE song SET platz = ? WHERE id = ?');
   db.exec('BEGIN'); ids.forEach((id, i) => setzen.run(i + 1, id)); db.exec('COMMIT');
@@ -369,8 +384,9 @@ async function bearbeiten(req, res, url, weg) {
       return antwort(res, { treffer: einmal([...da.slice(0, 8), ...neu]).slice(0, 14), ausfall });
     }
     if (weg === '/api/wand') {
-      const p = einstellungen(), songs = rangliste();
-      return antwort(res, { modus: p.modus, takt: p.takt, jetzt: Date.now(), name: feste.eintrag(ablage.kennung).name, mitternacht: mitternacht(), adresse: eigeneAdresse(req).replace(/^https?:\/\//, ''), songs: songs.slice(0, 7), stimmen: songs.reduce((n, s) => n + s.stimmen, 0), laeuft: mitStatus('laeuft')[0] || null, gleich: alsNaechstes(3), fotos: fotos(60) });
+      const p = einstellungen(), songs = rangliste(), laeuft = mitStatus('laeuft')[0] || null, gleich = alsNaechstes(3);
+      coverTauschen([laeuft, ...gleich, ...songs.slice(0, 7)].filter(Boolean)).catch((e) => console.warn('Cover:', e.message));
+      return antwort(res, { modus: p.modus, takt: p.takt, jetzt: Date.now(), name: feste.eintrag(ablage.kennung).name, mitternacht: mitternacht(), adresse: eigeneAdresse(req).replace(/^https?:\/\//, ''), songs: songs.slice(0, 7), stimmen: songs.reduce((n, s) => n + s.stimmen, 0), laeuft, gleich, fotos: fotos(60) });
     }
     if (weg === '/api/admin/stand') {
       if (!istAdmin(req)) return antwort(res, { angemeldet: false, kennwortFehlt: !KENNWORT }, 401);

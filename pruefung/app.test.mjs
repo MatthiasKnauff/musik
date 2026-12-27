@@ -278,6 +278,17 @@ test('Playlist: Wünsche hineinziehen, umsortieren, herausnehmen', async () => {
   await admin('/api/admin/playlistweg', { id: (await st()).playlists[0].id }); assert.equal(await namen(), '');
   assert.equal((await tu(999999, 'einreihen')).status, 404);
 });
+test('Wand: Cover von Spotify werden durch das von Deezer ersetzt, wenn Titel und Interpret passen', async () => {
+  await admin('/api/admin/leeren', {});
+  await admin('/api/admin/playlist', { text: 'Earth, Wind & Fire - September\nNiemand - September' });
+  const { DatabaseSync } = await import('node:sqlite'), { readdirSync } = await import('node:fs');
+  const datei = readdirSync(process.env.DATEN, { recursive: true }).find((x) => x.endsWith('silvester.db'));
+  const db = new DatabaseSync(join(process.env.DATEN, datei)); db.exec("UPDATE song SET cover = 'https://i.scdn.co/image/a'"); db.close();
+  const cover = async () => (await a('/api/wand')).j.gleich.map((x) => x.cover);
+  assert.match((await cover())[0], /scdn/);
+  for (let i = 0; i < 50 && /scdn/.test((await cover())[0]); i++) await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(await cover(), ['https://cdn-images.dzcdn.net/a.jpg', 'https://i.scdn.co/image/a']);
+});
 test('Alles löschen', async () => {
   await admin('/api/admin/leeren', {});
   const w = (await a('/api/wand')).j; assert.equal(w.songs.length + w.fotos.length, 0);

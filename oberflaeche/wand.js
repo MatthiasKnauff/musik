@@ -14,31 +14,39 @@ const kreise = (x, y) => `<circle cx="${x}" cy="${y}" r="640" fill="#4b1642"/><c
 const grund = (x, y, mehr = '', hinten = '') => `${hinten}<svg class="grund" aria-hidden="true" viewBox="0 0 1920 1080">${hinten ? '' : kreise(x, y)}${mehr}</svg>`;
 
 // Cover erst zeigen, wenn sie geladen sind. Fehlt eins, bleibt es beim gewohnten Bild.
-// Spotify verbietet, seine Cover weichzuzeichnen oder zu überdecken, erlaubt aber einen Hintergrund in ihrer Farbe.
-const bilder = new Map(), vonSpotify = (url) => new URL(url).hostname.endsWith('.scdn.co');
+// Spotify verbietet, seine Cover abzudunkeln oder zu überdecken, erlaubt aber einen Hintergrund in ihrer Farbe.
+// Als Bild im Hintergrund kommen deshalb nur Cover von Deezer, von allen anderen nur die Farbe.
+const bilder = new Map(), vonDeezer = (url) => new URL(url).hostname.endsWith('.dzcdn.net');
+const gross = (url) => url && url.replace('/250x250-', '/1000x1000-');
 function geladen(url) {
   if (!url) return null;
-  if (!bilder.has(url)) { bilder.set(url, null); bildHolen(url, vonSpotify(url)); }
+  if (!bilder.has(url)) { bilder.set(url, null); bildHolen(url, true); }
   return bilder.get(url);
 }
-function bildHolen(url, mitFarbe) {
+function bildHolen(url, lesbar) {
   const b = new Image();
-  if (mitFarbe) b.crossOrigin = 'anonymous'; // sonst darf die Seite die Farben nicht lesen
-  b.onload = () => { bilder.set(url, { farbe: mitFarbe ? hauptfarbe(b) : '' }); if (d && art) zeigen(false); };
-  b.onerror = () => mitFarbe ? bildHolen(url, false) : setTimeout(() => bilder.delete(url), 60000);
+  if (lesbar) b.crossOrigin = 'anonymous'; // sonst darf die Seite Farbe und Helligkeit nicht lesen
+  b.onload = () => { bilder.set(url, lesbar ? messen(b) : { farbe: '', dunkel: 0.85 }); if (d && art) zeigen(false); };
+  b.onerror = () => lesbar ? bildHolen(url, false) : setTimeout(() => bilder.delete(url), 60000);
   b.src = url;
 }
-function hauptfarbe(b) { // kräftige Farben zählen mehr als graue
+// Farbe des Covers (kräftige Farben zählen mehr als graue) und wie weit es abgedunkelt werden muss, damit weiße Schrift lesbar bleibt.
+function messen(b) {
   const c = document.createElement('canvas'); c.width = c.height = 24;
   const x = c.getContext('2d'); x.drawImage(b, 0, 0, 24, 24);
-  const p = x.getImageData(0, 0, 24, 24).data, s = [0, 0, 0]; let summe = 0;
-  for (let i = 0; i < p.length; i += 4) { const w = Math.max(p[i], p[i + 1], p[i + 2]) - Math.min(p[i], p[i + 1], p[i + 2]) + 1; summe += w; for (let k = 0; k < 3; k++) s[k] += p[i + k] * w; }
-  return `rgb(${s.map((v) => Math.round(v / summe)).join()})`;
+  const p = x.getImageData(0, 0, 24, 24).data, s = [0, 0, 0], hell = []; let summe = 0;
+  for (let i = 0; i < p.length; i += 4) {
+    const w = Math.max(p[i], p[i + 1], p[i + 2]) - Math.min(p[i], p[i + 1], p[i + 2]) + 1; summe += w;
+    for (let k = 0; k < 3; k++) s[k] += p[i + k] * w;
+    hell.push(0.2 * p[i] + 0.7 * p[i + 1] + 0.1 * p[i + 2]);
+  }
+  hell.sort((m, n) => m - n);
+  return { farbe: `rgb(${s.map((v) => Math.round(v / summe)).join()})`, dunkel: Math.min(0.85, Math.max(0.35, 1 - 55 / hell[Math.floor(hell.length * 0.92)])).toFixed(2) };
 }
 function hinten() {
-  const url = d.laeuft?.cover, b = geladen(url);
-  if (!b || vonSpotify(url) && !b.farbe) return '';
-  return `<div class="hinten">${b.farbe ? `<div style="background:${b.farbe}"></div>` : `<img src="${esc(url)}" alt="" decoding="sync">`}</div>`;
+  const url = gross(d.laeuft?.cover), b = geladen(url);
+  if (!b || !vonDeezer(url) && !b.farbe) return '';
+  return `<div class="hinten" style="--dunkel:${b.dunkel}">${vonDeezer(url) ? `<img src="${esc(url)}"${b.farbe ? ' crossorigin="anonymous"' : ''} alt="" decoding="sync">` : `<div style="background:${b.farbe}"></div>`}</div>`;
 }
 const klein = (s, i) => cover({ cover: geladen(s.cover) && s.cover }, i).replace('loading="lazy"', 'decoding="sync"');
 const STADT = '<g transform="translate(0 70)"><path fill="#260920" d="M0 1080V985H90V945H130V985H230L300 930L370 985H470V950H590V985H690L750 940L810 985H900V915H1010V985H1090L1160 935L1230 985H1330V950H1370V920H1400V950H1450V985H1560L1620 930L1680 985H1790V945H1920V1080z"/><path fill="#ffd66b" d="M290 970h20v26h-20zM500 975h18v24h-18zM540 975h18v24h-18zM740 975h20v26h-20zM925 940h18v24h-18zM965 940h18v24h-18zM965 985h18v24h-18zM1150 975h20v26h-20zM1610 970h20v26h-20zM1820 970h18v24h-18zM1865 970h18v24h-18zM1400 975h18v24h-18z"/></g>';
