@@ -247,7 +247,7 @@ function adminStand(req) {
     ...einstellungen(), name: feste.eintrag(ablage.kennung).name, mitternacht: mitternacht(), version: VERSION, test: TEST, adresse: eigeneAdresse(req),
     songs: rangliste().map((s) => ({ ...s, stelle: stelle.get(s.id) ?? null, link: deezerLink({ ...s, deezer: db.prepare('SELECT deezer FROM song WHERE id = ?').get(s.id).deezer }) })),
     playlist: reihe.map((s) => ({ id: s.id, titel: s.titel, interpret: s.interpret, fehlt: s.spotify === '', herkunft: s.herkunft, link: deezerLink(s) })),
-    laeuft: mitStatus('laeuft')[0] || null, pausiert: spieler().pausiert(), gespielt: mitStatus('gespielt'),
+    laeuft: mitStatus('laeuft')[0] || null, pausiert: spieler().pausiert(), verlauf: einstellungen().dienst === 'spotify' ? spieler().verlauf(mitStatus('laeuft')[0]?.id) : null, gespielt: mitStatus('gespielt'),
     playlists: db.prepare('SELECT p.id, p.dienst, p.name, COUNT(t.id) AS anzahl FROM playlist p JOIN playlisttitel t ON t.playlist = p.id GROUP BY p.id ORDER BY p.zeit').all(), deezerprofil: Boolean(lesen('deezerprofil', '')),
     fotoliste: db.prepare('SELECT id, name, text, sichtbar, zeit FROM foto ORDER BY zeit DESC').all(),
     spotify: { eingerichtet: spotify.eingerichtet, verbunden: spotify.verbunden(ablage), darfListen: spotify.darfListen(ablage), https: eigeneAdresse(req).startsWith('https://'), fragen: ablage.kennung !== ERSTE && !lesen('spotifygefragt', false), link: lesen('spotify', {}).link || null },
@@ -585,6 +585,15 @@ async function bearbeiten(req, res, url, weg) {
       let geraet;
       try { geraet = await spieler()[d.aktion](); } catch (e) { throw new Fehler(502, e.message); }
       if (!geraet) throw new Fehler(409, keins);
+      return antwort(res, { geraet });
+    }
+    if (was === 'springen') {
+      const stelle = Number(d.stelle);
+      if (!Number.isFinite(stelle) || stelle < 0) throw new Fehler(400, 'Diese Stelle gibt es nicht.');
+      if (einstellungen().dienst === 'deezer') throw new Fehler(409, 'Springen im Lied geht nur mit Spotify.');
+      let geraet;
+      try { geraet = await spieler().springen(Number(d.id), stelle); } catch (e) { throw new Fehler(502, e.message); }
+      if (!geraet) throw new Fehler(409, 'Inzwischen läuft ein anderes Lied.');
       return antwort(res, { geraet });
     }
     if (was === 'abspielen') {

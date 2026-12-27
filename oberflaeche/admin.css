@@ -34,7 +34,7 @@ main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1
 .lied{display:flex;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px solid var(--linie);background:#fff;border-radius:8px}
 .lied>.inhalt{flex:1;user-select:none;-webkit-user-select:none;cursor:grab}
 .platz small{display:block;font:800 13px/1 Figtree,sans-serif;color:var(--leise)}
-.winzig #fest{flex:1 0 100%}.winzig #jetzt,.schmal #jetzt{flex:1 0 100%}.winzig #reiter>button{flex:1;padding:0 8px}.eng #reiter button[data-reiter]{padding:0 11px}.eng #fest{display:none}
+.winzig #fest{flex:1 0 100%}.schmal #jetzt,.mittel #jetzt:has(.welle){flex:1 0 100%}.winzig #reiter>button{flex:1;padding:0 6px;font-size:15px}.eng #reiter button[data-reiter]{padding:0 11px}.eng #fest{display:none}
 .lied .platz{width:34px;font-size:20px;text-align:center}
 .lied.drin .inhalt{opacity:.6}
 .griff{flex:none;width:36px;height:44px;display:grid;place-items:center;color:var(--leise);cursor:grab;touch-action:none}
@@ -53,7 +53,13 @@ section{display:flex;flex-direction:column;gap:14px;align-content:start}
 .platz{flex:none;width:28px;font:400 26px/1 "Lilita One",sans-serif}
 .zeile .knopf,.zeile button{flex:none}
 .zu{width:44px;padding:0;background:none;color:var(--leise);font-size:22px}
-#jetzt{flex:1 1 0;display:flex}
+#jetzt{flex:1 1 0;min-width:0;display:flex}
+.welle{position:relative;flex:1 1 auto;min-width:60px;height:36px}.welle svg{position:absolute;inset:0;width:100%;height:100%;opacity:.45}.welle .um{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--um,0%)) 0 0)}.welle .um svg{opacity:1}
+.welle i{display:none;position:absolute;top:0;bottom:0;left:var(--zeigt);width:2px;margin-left:-1px;background:#ffd76a}.welle.zeigt i{display:block}
+.welle input{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;opacity:0;cursor:pointer;-webkit-appearance:none;appearance:none}.welle input::-webkit-slider-thumb{-webkit-appearance:none;width:1px;height:36px}.welle input::-moz-range-thumb{width:1px;height:36px;border:0}.welle:has(input:focus-visible){outline:3px solid #ffd76a;outline-offset:2px;border-radius:6px}
+.zeit{flex:none;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}.zeit:empty{display:none}
+.jetzt:has(.welle){flex:1}.jetzt:has(.welle) .tasten{flex:3 1 0;min-width:0}.jetzt:has(.welle) .lauf{flex:1 1 0;min-width:0;max-width:max-content}.jetzt button{flex:none}
+.winzig .jetzt:has(.welle){flex-direction:column;align-items:stretch;gap:6px;padding:8px}.winzig .jetzt:has(.welle) .tasten{flex:none}.winzig .jetzt:has(.welle) .lauf{order:-1;flex:none;max-width:100%;padding:0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.winzig .jetzt:has(.welle) .lauf>*{display:inline}.winzig .jetzt:has(.welle) .lauf b{margin-right:8px}
 .jetzt{display:flex;align-items:center;gap:12px;max-width:100%;padding:4px 18px 4px 6px;border-radius:24px;background:var(--gruen);color:#fff}
 .lauf{font-size:13px;line-height:1.2}.lauf b,.lauf span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tasten{flex:none;display:flex;align-items:center;gap:6px}

@@ -34,6 +34,7 @@ const dienste = createServer(async (req, res) => {
   if (u.pathname === '/search' && u.searchParams.get('type') === 'track,artist') return j({ artists: { items: [{ name: 'ABBA' }] }, tracks: { items: katalog.filter((t) => (t.name + t.artists[0].name).toLowerCase().includes(u.searchParams.get('q').toLowerCase())) } });
   if (u.pathname === '/search') { const q = u.searchParams.get('q'); return j({ tracks: { items: [{ uri: 'spotify:track:falsch', name: 'Karaoke Hits', artists: [{ name: 'Andere' }] }, ...katalog.filter((t) => q.includes(t.name)).map((t) => ({ ...t, name: t.name + ' - Remastered 2011' }))] } }); }
   if (u.pathname === '/me/player') return j(spielt);
+  if (u.pathname === '/me/player/seek') { spielt = { ...spielt, progress_ms: Number(u.searchParams.get('position_ms')) }; res.writeHead(204); return res.end(); }
   if (u.pathname === '/me/player/queue') { schlange.push(u.searchParams.get('uri')); res.writeHead(204); return res.end(); }
   if (u.pathname === '/me/player/pause') { spielt = { ...spielt, is_playing: false }; res.writeHead(204); return res.end(); }
   if (u.pathname === '/me/player/volume') { lautstaerken.push(Number(u.searchParams.get('volume_percent'))); spielt.device.volume_percent = lautstaerken.at(-1); res.writeHead(204); return res.end(); }
@@ -258,6 +259,29 @@ test('DJ: Start, Pause, Vor und Zurück', async () => {
   await warte('Pause direkt in Spotify', async () => (await st()).pausiert);
   await admin('/api/admin/song', { id: (await st()).laeuft.id, aktion: 'entfernen' });
   for (const l of (await st()).playlist) await admin('/api/admin/song', { id: l.id, aktion: 'entfernen' });
+  for (const p of (await st()).playlists) await admin('/api/admin/playlistweg', { id: p.id });
+});
+test('DJ: an eine Stelle im Lied springen', async () => {
+  const st = async () => (await admin('/api/admin/stand')).j, hin = (id, stelle) => admin('/api/admin/springen', { id, stelle });
+  const warte = async (was, f) => { for (let i = 0; i < 100; i++) { if (await f()) return; await new Promise((r) => setTimeout(r, 20)); } assert.fail(was); };
+  await admin('/api/admin/leeren', {}); await admin('/api/admin/playlist', { text: 'ABBA - Waterloo\nABBA - Fernando' });
+  await admin('/api/admin/einstellung', { blenden: false, automatik: false });
+  spielt = { is_playing: true, progress_ms: 50000, item: katalog[1], device: { id: 'l', name: 'Laptop' } };
+  await admin('/api/admin/steuern', { aktion: 'vor' });
+  await warte('Länge und Stelle', async () => (await st()).verlauf?.stelle >= 50000);
+  const { laeuft, verlauf } = await st(); assert.equal(laeuft.titel, 'Waterloo'); assert.equal(verlauf.dauer, katalog[1].duration_ms);
+  assert.equal((await a('/api/admin/springen', { id: laeuft.id, stelle: 1 })).status, 401);
+  assert.equal((await hin(laeuft.id, 'x')).status, 400); assert.equal((await hin(laeuft.id + 999, 5)).status, 409);
+  assert.equal((await hin(laeuft.id, 120000)).status, 200); assert.equal(spielt.progress_ms, 120000); assert.ok((await st()).verlauf.stelle >= 120000);
+  await admin('/api/admin/steuern', { aktion: 'pause' });
+  await hin(laeuft.id, 30000); assert.equal(spielt.is_playing, false); assert.equal((await st()).verlauf.stelle, 30000); // angehalten bleibt angehalten
+  spielt = {}; await hin(laeuft.id, 70000); await admin('/api/admin/steuern', { aktion: 'start' });
+  assert.match(spotifyRufe.filter((r) => r[1].startsWith('/me/player/play')).at(-1)[2], /Waterloo.*"position_ms":70000/); // Spotify war zwischendurch zu
+  schlange.length = 0; await admin('/api/admin/einstellung', { automatik: true }); spielt = { is_playing: true, progress_ms: 70000, item: katalog[1] };
+  await hin(laeuft.id, 9e9); assert.equal(spielt.progress_ms, katalog[1].duration_ms - 1000); assert.equal(schlange.length, 1); // nicht über das Ende, und das nächste Lied steht bereit
+  await admin('/api/admin/einstellung', { automatik: false, blenden: true });
+  spielt = { ...spielt, is_playing: false };
+  for (const l of [laeuft, ...(await st()).playlist, ...(await st()).gespielt]) await admin('/api/admin/song', { id: l.id, aktion: 'entfernen' });
   for (const p of (await st()).playlists) await admin('/api/admin/playlistweg', { id: p.id });
 });
 test('Spotify: beim Wechsel aus- und einblenden, die Lautstärke kommt immer zurück', async () => {

@@ -10,13 +10,14 @@ const warten = (ms) => new Promise((r) => setTimeout(r, ms));
 // Zwei Veranstaltungen können dasselbe Spotify-Konto benutzen. Dann steuert es immer die, die zuletzt ein Lied gestartet hat (dran, uebernehmen).
 export function automatik({ ablage, dran, uebernehmen, an, automatisch, blenden, geraet, kandidaten, zuletzt, laeuftJetzt, alsLaufend, alsFertig, zurueckstellen }) {
   let wache = null, beschaeftigt = false, haende = 0, griffe = 0, blende = null;
-  const neu = (id) => ({ id, seit: Date.now(), vor: null, pausiert: false, halt: false, stelle: 0 }); // halt: von Hand angehalten, stelle: dort geht es weiter
+  const neu = (id) => ({ id, seit: Date.now(), vor: null, pausiert: false, halt: false, stelle: 0, zeit: { stelle: 0, um: Date.now(), dauer: 0 } }); // halt: von Hand angehalten, stelle: dort geht es weiter, zeit: zuletzt gemeldete Stelle im Lied
+  const gemeldet = (p) => ({ stelle: p.progress_ms || 0, um: Date.now(), dauer: p.item?.duration_ms || 0 });
   const lied = (id) => ablage.db.prepare('SELECT * FROM song WHERE id = ?').get(id);
   const gleich = (s, item) => Boolean(s && item) && ([item.uri, item.linked_from?.uri].includes(s.spotify) || item.artists?.some((a) => schluessel(item.name, a.name) === s.schluessel));
 
   async function starten(s, stelle) {
     const name = await abspielen(ablage, s, geraet(), stelle);
-    wache = neu(s.id);
+    wache = neu(s.id); wache.zeit.stelle = stelle || 0;
     alsLaufend(s.id);
     return name;
   }
@@ -86,7 +87,7 @@ export function automatik({ ablage, dran, uebernehmen, an, automatisch, blenden,
     if (!s || !p.item) throw new Error('Spotify spielt gerade nichts.');
     if (p.is_playing) await ruf(ablage, '/me/player/pause', 'PUT');
     if (wache?.id !== s.id) wache = neu(s.id);
-    Object.assign(wache, { seit: Date.now(), pausiert: true, halt: true, stelle: gleich(s, p.item) ? p.progress_ms || 0 : 0 });
+    Object.assign(wache, { seit: Date.now(), pausiert: true, halt: true, stelle: gleich(s, p.item) ? p.progress_ms || 0 : 0, ...(gleich(s, p.item) && { zeit: gemeldet(p) }) });
     return p.device?.name || 'Spotify';
   }
   async function start() {
@@ -99,33 +100,58 @@ export function automatik({ ablage, dran, uebernehmen, an, automatisch, blenden,
       catch (e) { console.warn('Weiterspielen:', e.message); return starten(s, p.progress_ms || stelle); }
     }
     if (wache?.id !== s.id) wache = neu(s.id);
-    Object.assign(wache, { seit: Date.now(), pausiert: false, halt: false });
+    Object.assign(wache, { seit: Date.now(), pausiert: false, halt: false, zeit: gemeldet(p) });
     return p.device?.name || 'Spotify';
+  }
+  async function einreihen(griff) {
+    const s = await naechstes();
+    if (s && griff === griffe) { wache.vor = s.id; await ruf(ablage, `/me/player/queue?${new URLSearchParams({ uri: s.spotify })}`, 'POST'); }
+  }
+  // An eine Stelle im laufenden Lied springen. Angehalten bleibt angehalten.
+  async function springen(id, wohin) {
+    if (!dran()) throw new Error('Spotify spielt gerade für eine andere Veranstaltung.');
+    const s = laeuftJetzt();
+    if (s?.id !== id) return null;
+    const p = await ruf(ablage, '/me/player');
+    if (wache?.id !== s.id) wache = neu(s.id);
+    const dauer = (gleich(s, p.item) && p.item.duration_ms) || wache.zeit.dauer, stelle = Math.max(0, Math.round(dauer ? Math.min(wohin, dauer - 1000) : wohin)); // über das Ende hinaus spränge Spotify zum nächsten Lied
+    if (gleich(s, p.item)) {
+      try { await ruf(ablage, `/me/player/seek?${new URLSearchParams({ position_ms: stelle, ...(p.device?.id && { device_id: p.device.id }) })}`, 'PUT'); }
+      catch (e) { throw e.status === 403 ? new Error('Dieses Gerät lässt das Springen im Lied nicht zu.') : e; }
+    } else if (!wache.pausiert) return starten(s, stelle); // Spotify war zwischendurch zu
+    Object.assign(wache, { stelle, zeit: { stelle, um: Date.now(), dauer, fest: Date.now() + Math.min(ANLAUF, 2500) } }); // so lange meldet Spotify noch die alte Stelle
+    if (automatisch() && p.is_playing && dauer - stelle < 20000 && !wache.vor) await einreihen(griffe).catch((e) => console.warn('Warteschlange:', e.message));
+    return p.device?.name || 'Spotify';
+  }
+  function verlauf(id) {
+    if (!wache || wache.id !== id || !dran()) return null;
+    const { stelle, um, dauer } = wache.zeit, jetzt = wache.pausiert ? stelle : stelle + Date.now() - um;
+    return { stelle: dauer ? Math.min(jetzt, dauer) : jetzt, dauer };
   }
 
   async function pruefen() {
     if (beschaeftigt || haende || !an()) return;
     if (!wache) { const s = laeuftJetzt(); if (!s?.spotify) return; wache = neu(s.id); } // nach einem Neustart
-    if (Date.now() - wache.seit < ANLAUF) return;
+    const frisch = Date.now() - wache.seit < ANLAUF;
+    if (frisch && wache.zeit.dauer) return;
     beschaeftigt = true; const griff = griffe;
     try {
       const p = await ruf(ablage, '/me/player'), jetzt = lied(wache.id);
+      if (frisch) { if (griff === griffe && gleich(jetzt, p.item)) wache.zeit.dauer = p.item.duration_ms || 0; return; } // nur die Länge, die Stelle kann noch die alte sein
       const rest = !blende && ablage.lesen('blende', null);
       if (rest && rest.geraet === p.device?.id) await voll(blende = rest); // beim Blenden unterbrochen
       if (griff !== griffe || !p.item) return; // inzwischen von Hand geändert, kein Gerät offen oder gerade Werbung
       if (gleich(jetzt, p.item)) {
+        if (!(wache.zeit.fest > Date.now())) wache.zeit = gemeldet(p);
         wache.pausiert = !p.is_playing; if (p.is_playing) wache.halt = false;
         if (!automatisch()) return;
         if (!p.is_playing) { if (!p.progress_ms && !wache.halt) await weiter(); return; } // steht am Anfang: zu Ende gespielt. Sonst ist es eine Pause
-        if (p.item.duration_ms - p.progress_ms < 20000 && !wache.vor) {
-          const s = await naechstes();
-          if (s && griff === griffe) { wache.vor = s.id; await ruf(ablage, `/me/player/queue?${new URLSearchParams({ uri: s.spotify })}`, 'POST'); }
-        }
+        if (p.item.duration_ms - p.progress_ms < 20000 && !wache.vor) await einreihen(griff);
       } else if (!automatisch()) return;
       else if (wache.vor && gleich(lied(wache.vor), p.item)) {
-        const id = wache.vor; wache = neu(id); alsLaufend(id);
+        const id = wache.vor; wache = neu(id); wache.zeit = gemeldet(p); alsLaufend(id);
       } else if (p.is_playing) await weiter(); // etwas Fremdes läuft
     } catch (e) { console.warn('Spotify-Automatik:', e.message); } finally { beschaeftigt = false; }
   }
-  return { starten: mitSpotify(wechseln), vor: mitSpotify(vor), zurueck: mitSpotify(zurueck), pause: vonHand(pause), start: mitSpotify(start), pruefen, pausiert: () => Boolean(wache?.pausiert) };
+  return { starten: mitSpotify(wechseln), vor: mitSpotify(vor), zurueck: mitSpotify(zurueck), pause: vonHand(pause), start: mitSpotify(start), springen: vonHand(springen), verlauf, pruefen, pausiert: () => Boolean(wache?.pausiert) };
 }

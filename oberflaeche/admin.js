@@ -15,7 +15,7 @@ async function laden() {
   }
   $('#anmelden').hidden = true; $('#seite').hidden = false;
   if ($('#wand').getAttribute('src') !== WURZEL + '/wand') { $('#wand').src = WURZEL + '/wand'; $('#wandlink').href = WURZEL + '/wand'; }
-  zeichnen();
+  gelesen = performance.now(); zeichnen();
 }
 // ---- Deezer: Eingebettet spielt Deezer jedem nur 30 Sekunden vor, auch mit Abo. Ganze Lieder laufen im Deezer-Fenster, alle in demselben.
 let fenster = null;
@@ -48,7 +48,8 @@ function zeichnen() {
   const mitDeezer = s.dienst === 'deezer', pult = mitDeezer || s.spotify.verbunden, steht = !mitDeezer && s.pausiert;
   const taste = (a, n, bild, aus) => `<button class="taste ${a}" data-steuern="${a}" aria-label="${n}" title="${n} (${{ vor: 'Pfeil rechts', zurueck: 'Pfeil links' }[a] || 'Leertaste'})" ${aus ? 'disabled' : ''}>${bild}</button>`;
   const mitte = !s.laeuft || steht ? taste('start', 'Start', START) : mitDeezer ? '' : taste('pause', 'Pause', PAUSE); // Pause gibt es bei Deezer nur im Deezer-Fenster
-  setze('#jetzt', pult || s.laeuft ? `<div class="jetzt">${pult ? `<div class="tasten" role="group" aria-label="Musik steuern">${taste('zurueck', 'Zurück', VOR, !s.laeuft && !s.gespielt.length)}${mitte}${taste('vor', 'Vor', VOR)}</div>` : ''}${s.laeuft ? `<div class="lauf" title="${esc(s.laeuft.titel)}, ${esc(s.laeuft.interpret)}"><b>${esc(s.laeuft.titel)}</b><span>${pult && steht ? 'Angehalten: ' : ''}${esc(s.laeuft.interpret)}</span></div>` : '<div class="lauf"><b>Bereit</b><span>Es läuft noch nichts</span></div>'}</div>` : '<button id="einrichten">Abspielen einrichten</button>');
+  if (!zieht) setze('#jetzt', pult || s.laeuft ? `<div class="jetzt">${pult ? `<div class="tasten" role="group" aria-label="Musik steuern">${taste('zurueck', 'Zurück', VOR, !s.laeuft && !s.gespielt.length)}${mitte}${s.laeuft && !mitDeezer ? welle(s.laeuft, s.verlauf?.dauer) : ''}${taste('vor', 'Vor', VOR)}</div>` : ''}${s.laeuft ? `<div class="lauf" title="${esc(s.laeuft.titel)}, ${esc(s.laeuft.interpret)}"><b>${esc(s.laeuft.titel)}</b><span>${pult && steht ? 'Angehalten: ' : ''}${esc(s.laeuft.interpret)}</span></div>` : '<div class="lauf"><b>Bereit</b><span>Es läuft noch nichts</span></div>'}</div>` : '<button id="einrichten">Abspielen einrichten</button>');
+  stelleZeigen();
   const spielen = (l) => mitDeezer && l.link.includes('/search/') // ohne Deezer-Nummer hilft nur die Suche bei Deezer
     ? `<a class="knopf rund" href="${esc(l.link)}" target="_blank" rel="noopener" data-song="${l.id}" data-aktion="spielen" aria-label="${esc(l.titel)} in Deezer suchen" title="In Deezer suchen">${PLAY}</a>`
     : `<button class="rund" data-abspielen="${l.id}" aria-label="${esc(l.titel)} abspielen" title="Abspielen" ${pult ? '' : 'disabled'}>${PLAY}</button>`;
@@ -75,6 +76,43 @@ function zeichnen() {
 }
 
 // ---- Größe der ganzen Seite. Wie viele Spalten passen, richtet sich danach, deshalb Klassen statt @media
+// ---- Wellenform: Spotify gibt weder die Töne noch ihre Lautstärke heraus. Das Muster entsteht deshalb aus Titel und Interpret, echt sind nur Länge und Stelle.
+let gelesen = 0, zieht = false, zeigt = null; // zeigt: Stelle unter dem Mauszeiger
+const minuten = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+function wellenbild(l) {
+  let z = 7; for (const c of l.titel + l.interpret) z = (z * 31 + c.charCodeAt(0)) >>> 0;
+  const zufall = () => { z = (z + 0x6d2b79f5) >>> 0; let t = Math.imul(z ^ z >>> 15, 1 | z); t ^= t + Math.imul(t ^ t >>> 7, 61 | t); return ((t ^ t >>> 14) >>> 0) / 2 ** 32; };
+  const N = 96, teile = Array.from({ length: 9 }, (_, i) => (i % 8 ? 0.45 + (i % 2) * 0.2 : 0.25) + zufall() * 0.3); let d = '';
+  for (let i = 0; i < N; i++) { const h = Math.max(1.5, 14 * teile[Math.floor(i / N * 9)] * (0.6 + zufall() * 0.6)); d += `M${i + 0.2} ${(14 - h).toFixed(1)}h.6V${(14 + h).toFixed(1)}h-.6z`; }
+  return `<svg aria-hidden="true" viewBox="0 0 ${N} 28" preserveAspectRatio="none" fill="currentColor"><path d="${d}"/></svg>`;
+}
+const welle = (l, dauer = 0) => `<div class="welle">${wellenbild(l)}<div class="um">${wellenbild(l)}</div><i></i><input type="range" id="stelle" min="0" max="${dauer || 1}" step="1000" value="0" aria-label="Stelle im Lied" ${dauer ? '' : 'disabled'}></div><span class="zeit"></span>`;
+function stelleJetzt() { const v = s?.verlauf; return !v ? 0 : Math.min(v.dauer || 0, v.stelle + (s.pausiert ? 0 : performance.now() - gelesen)); }
+function stelleZeigen() {
+  const f = $('#stelle'), dauer = s?.verlauf?.dauer; if (!f) return;
+  const jetzt = zieht ? Number(f.value) : stelleJetzt(), w = f.parentElement;
+  if (!zieht) f.value = jetzt;
+  w.style.setProperty('--um', dauer ? jetzt / dauer * 100 + '%' : '0%');
+  w.classList.toggle('zeigt', zeigt !== null); if (zeigt !== null) w.style.setProperty('--zeigt', zeigt / dauer * 100 + '%');
+  f.setAttribute('aria-valuetext', dauer ? `${minuten(jetzt)} von ${minuten(dauer)}` : 'noch unbekannt');
+  w.nextElementSibling.textContent = dauer ? `${minuten(zeigt ?? jetzt)} / ${minuten(dauer)}` : '';
+}
+setInterval(stelleZeigen, 500);
+$('#jetzt').addEventListener('pointermove', (e) => {
+  if (e.target.id !== 'stelle' || e.target.disabled || e.pointerType === 'touch') return;
+  const r = e.target.getBoundingClientRect(); zeigt = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * s.verlauf.dauer; stelleZeigen();
+});
+$('#jetzt').addEventListener('pointerout', (e) => { if (e.target.id === 'stelle') { zeigt = null; stelleZeigen(); } });
+$('#jetzt').addEventListener('pointerdown', (e) => { if (e.target.id === 'stelle' && !e.target.disabled) zieht = true; });
+for (const was of ['pointerup', 'pointercancel']) addEventListener(was, () => { if (zieht) setTimeout(() => { zieht = false; stelleZeigen(); }); }); // erst nach dem change
+$('#jetzt').addEventListener('input', () => { if (zieht) stelleZeigen(); });
+$('#jetzt').addEventListener('change', (e) => {
+  if (e.target.id !== 'stelle') return;
+  const stelle = Number(e.target.value);
+  if (zieht) e.target.blur(); // sonst gälten Leertaste und Pfeile weiter der Leiste statt der Musik
+  s.verlauf.stelle = stelle; gelesen = performance.now(); tun('springen', { id: s.laeuft.id, stelle });
+});
+
 let groesse = 100;
 try { groesse = Number(localStorage.groesse) || 100; } catch {}
 function groesseSetzen(g) {
