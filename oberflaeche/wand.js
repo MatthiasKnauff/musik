@@ -3,13 +3,19 @@ import { themaVon, themaCss, feuerwerk, figur, boden, girlande, fallend } from '
 const buehne = $('#buehne');
 let d = null, versatz = 0, art = '', fotoReihe = [], bekannt = new Set(), wechselAb = 0, nr = -1, gezeichnet = '', hintergrund = '', schon = 0, offline = false, version = '', zwischen = false, zwischenAb = 0, mal = 0, t = themaVon(document.documentElement.dataset.thema);
 
-// Die Bühne ist bei 100 % 1920 x 1080 groß. Größere Darstellung heißt: kleinere Bühne, stärker vergrößert, mit weniger Zeilen.
+// Die Bühne ist bei 100 % mindestens 1920 x 1080 groß. Größere Darstellung heißt: kleinere Bühne, stärker vergrößert, mit weniger Zeilen.
+// Ist das Fenster breiter oder höher als 16:9, wächst sie in diese Richtung mit, damit kein Rand bleibt.
+// Gemessen wird der Rahmen, nicht innerWidth: Browser auf Beamern und Fernsehern arbeiten wie Handys und rechnen sonst die große Bühne mit, dann ragt sie weit über das Bild hinaus.
 let B = 1920, H = 1080, groesse = 100;
 const passen = () => {
-  B = Math.round(192000 / groesse); H = Math.round(108000 / groesse);
+  const r = $('#rahmen'), v = window.visualViewport, nah = v && v.scale > 1.01; // nah: der Browser hat hineingezoomt
+  const b = nah ? v.width : r.clientWidth, h = nah ? v.height : r.clientHeight, alt = B + 'x' + H; if (!b || !h) return;
+  const s = Math.min(b * groesse / 192000, h * groesse / 108000);
+  B = Math.round(b / s); H = Math.round(h / s);
   buehne.style.width = B + 'px'; buehne.style.height = H + 'px';
   buehne.style.setProperty('--h1', Math.min(92, B * 0.054) + 'px');
-  buehne.style.transform = `scale(${Math.min(innerWidth / B, innerHeight / H)}) translate(-50%,-50%)`;
+  buehne.style.transform = `translate(${nah ? v.offsetLeft : 0}px,${nah ? v.offsetTop : 0}px) scale(${b / B},${h / H})`;
+  if (d && art && alt !== B + 'x' + H) { gezeichnet = ''; zeigen(false); }
 };
 // Passt eine Spalte nicht mehr in die Höhe: erst kürzer bei „Gleich läuft“, dann der QR-Code etwas kleiner, zuletzt „Gleich läuft“ ganz weg.
 function einpassen() {
@@ -20,8 +26,13 @@ function einpassen() {
     if (zuviel() > 0) s.querySelector('.gleich')?.remove();
   }
 }
-addEventListener('resize', passen); passen();
-addEventListener('dblclick', () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
+addEventListener('resize', passen); window.visualViewport?.addEventListener('resize', passen); window.visualViewport?.addEventListener('scroll', passen);
+if (window.ResizeObserver) new ResizeObserver(passen).observe($('#rahmen')); // manche Fernseher melden das Ausblenden der Adresszeile nicht als neue Fenstergröße
+// Ein Klick (auf der Fernbedienung OK) macht Vollbild, ein Doppelklick beendet es wieder.
+let vollSeit = 0;
+const voll = () => { if (!document.fullscreenElement) { vollSeit = Date.now(); document.documentElement.requestFullscreen?.()?.catch?.(() => {}); } };
+addEventListener('click', voll); addEventListener('keydown', (e) => { if (e.key === 'Enter') voll(); });
+addEventListener('dblclick', () => { if (document.fullscreenElement && Date.now() - vollSeit > 1000) document.exitFullscreen(); });
 const wach = () => { if (!document.hidden) navigator.wakeLock?.request('screen').catch(() => {}); };
 document.addEventListener('visibilitychange', wach); wach();
 
@@ -29,7 +40,7 @@ const qr = (px) => `<img src="${WURZEL}/qr.svg" width="${px}" height="${px}" alt
 const adresse = () => d.adresseZeigen === true ? `<span class="kurz">${esc(d.adresse)}</span>` : ''; // je Veranstaltung auf der Admin-Seite einstellbar
 const karte = (px, text) => `<div class="karte"><div class="gross">${text}</div>${qr(adresse() ? px - 40 : px)}${adresse()}</div>`;
 const kreise = (x, y) => `<circle cx="${x}" cy="${y}" r="640" fill="${t.kreise[0]}"/><circle cx="${x}" cy="${y}" r="410" fill="${t.kreise[1]}"/>`;
-const grund = (x, y, mehr = '', hinten = '') => `${hinten}<svg class="grund" aria-hidden="true" viewBox="0 0 1920 1080">${hinten ? '' : kreise(x, y)}${mehr}</svg>${oben()}${fallend(t)}`;
+const grund = (x, y, mehr = '', hinten = '') => `${hinten}<svg class="grund" aria-hidden="true" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMax slice">${hinten ? '' : kreise(x, y)}${mehr}</svg>${oben()}${fallend(t)}`;
 // Girlande am oberen Rand, unabhängig von der eingestellten Größe immer in voller Breite
 const oben = () => t.oben ? `<svg class="oben" aria-hidden="true" width="${B}" height="52" viewBox="0 0 ${B} 52">${girlande(t)}</svg>` : '';
 
@@ -85,7 +96,7 @@ const BILD = {
   },
   fotowand() {
     const g = d.gleich[0], f = fotoReihe.slice(0, 3), x = B / 1920, m = (H - 1080) / 2, ort = [[90 * x, 52, 920 * x, 576 + 2 * m, -2], [1090 * x, 56, 420 * x, 280 + m, 3], [1410 * x, 344 + m, 420 * x, 280 + m, -3]];
-    return `<div class="petrol bild"><svg class="grund" aria-hidden="true" viewBox="0 0 1920 1080"><circle cx="260" cy="1000" r="620" fill="${t.fotokreis}"/>${t.figuren ? figur(t, 0, 1050, 110, 62) + figur(t, 1, 1868, 380, 52) + figur(t, 2, 46, 560, 44) : `<g fill="none" stroke-width="22" stroke-linecap="round"><path stroke="#ff8a7c" d="M1180 -20C1240 60 1140 100 1210 170"/><path stroke="#ffd66b" d="M1880 380C1800 420 1900 480 1820 540S1890 640 1830 700"/><path stroke="#7fe0cf" d="M30 40C110 70 60 150 20 190"/></g>`}</svg>${oben()}${fallend(t)}
+    return `<div class="petrol bild"><svg class="grund" aria-hidden="true" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMax slice"><circle cx="260" cy="1000" r="620" fill="${t.fotokreis}"/>${t.figuren ? figur(t, 0, 1050, 110, 62) + figur(t, 1, 1868, 380, 52) + figur(t, 2, 46, 560, 44) : `<g fill="none" stroke-width="22" stroke-linecap="round"><path stroke="#ff8a7c" d="M1180 -20C1240 60 1140 100 1210 170"/><path stroke="#ffd66b" d="M1880 380C1800 420 1900 480 1820 540S1890 640 1830 700"/><path stroke="#7fe0cf" d="M30 40C110 70 60 150 20 190"/></g>`}</svg>${oben()}${fallend(t)}
       ${f.map((p, i) => { const [x, y, b, h, w] = ort[i]; return `<div class="polaroid" style="left:${x}px;top:${y}px;width:${b}px;transform:rotate(${w}deg);${i ? 'padding:18px 18px 14px' : ''}"><img src="${WURZEL}/fotos/${p.id}.jpg" style="height:${h}px" alt=""><div>${i ? '' : `<span class="gross kurz">${esc(p.text)}</span>`}<span class="kurz">${p.name ? `von ${esc(p.name)}, ` : ''}${uhrzeit(p.zeit)} Uhr</span></div></div>`; }).join('')}
       <div class="leiste"><div class="qr">${qr(adresse() ? 200 : 232)}${adresse()}</div><div class="gross" style="flex:none;font-size:56px">Scannen und<br>mitmachen</div>${d.laeuft || g ? `<div>${d.laeuft ? `<small>Läuft gerade</small><strong class="${g ? 'kurz' : 'zwei'}">${esc(d.laeuft.titel)}, ${esc(d.laeuft.interpret)}</strong>` : ''}${g ? `<small>Gleich läuft</small><strong class="${d.laeuft ? 'kurz' : 'zwei'}">${esc(g.titel)}, ${esc(g.interpret)}</strong>` : ''}</div>` : ''}${d.songs[0] ? `<div><small style="color:${t.f[0]}">Platz 1 der Wunschliste</small><strong class="zwei">${esc(d.songs[0].titel)}, ${esc(d.songs[0].interpret)}</strong></div>` : ''}</div></div>`;
   },
@@ -102,11 +113,11 @@ const BILD = {
       <div class="rechts spalte">${karte(qrBreite(), 'Mitstimmen und mitwünschen')}${d.songs[3] ? `<div class="kasten">Dicht dahinter<div class="gross zwei">${esc(d.songs[3].titel)}</div><div class="kurz">${esc(d.songs[3].interpret)}, ${stimmen(d.songs[3].stimmen)}</div></div>` : ''}${gleich()}</div></div>`;
   },
   countdown() {
-    return `<div class="nacht bild">${grund(960, 560, feuerwerk(230, 250, 160, '#ffd66b', 20, 11) + feuerwerk(1700, 230, 150, '#7fe0cf', 20, 11) + feuerwerk(170, 700, 110, '#ff8a7c') + feuerwerk(500, 110, 74, '#f3c9de') + feuerwerk(1400, 110, 74, '#ff8a7c') + unten())}<div class="mitte" style="top:${190 + Math.min(0, (H - 1080) / 2)}px"><h1>${d.mitternacht - jetzt() > 3600000 ? 'Bald' : 'Gleich'} ist ${new Date(d.mitternacht + 3600000).getFullYear()}</h1><div class="zahl" id="zahl"></div><div id="zahltext"></div></div><div class="ecke">${qr(250)}${adresse()}</div></div>`;
+    return `<div class="nacht bild">${grund(960, 560, feuerwerk(230, 250, 160, '#ffd66b', 20, 11) + feuerwerk(1700, 230, 150, '#7fe0cf', 20, 11) + feuerwerk(170, 700, 110, '#ff8a7c') + feuerwerk(500, 110, 74, '#f3c9de') + feuerwerk(1400, 110, 74, '#ff8a7c') + unten())}<div class="mitte" style="top:${190 + (H - 1080) / 2}px"><h1>${d.mitternacht - jetzt() > 3600000 ? 'Bald' : 'Gleich'} ist ${new Date(d.mitternacht + 3600000).getFullYear()}</h1><div class="zahl" id="zahl"></div><div id="zahltext"></div></div><div class="ecke">${qr(250)}${adresse()}</div></div>`;
   },
   neujahr() {
     const f = [[260, 260, 190, '#ffd66b'], [1660, 240, 190, '#7fe0cf'], [230, 780, 150, '#ff8a7c'], [1690, 760, 150, '#f3c9de'], [640, 150, 110, '#ff8a7c'], [1290, 150, 110, '#ffd66b'], [960, 880, 120, '#7fe0cf']];
-    return `<div class="nacht bild">${grund(960, 520, f.map(([x, y, r, c]) => feuerwerk(x, y, r, c, 20, 11, 'knall')).join('') + unten())}<div class="mitte" style="top:${190 + Math.min(0, (H - 1080) / 2)}px"><h1>Frohes neues Jahr!</h1><div class="zahl">${new Date(d.mitternacht + 3600000).getFullYear()}</div></div></div>`;
+    return `<div class="nacht bild">${grund(960, 520, f.map(([x, y, r, c]) => feuerwerk(x, y, r, c, 20, 11, 'knall')).join('') + unten())}<div class="mitte" style="top:${190 + (H - 1080) / 2}px"><h1>Frohes neues Jahr!</h1><div class="zahl">${new Date(d.mitternacht + 3600000).getFullYear()}</div></div></div>`;
   },
 };
 
