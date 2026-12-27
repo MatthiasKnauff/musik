@@ -1,7 +1,7 @@
-# Silvesterparty-App. Die Pipeline setzt ghcr.io/matthiasknauff/silvester:v0.1.10 und prod ein, Portainer HOST_PORT, VOLUME_NAME und die übrigen Werte.
+# Silvesterparty-App. Die Pipeline setzt ghcr.io/matthiasknauff/silvester:v0.1.11 und prod ein, Portainer HOST_PORT, VOLUME_NAME und die übrigen Werte.
 services:
   app:
-    image: ghcr.io/matthiasknauff/silvester:v0.1.10
+    image: ghcr.io/matthiasknauff/silvester:v0.1.11
     container_name: silvester-prod
     restart: unless-stopped
     init: true
@@ -17,6 +17,11 @@ services:
       PROXY_URL: ${PROXY_URL:-}
       PROXY_EMAIL: ${PROXY_EMAIL:-}
       PROXY_KENNWORT: ${PROXY_KENNWORT:-}
+      MAIL_SERVER: ${MAIL_SERVER:-}
+      MAIL_PORT: ${MAIL_PORT:-}
+      MAIL_BENUTZER: ${MAIL_BENUTZER:-}
+      MAIL_KENNWORT: ${MAIL_KENNWORT:-}
+      MAIL_ABSENDER: ${MAIL_ABSENDER:-}
     volumes:
       - daten:/data
     cap_drop: [ALL]
