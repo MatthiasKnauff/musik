@@ -114,3 +114,36 @@ test('Ohne gemeinsames Zertifikat: eigenes anfordern, bei Fehler nichts zurückl
   await tu('beenden', { kennung: 'rose', an: true }); await tu('loeschen', { kennung: 'rose' });
   assert.equal(zerte.length, 2); assert.equal(eintraege.length, 2);
 });
+test('Hauptadresse zieht um: Silvester behält seine Adresse und Daten, die neue ist nur Basis', async () => {
+  const MUSIC = 'music.beispiel.de', { setzeHauptadresse, zugang } = await import('../src/subdomain.js');
+  const gast = keks, vorher = (await ruf(HAUPT, '/api/wunsch', { titel: 'Altlied', interpret: 'Band' })).j.id;
+  setzeHauptadresse(''); // ältere Veranstaltung ohne Subdomain
+  await tu('neu', { name: 'Pfad', datum: '2027-02-08', kennung: 'pfad', mail: 'dj@beispiel.de', mail2: 'dj@beispiel.de', passwort: 'geheim123' });
+  dns[MUSIC] = '10.0.0.1'; eintraege.push({ ...eintraege[0], id: 99, domain_names: [MUSIC] });
+  setzeHauptadresse('https://' + MUSIC);
+  try {
+    assert.equal(await zugang(), '');
+    // Silvester: alles wie vorher, nur die Admin-Seite ist umgezogen
+    const s = (await ruf(HAUPT, '/api/stand')).j.songs; assert.ok(vorher && s.some((x) => x.id === vorher && x.titel === 'Altlied'));
+    for (const w of ['/', '/dj', '/wand', '/kamera']) assert.equal((await ruf(HAUPT, w)).status, 200, w);
+    assert.equal((await ruf(HAUPT, '/api/wand')).j.adresse, HAUPT);
+    assert.equal((await ruf(HAUPT, '/api/admin/stand')).status, 200);
+    assert.equal((await ruf(HAUPT, '/admin')).ort, `https://${MUSIC}/admin`); assert.equal((await ruf(HAUPT, '/api/veranstaltungen')).status, 404);
+    // Basis: nur die Admin-Seite
+    assert.equal((await ruf(MUSIC, '/')).ort, '/admin'); assert.equal((await ruf(MUSIC, '/admin')).status, 200); assert.equal((await ruf(MUSIC, '/stil.css')).status, 200);
+    assert.equal((await ruf(MUSIC, '/dj')).ort, `https://${HAUPT}/dj`); assert.equal((await ruf(MUSIC, '/wand')).ort, `https://${HAUPT}/wand`);
+    const { veranstaltungen, basis } = (await ruf(MUSIC, '/api/veranstaltungen')).j;
+    assert.equal(basis, 'beispiel.de'); assert.equal(veranstaltungen[0].adresse, 'https://' + HAUPT);
+    assert.equal((await ruf(MUSIC, '/api/veranstaltungen/frei?kennung=music')).j.grund, 'music.beispiel.de ist schon vergeben.');
+    // Spotify kommt auf der Basis an und geht zu Silvester weiter
+    const zu = new URL((await ruf(HAUPT, '/api/spotify/verbinden')).ort); assert.equal(zu.searchParams.get('redirect_uri'), `https://${MUSIC}/api/spotify/zurueck`);
+    const weg = '/api/spotify/zurueck?error=access_denied&state=' + zu.searchParams.get('state');
+    assert.equal((await ruf(MUSIC, weg)).ort, `https://${HAUPT}${weg}`); assert.equal((await ruf(HAUPT, weg)).ort, `https://${HAUPT}/dj?spotify=abgelehnt`);
+    // neue und ältere Veranstaltungen, auch über den alten Link
+    assert.equal((await ruf(MUSIC, '/api/veranstaltungen/adresszeile', { kennung: 'silvester', an: true })).status, 200);
+    dns['tulpe.beispiel.de'] = '10.0.0.1';
+    assert.equal((await ruf(MUSIC, '/api/veranstaltungen/neu', { name: 'Tulpe', datum: '2027-02-08', kennung: 'tulpe', mail: 'dj@beispiel.de', mail2: 'dj@beispiel.de', passwort: 'geheim123' })).status, 200);
+    assert.match((await ruf('tulpe.beispiel.de', '/')).j, /<title>Tulpe/); assert.match((await ruf(HAUPT, '/pfad')).j, /<title>Pfad/); assert.match((await ruf(MUSIC, '/pfad/dj')).j, /<title>Pfad/);
+  } finally { setzeHauptadresse('https://' + HAUPT); keks = gast; }
+  assert.equal((await ruf(HAUPT, '/admin')).status, 200); assert.ok((await ruf(HAUPT, '/api/stand')).j.songs.some((x) => x.id === vorher)); // auch zurück geht es ohne Verlust
+});

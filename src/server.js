@@ -18,7 +18,7 @@ const VERSION = process.env.APP_VERSION || 'Entwicklung';
 const TEST = process.env.APP_ENV === 'test';
 const KENNWORT = process.env.ADMIN_KENNWORT || '';
 const WEGE = { '/': '/index.html', '/wand': '/wand.html', '/dj': '/admin.html', '/kamera': '/kamera.html', '/admin': '/veranstaltungen.html' };
-const feste = veranstaltungen(DATEN, new Set(['api', 'fotos', 'schrift', 'gesund', 'wand', 'dj', 'admin', 'kamera']));
+const feste = veranstaltungen(DATEN, new Set(['api', 'fotos', 'schrift', 'gesund', 'wand', 'dj', 'admin', 'kamera']), () => ({ haupt: subdomain.hauptHost, erste: subdomain.adresseDerErsten(ERSTE) }));
 const { ablage, haupt } = feste;
 const { lesen, merken } = ablage;
 const db = { prepare: (q) => ablage.db.prepare(q), exec: (q) => ablage.db.exec(q) }; // immer die Veranstaltung der laufenden Anfrage
@@ -43,6 +43,7 @@ for (const n of readdirSync(SEITEN, { recursive: true })) {
 const kekse = (req) => Object.fromEntries((req.headers.cookie || '').split(';').map((k) => k.trim().split('=')).filter((k) => k.length === 2));
 const sicher = (req) => req.headers['x-forwarded-proto'] === 'https';
 const grundadresse = (req) => (subdomain.hauptadresse || `${sicher(req) ? 'https' : 'http'}://${req.headers.host}`).replace(/\/$/, '');
+const hostVon = (req) => (req.headers.host || '').toLowerCase().replace(/:\d+$/, '');
 const eigenerHost = () => feste.eintrag(ablage.kennung).host || '';
 const eigeneAdresse = (req) => eigenerHost() ? 'https://' + eigenerHost() : grundadresse(req) + ablage.wurzel;
 const html = (t) => t.replace(/[&<>"]/g, (z) => `&#${z.charCodeAt(0)};`);
@@ -481,7 +482,8 @@ setInterval(() => suchzaehler.clear(), 60000).unref();
 async function bearbeiten(req, res, url, weg) {
   const post = req.method === 'POST';
   if (!post && req.method !== 'GET' && req.method !== 'HEAD') throw new Fehler(405, 'Das geht hier nicht.');
-  if (weg.startsWith('/api/veranstaltungen') && ablage.kennung !== ERSTE) throw new Fehler(404, 'Diese Seite gibt es nicht.');
+  const fremd = ablage.kennung !== ERSTE || (eigenerHost() && hostVon(req) === eigenerHost()); // Adresse einer Veranstaltung, ohne Admin-Seite
+  if (weg.startsWith('/api/veranstaltungen') && fremd) throw new Fehler(404, 'Diese Seite gibt es nicht.');
   if (weg.startsWith('/api/veranstaltungen') && !process.env.ADRESSE && sicher(req) && istAdmin(req)) { // ohne ADRESSE gilt die, unter der die Admin-Seite offen ist
     const hier = `https://${req.headers.host}`;
     if (hier !== haupt.lesen('hauptadresse', '')) { haupt.merken('hauptadresse', hier); subdomain.setzeHauptadresse(hier); }
@@ -497,7 +499,8 @@ async function bearbeiten(req, res, url, weg) {
       res.writeHead(200, { 'content-type': TYP['.svg'], 'cache-control': 'no-cache' });
       return res.end(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges"><path fill="#2b0d26" d="${d}"/></svg>`);
     }
-    if (weg === '/admin' && ablage.kennung !== ERSTE) { res.writeHead(302, { location: grundadresse(req) + '/admin' }); return res.end(); }
+    if (ablage.basis && WEGE[weg] && weg !== '/admin') { res.writeHead(302, { location: weg === '/' ? '/admin' : eigeneAdresse(req) + weg }); return res.end(); }
+    if (weg === '/admin' && fremd) { res.writeHead(302, { location: grundadresse(req) + '/admin' }); return res.end(); }
     const f = dateien.get(WEGE[weg] || weg);
     if (f) {
       if (weg === '/' || weg === '/kamera') gastHolen(req, res);
@@ -568,7 +571,7 @@ async function bearbeiten(req, res, url, weg) {
       const code = url.searchParams.get('code'), zustand = url.searchParams.get('state') || '', a = spotify.anfrage(zustand);
       if (!a) throw new Fehler(400, 'Diese Anmeldung bei Spotify ist abgelaufen. Bitte auf der DJ-Seite neu verbinden.');
       const nach = (ort) => { res.writeHead(302, { location: a.ort + ort }); res.end(); };
-      if (a.kennung !== ablage.kennung) return nach('/api/spotify/zurueck' + url.search);
+      if (a.kennung !== ablage.kennung || ablage.basis) return nach('/api/spotify/zurueck' + url.search);
       if (!istDj(req) || !gleich(kekse(req).spotify || '', zustand)) throw new Fehler(403, 'Bitte im selben Browser auf der DJ-Seite neu verbinden.'); // sonst verbände ein zugeschickter Link ein fremdes Konto
       if (!code) return nach('/dj?spotify=abgelehnt');
       try { await spotify.angemeldet(ablage, zustand, code); } catch (e) { console.warn('Spotify-Anmeldung:', e.message); return nach('/dj?spotify=' + (e.status === 403 ? 'freischalten' : 'fehler')); }
@@ -697,13 +700,13 @@ export const server = createServer((req, res) => {
   res.setHeader('x-frame-options', 'SAMEORIGIN');
   res.setHeader('referrer-policy', 'same-origin');
   res.setHeader('content-security-policy', "default-src 'self'; media-src 'self' https://*.dzcdn.net; img-src 'self' blob: https://*.dzcdn.net https://*.mzstatic.com https://*.scdn.co; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
-  const url = new URL(req.url.replace(/^\/+/, '/'), 'http://x'), { kennung, weg, wurzel } = feste.zuordnen((req.headers.host || '').toLowerCase().replace(/:\d+$/, ''), url.pathname);
-  feste.in(kennung, () => bearbeiten(req, res, url, weg), wurzel).catch((e) => {
+  const url = new URL(req.url.replace(/^\/+/, '/'), 'http://x'), { kennung, weg, wurzel, basis } = feste.zuordnen(hostVon(req), url.pathname);
+  feste.in(kennung, () => bearbeiten(req, res, url, weg), wurzel, basis).catch((e) => {
     if (!e.status) console.error(e);
     if (res.headersSent) return res.destroy();
     if (e.status === 413) res.setHeader('connection', 'close');
     antwort(res, { fehler: e.status ? e.message : 'Da ist etwas schiefgegangen.' }, e.status || 500);
   });
 });
-server.listen(Number(process.env.PORT ?? 8080), () => console.log(`Silvester ${VERSION} läuft auf Port ${server.address().port}`));
+server.listen(Number(process.env.PORT ?? 8080), () => console.log(`Music ${VERSION} läuft auf Port ${server.address().port}`));
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { server.close(); server.closeAllConnections(); feste.schliessen(); process.exit(0); });
