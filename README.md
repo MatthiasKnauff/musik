@@ -1,4 +1,4 @@
-# Music
+# Knauff Party Hub
 
 Die Party-App: Technisch heißt sie weiter `silvester` (Repository, Image, Datenspeicher).
 

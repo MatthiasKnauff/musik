@@ -15,7 +15,7 @@ function kontoZeigen(auf, mail = '') { // beim ersten Mal steht es von selbst da
   $('#kontotext').textContent = erster ? 'Damit meldest du dich ab jetzt hier und auf allen DJ-Seiten an.' : ich ? 'Andere Geräte müssen sich danach neu anmelden.' : mail ? 'Ein neues Passwort geht per Mail an diese Adresse.' : 'Die Zugangsdaten gehen per Mail an diese Adresse.';
   $('#k-mail').value = mail; $('#k-mail2').value = $('#k-passwort').value = ''; $('#k-mail2').required = $('#k-passwort').required = !mail; $('#kontozu').textContent = erster ? 'Später' : 'Abbrechen';
   $('#k-mail2').placeholder = mail ? 'nur bei neuer Adresse' : ''; $('#k-passwort-name').textContent = mail ? 'Neues Passwort (leer: bleibt)' : 'Passwort (mindestens 8 Zeichen)';
-  $('#konto').scrollIntoView(); if (!erster) $('#k-mail').focus();
+  if (!erster) { $('#konto').scrollIntoView(); $('#k-mail').focus(); }
 }
 async function zugang() { // sagt genau, woran eigene Subdomains gerade scheitern
   geprueft = true;
