@@ -48,7 +48,7 @@ const OHR = '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" 
 const ohr = (frage, l, an = hoert === frage) => `<button class="ohr" data-ohr="${esc(frage)}" aria-pressed="${an}" aria-label="${esc(l.titel)} ${an ? 'nicht mehr vorhören' : 'vorhören'}" title="${an ? 'Vorhören beenden' : 'Vorhören'}">${an ? STOPP : OHR}</button>`;
 const GRIFF = '<span class="griff" aria-hidden="true"><svg width="14" height="20" viewBox="0 0 14 20" fill="currentColor"><circle cx="3" cy="3" r="2"/><circle cx="11" cy="3" r="2"/><circle cx="3" cy="10" r="2"/><circle cx="11" cy="10" r="2"/><circle cx="3" cy="17" r="2"/><circle cx="11" cy="17" r="2"/></svg></span>';
 function zeichnen() {
-  if (zug?.an) return; // nicht unter der Hand umbauen
+  if (zug?.an || haelt) return; // nicht unter der Hand umbauen
   setze('#modi', MODI.filter(([w]) => s.mitternacht || w !== 'countdown').map(([w, n, u]) => `<button data-modus="${w}" aria-pressed="${s.modus === w}" class="${s.modus === w ? 'an' : ''}">${n}<small>${u}</small></button>`).join(''));
   ansichtenZeichnen(); countdownZeichnen(); themenZeichnen();
   setze('#fest', `${esc(s.name)}<small class="wer">Version ${esc(s.version)}</small>`);
@@ -59,8 +59,8 @@ function zeichnen() {
   if (!zieht) setze('#jetzt', pult || s.laeuft ? `<div class="jetzt">${pult ? `<div class="tasten" role="group" aria-label="Musik steuern">${taste('zurueck', 'Zurück', VOR, !s.laeuft && !s.gespielt.length)}${mitte}${s.laeuft && !mitDeezer ? welle(s.laeuft, s.verlauf?.dauer) : ''}${taste('vor', 'Vor', VOR)}<button class="taste wieder ${s.wiederholen}" data-wiederholen="${WIEDER[s.wiederholen][2]}" aria-label="${WIEDER[s.wiederholen][0]}" title="${WIEDER[s.wiederholen][0]}. Klick: ${WIEDER[WIEDER[s.wiederholen][2]][0]}">${WIEDER[s.wiederholen][1]}</button></div>` : ''}${s.laeuft ? `<div class="lauf" title="${esc(s.laeuft.titel)}, ${esc(s.laeuft.interpret)}"><b>${esc(s.laeuft.titel)}</b><span>${pult && steht ? 'Angehalten: ' : ''}${esc(s.laeuft.interpret)}</span></div>` : '<div class="lauf"><b>Bereit</b><span>Es läuft noch nichts</span></div>'}</div>` : '<button id="einrichten">Abspielen einrichten</button>');
   stelleZeigen();
   const spielen = (l) => mitDeezer && l.link.includes('/search/') // ohne Deezer-Nummer hilft nur die Suche bei Deezer
-    ? `<a class="knopf rund" href="${esc(l.link)}" target="_blank" rel="noopener" data-song="${l.id}" data-aktion="spielen" aria-label="${esc(l.titel)} in Deezer suchen" title="In Deezer suchen">${PLAY}</a>`
-    : `<button class="rund" data-abspielen="${l.id}" aria-label="${esc(l.titel)} abspielen" title="Abspielen" ${pult ? '' : 'disabled'}>${PLAY}</button>`;
+    ? `<a class="knopf rund" href="${esc(l.link)}" target="_blank" rel="noopener" data-song="${l.id}" data-aktion="spielen" data-halten="${esc(l.titel)}" draggable="false" aria-label="${esc(l.titel)} in Deezer suchen, drei Sekunden halten" title="In Deezer suchen: drei Sekunden halten">${PLAY}</a>`
+    : `<button class="rund" data-abspielen="${l.id}" data-halten="${esc(l.titel)}" aria-label="${esc(l.titel)} sofort abspielen, drei Sekunden halten" title="Sofort abspielen: drei Sekunden halten" ${pult ? '' : 'disabled'}>${PLAY}</button>`;
   const fehlt = (l) => s.dienst === 'spotify' && l.fehlt ? ' <b>Bei Spotify nicht gefunden</b>' : '';
   const grau = s.wiederholen === 'aus', n = s.playlist.length, trenner = `<li class="trenner">${grau ? 'Schon gespielt' : 'Schon gespielt, kommt wieder dran'}</li>`;
   if (!kurz?.zieht) setzeListe('#playlist', [...s.playlist, ...s.vorbei].map((l, i) => !passt(l) ? '' : `${i >= n && !s.vorbei.slice(0, i - n).some(passt) ? trenner : ''}<li class="lied ${i >= n && grau ? 'vorbei' : ''} ${kurz?.id === l.id || hoert === 'id=' + l.id ? 'offen' : ''}" data-id="${l.id}">${GRIFF}<span class="platz">${i >= n && grau ? '<i title="Schon gespielt">✓</i>' : i + 1}${l.herkunft ? `<small title="Aus ${wo[l.herkunft]}">${wo[l.herkunft][0]}</small>` : ''}</span><div class="inhalt" title="Anklicken zum Kürzen, ziehen zum Verschieben"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${gekuerzt(l)}${fehlt(l)}</div></div>${ohr('id=' + l.id, l)}${spielen(l)}<button class="zu" data-song="${l.id}" data-aktion="herausnehmen" aria-label="${esc(l.titel)} aus der Playlist nehmen">×</button>${wischer('id=' + l.id, l)}${kurz?.id === l.id ? streifen(l) : ''}</li>`).join('') || (s.playlist.length + s.vorbei.length ? `<li class="leer">Das steht nicht in der Playlist. <button class="rand" data-wort="${esc($('#filter').value.trim())}">Überall suchen</button></li>` : '') || '<li class="leer">Noch leer. Lade unter „Playlists“ eine oder zieh Lieder aus der Suche oder den Wünschen hierher.</li>');
@@ -348,10 +348,42 @@ function ablegen(gilt) {
 addEventListener('pointerup', () => ablegen(true)); addEventListener('pointercancel', () => ablegen(false));
 addEventListener('keydown', (e) => { if (e.key === 'Escape') ablegen(false); });
 
+// ---- Sofort abspielen: erst nach drei Sekunden Halten, damit niemand aus Versehen das laufende Lied abwürgt. Der Ring läuft in admin.css genauso lang.
+const HALTEZEIT = 3000;
+let haelt = null, frei = null, schlucken = false; // frei: dieser Klick gilt, schlucken: der Klick beim Loslassen zählt nicht mehr
+const druecken = (k) => { frei = k; k.click(); };
+function halten(k, zeiger) {
+  haelt = { k, zeiger, voll: false }; schlucken = false; k.classList.add('haelt');
+  haelt.uhr = setTimeout(() => {
+    haelt.voll = true; if (s.dienst !== 'deezer') return loslassen(true);
+    melden('Jetzt loslassen.'); // ein Deezer-Fenster darf der Browser nur beim Loslassen öffnen
+  }, HALTEZEIT);
+}
+function loslassen(gilt) {
+  if (!haelt) return;
+  const { k, uhr, voll } = haelt; haelt = null; clearTimeout(uhr); k.classList.remove('haelt'); schlucken = true;
+  if (gilt && voll) druecken(k); else if (gilt) melden(`Halt den Knopf drei Sekunden gedrückt, dann startet „${k.dataset.halten}“ sofort.`, 3000);
+  zeichnen();
+}
+addEventListener('pointerdown', (e) => { schlucken = false; const k = e.target.closest('[data-halten]'); if (k && !k.disabled && !e.button && !haelt) halten(k, e.pointerId); });
+addEventListener('pointermove', (e) => {
+  if (haelt?.zeiger !== e.pointerId) return;
+  const r = haelt.k.getBoundingClientRect(), rand = 24; if (e.clientX < r.left - rand || e.clientX > r.right + rand || e.clientY < r.top - rand || e.clientY > r.bottom + rand) loslassen();
+});
+addEventListener('pointerup', (e) => { if (haelt?.zeiger === e.pointerId) loslassen(true); }); addEventListener('pointercancel', (e) => { if (haelt?.zeiger === e.pointerId) loslassen(); });
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') return loslassen();
+  const k = e.key === 'Enter' && e.target.closest?.('[data-halten]'); if (!k) return;
+  e.preventDefault(); if (!e.repeat && !haelt) halten(k, 'Enter');
+});
+addEventListener('keyup', (e) => { if (e.key === 'Enter' && haelt?.zeiger === 'Enter') loslassen(true); });
+addEventListener('blur', () => loslassen());
+
 // ---- Rechte Maustaste auf einem Lied: auf Position 1, 2 oder 3 oder entfernen
 let menue = null; // das Lied, zu dem das Menü gehört
 function menueZu() { if (!menue) return; const { fokus } = menue; menue = null; $('#menue').hidden = true; if (fokus?.isConnected) fokus.focus({ preventScroll: true }); }
 addEventListener('contextmenu', (e) => {
+  if (haelt) return e.preventDefault(); // langes Drücken mit dem Finger
   if (e.target.closest('#menue')) return e.preventDefault();
   const l = e.target.closest('.liste .lied'); if (!l) return menueZu();
   e.preventDefault(); ablegen(false); menueZu();
@@ -553,6 +585,8 @@ function bestaetigt(k, frage) {
 }
 document.addEventListener('click', async (e) => {
   const k = e.target.closest('button,a'); if (!k) return;
+  if (k.dataset.halten && frei !== k) { e.preventDefault(); if (!schlucken) melden('Halt den Knopf drei Sekunden gedrückt.', 3000); return; }
+  frei = null;
   const d = k.dataset;
   if (d.frage && !bestaetigt(k, d.frage)) return;
   if (menue && (d.position || d.raus || d.kurzauf)) return menueWahl(d);
@@ -577,7 +611,7 @@ document.addEventListener('click', async (e) => {
   if (d.takt) return tun('einstellung', { takt: Number(d.takt) });
   if (d.dienst) return tun('einstellung', { dienst: d.dienst });
   if (d.abspielen && s.dienst === 'deezer') { if (deezerFenster()) deezerAn(await tun('steuern', { aktion: 'spielen', id: Number(d.abspielen) })); return; }
-  if (d.abspielen) { k.disabled = true; const j = await tun('abspielen', { id: Number(d.abspielen) }); k.disabled = false; if (j) melden(`Läuft auf „${j.geraet}“.`); return; }
+  if (d.abspielen) { k.disabled = true; if (s.blenden && s.laeuft && !s.pausiert) melden(`„${d.halten}“ wird eingeblendet …`); const j = await tun('abspielen', { id: Number(d.abspielen) }); k.disabled = false; if (j) melden(`Läuft auf „${j.geraet}“.`); return; }
   if (d.steuern) {
     const mitDeezer = s.dienst === 'deezer'; if (mitDeezer && !deezerFenster()) return;
     const tasten = [...k.parentElement.children]; tasten.forEach((t) => { t.disabled = true; });

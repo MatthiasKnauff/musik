@@ -39,6 +39,10 @@ main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1
 .lied .platz{width:34px;font-size:20px;text-align:center}
 .lied.drin .inhalt{opacity:.6}
 .griff{flex:none;width:36px;height:44px;display:grid;place-items:center;color:var(--leise);cursor:grab;touch-action:none}
+.lied [data-halten]{position:relative;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+@property --lauf{syntax:'<angle>';inherits:false;initial-value:0deg}
+@keyframes halten{to{--lauf:360deg}}
+.haelt{z-index:3}.haelt::after{content:'';position:absolute;inset:-12px;border-radius:50%;pointer-events:none;background:conic-gradient(var(--gruen) var(--lauf),var(--linie) 0);-webkit-mask:radial-gradient(closest-side,transparent 74%,#000 76%);mask:radial-gradient(closest-side,transparent 74%,#000 76%);animation:halten 3s linear forwards!important}
 .lied .rund{flex:none;width:44px;height:44px;min-height:0;padding:0;border-radius:50%}
 .schatten{position:fixed;z-index:20;pointer-events:none;opacity:.95;box-shadow:0 8px 28px #2b0d2655;transform:rotate(1.5deg)}
 .gezogen{opacity:.3}

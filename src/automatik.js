@@ -72,6 +72,10 @@ export function automatik({ ablage, dran, uebernehmen, an, automatisch, blenden,
     if (wache?.vor) await ruf(ablage, '/me/player/next', 'POST').catch((e) => console.warn('Warteschlange leeren:', e.message)); // sonst liefe das schon eingereihte Lied später noch einmal
     return starten(s);
   }
+  async function gewaehlt(s) { // erst nachsehen, sonst würde es für ein Lied leise, das es bei Spotify nicht gibt
+    if (!await titelFinden(ablage, s)) throw new Error(`Spotify findet „${s.titel}“ nicht.`);
+    return wechseln(lied(s.id));
+  }
   async function vor() { const s = await naechstes(); return s && wechseln(s); }
   async function zurueck() {
     const jetzt = laeuftJetzt();
@@ -209,5 +213,5 @@ export function automatik({ ablage, dran, uebernehmen, an, automatisch, blenden,
       } else if (p.is_playing) await weiter(); // etwas Fremdes läuft
     } catch (e) { console.warn('Spotify-Automatik:', e.message); } finally { beschaeftigt = false; }
   }
-  return { starten: mitSpotify(wechseln), sofort: mitSpotify(umschalten), vor: mitSpotify(vor), zurueck: mitSpotify(zurueck), pause: vonHand(pause), start: mitSpotify(start), springen: vonHand(springen), anspielen, probeAus, verlauf, pruefen, pausiert: () => Boolean(wache?.pausiert) };
+  return { starten: mitSpotify(gewaehlt), sofort: mitSpotify(umschalten), vor: mitSpotify(vor), zurueck: mitSpotify(zurueck), pause: vonHand(pause), start: mitSpotify(start), springen: vonHand(springen), anspielen, probeAus, verlauf, pruefen, pausiert: () => Boolean(wache?.pausiert) };
 }

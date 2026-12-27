@@ -405,6 +405,13 @@ test('Spotify: beim Wechsel aus- und einblenden, die Lautstärke kommt immer zur
   assert.equal((await tu('vor')).status, 200); // mitten im Einblenden noch einmal: 60 bleibt das Ziel
   await warte('wieder laut', () => lautstaerken.at(-1) === 60); assert.equal(Math.max(...lautstaerken), 60);
   await new Promise((r) => setTimeout(r, 100));
+  // Ein Lied aus der Playlist sofort spielen: ebenso, und für ein unauffindbares wird es gar nicht erst leise
+  await admin('/api/admin/playlist', { text: 'Niemand - Gibtsnicht' }); const wahl = [...(await st()).playlist, ...(await st()).vorbei];
+  const fort = wahl.find((l) => l.titel === 'Gibtsnicht').id;
+  lautstaerken.length = 0; assert.equal((await admin('/api/admin/abspielen', { id: fort })).status, 502); assert.deepEqual(lautstaerken, []);
+  await admin('/api/admin/song', { id: fort, aktion: 'herausnehmen' });
+  assert.equal((await admin('/api/admin/abspielen', { id: wahl.find((l) => l.titel !== 'Gibtsnicht').id })).status, 200); assert.deepEqual(lautstaerken.slice(0, 6), [50, 40, 30, 20, 10, 0]);
+  await warte('nach dem Halten laut', () => lautstaerken.at(-1) === 60); await new Promise((r) => setTimeout(r, 100));
   lautstaerken.length = 0; geraete = []; assert.equal((await tu('zurueck')).status, 502); // Start misslingt: das alte Lied wird wieder laut
   await warte('nach Fehler laut', () => lautstaerken.at(-1) === 60 && lautstaerken.includes(0));
   geraete = [{ id: 'l', name: 'Laptop', is_active: true }]; await new Promise((r) => setTimeout(r, 100));
