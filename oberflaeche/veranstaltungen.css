@@ -1,7 +1,7 @@
 #anmelden{max-width:380px;margin:12vh auto 0;padding:24px;display:flex;flex-direction:column;gap:14px}
 :root{--hoch:44px;--rand:max(20px,calc((100vw - 1100px)/2))}
 h1{font-size:22px}h2{font-size:19px}
-.marke{display:flex;align-items:center;gap:10px}.marke img{flex:none;width:36px;height:36px}
+.marke{display:flex;align-items:center;gap:10px}.marke img{flex:none;height:26px}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px var(--rand);background:var(--tinte);color:#fff}header .text{color:#fff}
 #anlegen{padding:6px var(--rand) 10px;background:#ffe3a0}#anlegen:not([open]){padding-bottom:6px}#anlegen summary{min-height:var(--hoch)}
 #seite button,#seite .knopf{min-height:var(--hoch)}
