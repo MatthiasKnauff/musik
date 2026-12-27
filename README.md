@@ -18,13 +18,13 @@ Umgebungsvariablen (die Compose-Vorlage reicht sie weiter):
 |---|---|
 | `ADMIN_KENNWORT` | Kennwort für `/admin`. Ohne Kennwort bleibt der Bereich gesperrt |
 | `ADRESSE` | Adresse im QR-Code. Produktiv: `https://silvester.knauff.info`. Leer: die Adresse, unter der die Seite gerade geöffnet ist |
-| `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | freiwillig, zum Testen. Rückweg im Spotify-Dashboard: `<ADRESSE>/api/spotify/zurueck` |
+| `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | freiwillig, zum Abspielen mit Spotify. Rückweg im Spotify-Dashboard: `<ADRESSE>/api/spotify/zurueck` |
 
 ## Musikdienste
 
 - **Suche:** Deezer ohne Zugang. Antwortet Deezer nicht, sucht die App bei Apple. Selbst eintragen geht immer.
 - **Abspielen:** „In Deezer öffnen“ öffnet den Titel, markiert ihn als laufend und nimmt ihn aus der Rangliste.
-- **Spotify:** schreibt die Rangliste als private Playlist ins verbundene Konto (Premium nötig).
+- **Spotify:** unter „Abspielen mit“ umschalten. Die App startet das Lied direkt auf einem Gerät, auf dem Spotify mit dem verbundenen Konto offen ist (Premium nötig), und speichert auf Wunsch die Rangliste als private Playlist.
 
 ## Regeln
 

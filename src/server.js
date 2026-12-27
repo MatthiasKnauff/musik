@@ -17,7 +17,7 @@ const ablage = oeffnen(DATEN);
 const { db, lesen, merken } = ablage;
 if (!lesen('geheim')) merken('geheim', randomBytes(32).toString('hex'));
 
-const VORGABE = { modus: 'wechsel', takt: 30, wuensche: true, fotos: true, freigabe: false };
+const VORGABE = { modus: 'wechsel', takt: 30, wuensche: true, fotos: true, freigabe: false, dienst: 'deezer', geraet: null };
 const einstellungen = () => ({ ...VORGABE, ...lesen('party', {}) });
 
 class Fehler extends Error { constructor(status, text) { super(text); this.status = status; } }
@@ -146,13 +146,14 @@ function adminStand(req) {
     songs: rangliste().map((s) => ({ ...s, link: deezerLink({ ...s, deezer: db.prepare('SELECT deezer FROM song WHERE id = ?').get(s.id).deezer }) })),
     laeuft: mitStatus('laeuft')[0] || null, gespielt: mitStatus('gespielt'),
     fotoliste: db.prepare('SELECT id, name, text, sichtbar, zeit FROM foto ORDER BY zeit DESC').all(),
-    spotify: { eingerichtet: spotify.eingerichtet, verbunden: Boolean(lesen('spotify', {}).refresh), link: lesen('spotify', {}).link || null },
+    spotify: { eingerichtet: spotify.eingerichtet, verbunden: spotify.verbunden(ablage), https: eigeneAdresse(req).startsWith('https://'), link: lesen('spotify', {}).link || null },
   };
 }
 
 const PRUEFEN = {
   modus: (w) => ['wechsel', 'liste', 'fotos', 'countdown'].includes(w), takt: (w) => [15, 30, 60, 120].includes(w),
-  wuensche: (w) => typeof w === 'boolean', fotos: (w) => typeof w === 'boolean', freigabe: (w) => typeof w === 'boolean',
+  wuensche: (w) => typeof w === 'boolean', fotos: (w) => typeof w === 'boolean', dienst: (w) => ['deezer', 'spotify'].includes(w),
+  geraet: (w) => w === null || (typeof w?.id === 'string' && typeof w?.name === 'string' && w.id.length < 200 && w.name.length < 200), freigabe: (w) => typeof w === 'boolean',
 };
 const ADMIN = {
   einstellung(d) {
@@ -234,6 +235,9 @@ async function bearbeiten(req, res) {
     if (weg.startsWith('/api/spotify/')) {
       if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');
       const rueckweg = eigeneAdresse(req) + '/api/spotify/zurueck';
+      if (weg === '/api/spotify/geraete') {
+        try { return antwort(res, { geraete: await spotify.geraete(ablage) }); } catch (e) { throw new Fehler(502, e.message); }
+      }
       if (weg === '/api/spotify/verbinden' && spotify.eingerichtet) { res.writeHead(302, { location: spotify.anmeldeadresse(rueckweg) }); return res.end(); }
       if (weg === '/api/spotify/zurueck') {
         if (url.searchParams.get('code')) await spotify.angemeldet(ablage, url.searchParams.get('code'), url.searchParams.get('state'), rueckweg);
@@ -265,6 +269,14 @@ async function bearbeiten(req, res) {
     const was = weg.slice(11), d = await daten(req);
     if (was === 'spotify') {
       try { return antwort(res, await spotify.abgleichen(ablage)); } catch (e) { throw new Fehler(502, e.message); }
+    }
+    if (was === 'abspielen') {
+      const lied = db.prepare('SELECT * FROM song WHERE id = ?').get(Number(d.id) || 0);
+      if (!lied) throw new Fehler(404, 'Dieses Lied steht nicht mehr auf der Liste.');
+      let geraet;
+      try { geraet = await spotify.abspielen(ablage, lied, einstellungen().geraet); } catch (e) { throw new Fehler(502, e.message); }
+      ADMIN.song({ id: lied.id, aktion: 'spielen' }); // erst wenn es wirklich läuft, verschwindet es aus der Rangliste
+      return antwort(res, { geraet });
     }
     if (!Object.hasOwn(ADMIN, was)) throw new Fehler(404, 'Diese Aktion gibt es nicht.');
     ADMIN[was](d);

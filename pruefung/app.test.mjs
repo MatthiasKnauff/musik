@@ -6,7 +6,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-let deezerAus = false; const spotifyRufe = [];
+let deezerAus = false; const spotifyRufe = []; let geraete = [];
 const dienste = createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'); let k = ''; for await (const t of req) k += t;
   const j = (o, s = 200) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
@@ -18,7 +18,9 @@ const dienste = createServer(async (req, res) => {
   }
   if (u.pathname === '/search' && u.searchParams.has('term')) return j({ results: [{ trackName: 'Apfellied', artistName: 'Apple', artworkUrl100: 'https://is1-ssl.mzstatic.com/a.jpg' }] });
   spotifyRufe.push([req.method, u.pathname, k]);
-  if (u.pathname === '/api/token') return j({ access_token: 'z', refresh_token: 'r' });
+  if (u.pathname === '/api/token') return j({ access_token: 'z', refresh_token: 'r', expires_in: 3600, scope: 'playlist-modify-private user-read-playback-state user-modify-playback-state' });
+  if (u.pathname === '/me/player/devices') return j({ devices: geraete });
+  if (u.pathname === '/me/player/play') { spotifyRufe.at(-1)[1] += u.search; res.writeHead(204); return res.end(); }
   if (u.pathname === '/search') return j({ tracks: { items: [{ uri: 'spotify:track:' + u.searchParams.get('q').length }] } });
   if (u.pathname === '/me/playlists') return j({ id: 'liste', external_urls: { spotify: 'https://open.spotify.com/playlist/liste' } }, 201);
   if (u.pathname === '/playlists/liste/items') return j({ snapshot_id: 'x' });
@@ -110,6 +112,23 @@ test('Spotify: verbinden und Rangliste schreiben', async () => {
   const r = await admin('/api/admin/spotify', {});
   assert.equal(r.j.anzahl, 1);
   assert.equal(spotifyRufe.at(-1)[1], '/playlists/liste/items'); assert.match(spotifyRufe.at(-1)[2], /spotify:track/);
+});
+test('Spotify: Lied auf einem Gerät abspielen', async () => {
+  const lied = async () => (await a('/api/stand')).j;
+  const { id } = (await lied()).songs[0];
+  assert.equal((await a('/api/admin/abspielen', { id })).status, 401);
+  assert.match((await admin('/api/admin/abspielen', { id })).j.fehler, /keinem Gerät/);
+  assert.equal((await lied()).laeuft, null); // ohne Ton bleibt das Lied auf der Liste
+  geraete = [{ id: 'l', name: 'Laptop', is_active: false }, { id: 'h', name: 'Handy', is_active: false }, { id: 'x', name: 'Gesperrt', is_restricted: true, is_active: true }];
+  assert.deepEqual((await admin('/api/spotify/geraete')).j.geraete.map((g) => g.name), ['Laptop', 'Handy']);
+  assert.match((await admin('/api/admin/abspielen', { id })).j.fehler, /Gerät wählen/);
+  assert.equal((await admin('/api/admin/einstellung', { dienst: 'spotify', geraet: { id: 'alt', name: 'Laptop' } })).status, 200);
+  assert.equal((await admin('/api/admin/abspielen', { id })).j.geraet, 'Laptop'); // Kennung hat gewechselt, Name passt
+  assert.equal(spotifyRufe.at(-1)[1], '/me/player/play?device_id=l'); assert.match(spotifyRufe.at(-1)[2], /"uris":\["spotify:track/);
+  assert.equal((await lied()).laeuft.id, id);
+  await admin('/api/admin/song', { id, aktion: 'zurueck' });
+  await admin('/api/admin/einstellung', { geraet: { id: 'weg', name: 'Box' } });
+  assert.match((await admin('/api/admin/abspielen', { id })).j.fehler, /nicht erreichbar/);
 });
 test('Alles löschen', async () => {
   await admin('/api/admin/leeren', {});
