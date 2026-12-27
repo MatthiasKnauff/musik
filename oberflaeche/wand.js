@@ -87,12 +87,70 @@ const gleich = () => d.gleich.length ? `<div class="kasten gleich">Gleich läuft
 const qrBreite = () => d.gleich.length ? 330 : 377; // macht rechts Platz für „Gleich läuft“
 const stimmen = (n) => `${n} ${n === 1 ? 'Stimme' : 'Stimmen'}`;
 
+const masse = new Map(), adr = (p) => `${WURZEL}/fotos/${p.id}.jpg`;
+function mass(p) {
+  if (!masse.has(p.id)) { masse.set(p.id, .75); const b = new Image(); b.onload = () => { masse.set(p.id, b.naturalWidth / b.naturalHeight); if (d && art) zeigen(false); }; b.src = adr(p); }
+  return masse.get(p.id);
+}
+const wer = (p) => `${p.name ? `von ${esc(p.name)}, ` : ''}${uhrzeit(p.zeit)} Uhr`, bild = (p) => `<img src="${adr(p)}" alt="" decoding="sync">`;
+const tapete = () => `<svg class="grund" aria-hidden="true" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMax slice"><circle cx="260" cy="1000" r="620" fill="${t.fotokreis}"/>${t.figuren ? figur(t, 0, 1050, 110, 62) + figur(t, 1, 1868, 380, 52) + figur(t, 2, 46, 560, 44) : ''}</svg>${oben()}${fallend(t)}`;
+const musik = () => { const g = d.gleich[0]; return `${d.laeuft ? `<div><small>Läuft gerade</small><strong class="zwei">${esc(d.laeuft.titel)}, ${esc(d.laeuft.interpret)}</strong></div>` : ''}${g ? `<div><small>Gleich läuft</small><strong class="zwei">${esc(g.titel)}, ${esc(g.interpret)}</strong></div>` : ''}`; };
+// Welche Fotos als Nächstes zusammen eine Fläche füllen: das vorderste immer, dazu die passenden aus den folgenden.
+function auswahl(w, h) {
+  const [erstes, ...rest] = fotoReihe.slice(0, 7), ziel = w / h; let gut = [erstes], wert = Infinity;
+  for (let m = 0; m < 1 << rest.length; m++) {
+    const f = [erstes, ...rest.filter((_, i) => m >> i & 1)]; if (f.length > 4) continue;
+    const s = f.reduce((n, p) => n + mass(p), 0), v = Math.abs(Math.log(s / ziel)) + rest.reduce((n, _, i) => n + (m >> i & 1 ? i * .004 : 0), 0);
+    if (v < wert) { wert = v; gut = f; }
+  }
+  return gut;
+}
+const inschrift = (p, gr = 46) => `<div class="von">${p.text && gr ? `<span class="gross kurz" style="font-size:${gr}px">${esc(p.text)}</span>` : ''}<span class="kurz">${wer(p)}</span></div>`;
+function zeile(f, w, h) {
+  const s = f.reduce((n, p) => n + mass(p), 0), voll = s > w / h * .78;
+  return `<div class="reihe" style="width:${w}px;height:${h}px;align-items:center;gap:10px">${f.map((p) => { const ph = h - 80; return `<div class="hoch" style="${voll ? `flex:${mass(p)} 1 0;height:100%` : `width:${Math.round(ph * mass(p))}px;height:${ph}px;outline:14px solid #fff`}">${bild(p)}${inschrift(p)}</div>`; }).join('')}</div>`;
+}
+const unterm = (h) => `<div class="leiste" style="height:${h}px"><div class="qr" style="padding:14px">${qr(h - 60)}</div><div class="gross" style="flex:none;font-size:52px">Scannen und<br>mitmachen</div>${musik()}</div>`;
+const abzug = (p, w, dreh, y) => `<div class="polaroid" style="position:relative;top:${y}px;flex:none;width:${Math.round(w) + 36}px;padding:18px 18px 14px;transform:rotate(${dreh}deg)"><img src="${adr(p)}" alt="" style="aspect-ratio:${mass(p)}"><div style="flex-direction:column;gap:0;align-items:flex-start;font-size:26px">${p.text ? `<span class="gross kurz" style="max-width:100%;font-size:38px">${esc(p.text)}</span>` : ''}<span class="kurz">${wer(p)}</span></div></div>`;
+const kachel = (p, x, y, w, h, gross) => `<div class="hoch" style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px">${bild(p)}${inschrift(p, gross ? 52 : 0)}</div>`;
+const probe = new URLSearchParams(location.search).get('fotos');
 const BILD = {
   liste() {
     const max = d.songs[0]?.stimmen || 1;
     const zeilen = d.songs.slice(0, Math.floor((H - 190) / 116)).map((s, i) => { const f = t.f[i] || t.leise; return `<div class="lied"><b style="color:${f}">${s.platz}</b>${klein(s, i)}<div><div class="wort"><strong class="kurz">${esc(s.titel)}</strong><span class="kurz">${esc(s.interpret)}</span></div><div class="strahl"><i style="width:${Math.round(s.stimmen / max * 82)}%;background:${f}"></i><svg aria-hidden="true" class="stern" viewBox="-50 -50 100 100"><path fill="${f}" d="M0-50L9-22L29-41L22-14L50-9L24 4L43 25L15 21L11 49L-4 25L-25 43L-21 16L-49 11L-24-4L-43-25L-16-20z"/></svg>${s.stimmen}</div></div></div>`; }).join('');
     return `<div class="nacht bild">${grund(1500, 260, (t.figuren ? figur(t, 0, 1225, 110, 56) : feuerwerk(1180, 100, 74, '#ff7d6e', 12, 7)) + unten(), hinten())}<div class="liste"><div class="kopf"><h1>Eure Wunschliste</h1>${d.stimmen ? stimmen(d.stimmen) : ''}</div>${zeilen || '<p class="gross" style="font-size:64px;margin:120px 0 0">Noch ist alles offen.<br>Wer wünscht sich das erste Lied?</p>'}</div>
       <div class="rechts spalte">${karte(qrBreite(), 'Song wünschen,<br>Foto zeigen')}${d.laeuft ? lied(d.laeuft) : ''}${gleich()}</div></div>`;
+  },
+  // 1: große Fotos bis an den Rand, a mit QR unten, r mit QR rechts
+  a() {
+    const h = H - 236;
+    return `<div class="petrol bild">${tapete()}${zeile(auswahl(B, h), B, h)}${unterm(236)}</div>`;
+  },
+  r() {
+    const w = B - 624;
+    return `<div class="petrol bild">${tapete()}${zeile(auswahl(w, H), w, H)}<div class="rechts spalte">${karte(qrBreite(), 'Dein Foto hier zeigen')}${d.laeuft ? lied(d.laeuft) : ''}${gleich()}</div></div>`;
+  },
+  // 2: Abzüge hochkant, p mit QR unten, b mit QR rechts
+  p() {
+    const h = H - 236, f = auswahl(B * .86, h * .72), ph = Math.min(h - 210, (B - 200 - 70 * f.length) / f.reduce((n, p) => n + mass(p), 0));
+    return `<div class="petrol bild">${tapete()}<div class="reihe" style="height:${h}px;gap:44px;align-items:center">${f.map((p, i) => abzug(p, ph * mass(p), [-3, 2, -2, 3][i], [10, -8, 14, -4][i])).join('')}</div>${unterm(236)}</div>`;
+  },
+  b() {
+    const w = B - 624, f = auswahl(w * .84, H * .6).slice(0, 3), ph = Math.min(H - 300, (w - 60 - 80 * f.length) / f.reduce((n, p) => n + mass(p), 0));
+    return `<div class="petrol bild">${tapete()}<div class="reihe" style="left:24px;width:${w}px;height:${H}px;gap:30px;align-items:center">${f.map((p, i) => abzug(p, ph * mass(p), [-3, 2, -2][i], [-24, 30, -10][i])).join('')}</div>
+      <div class="rechts spalte">${karte(qrBreite(), 'Dein Foto hier zeigen')}${d.laeuft ? lied(d.laeuft) : ''}${gleich()}</div></div>`;
+  },
+  // 3: eins groß, viele klein. m mit QR unten, c mit QR rechts
+  m() {
+    const h = H - 236, [p, ...r] = fotoReihe, w = h * mass(p), n = Math.min(4, Math.floor(r.length / 2)), kb = (B - w - 10 * n) / n, kh = h / 2 - 5;
+    return `<div class="petrol bild">${tapete()}${kachel(p, 0, 0, w, h, 1)}${r.slice(0, 2 * n).map((p, i) => kachel(p, w + 10 + (i % n) * (kb + 10), Math.floor(i / n) * (kh + 10), kb, kh)).join('')}${unterm(236)}</div>`;
+  },
+  // Das neueste groß in voller Höhe, zwei weitere daneben, rechts die Spalte.
+  c() {
+    const [p, ...r] = fotoReihe, w = Math.min(B * .5, H * mass(p)), k = r.slice(0, 2), kb = Math.round((H - 10) / 2 * .75);
+    return `<div class="petrol bild">${tapete()}<div class="hoch" style="position:absolute;left:0;top:0;width:${w}px;height:${H}px">${bild(p)}<div class="von"><span class="gross kurz" style="font-size:60px">${esc(p.text)}</span><span class="kurz" style="font-size:34px">${wer(p)}</span></div></div>
+      ${k.map((p, i) => `<div class="hoch" style="position:absolute;left:${w + 10}px;top:${i * (H / 2 + 5)}px;width:${kb}px;height:${H / 2 - 5}px">${bild(p)}<div class="von"><span class="kurz">${wer(p)}</span></div></div>`).join('')}
+      <div class="rechts spalte" style="width:${Math.min(560, B - w - kb - 100)}px;right:${Math.max(40, (B - w - 10 - kb - 560) / 2)}px">${karte(qrBreite(), 'Dein Foto hier zeigen')}${d.laeuft ? lied(d.laeuft) : ''}${gleich()}</div></div>`;
   },
   fotowand() {
     const g = d.gleich[0], f = fotoReihe.slice(0, 3), x = B / 1920, m = (H - 1080) / 2, ort = [[90 * x, 52, 920 * x, 576 + 2 * m, -2], [1090 * x, 56, 420 * x, 280 + m, 3], [1410 * x, 344 + m, 420 * x, 280 + m, -3]];
@@ -133,6 +191,7 @@ function sonderbild() {
 function reihe() {
   const mitFoto = fotoReihe.length > 0;
   if (d.modus === 'liste' || !mitFoto && d.modus === 'fotos') return ['liste'];
+  if (probe) return [probe];
   if (d.modus === 'fotos') return fotoReihe.length > 1 ? ['fotowand', 'foto'] : ['foto'];
   return ['liste', ...(mitFoto ? [fotoReihe.length > 1 ? 'fotowand' : 'foto'] : []), ...(d.songs.length > 2 ? ['top3'] : []), ...(fotoReihe.length > 1 ? ['foto'] : [])];
 }
