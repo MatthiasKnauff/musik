@@ -1,0 +1,24 @@
+# Silvesterparty-App. Die Pipeline setzt ghcr.io/matthiasknauff/silvester:test-b644538 und test ein, Portainer HOST_PORT, VOLUME_NAME und die übrigen Werte.
+services:
+  app:
+    image: ghcr.io/matthiasknauff/silvester:test-b644538
+    container_name: silvester-test
+    restart: unless-stopped
+    init: true
+    ports:
+      - "${HOST_PORT}:8080"
+    environment:
+      APP_ENV: test
+      TZ: Europe/Berlin
+      ADMIN_KENNWORT: ${ADMIN_KENNWORT:-}
+      ADRESSE: ${ADRESSE:-}
+      SPOTIFY_CLIENT_ID: ${SPOTIFY_CLIENT_ID:-}
+      SPOTIFY_CLIENT_SECRET: ${SPOTIFY_CLIENT_SECRET:-}
+    volumes:
+      - daten:/data
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  daten:
+    name: ${VOLUME_NAME}
