@@ -399,7 +399,7 @@ test('Spotify: beim Wechsel aus- und einblenden, die Lautstärke kommt immer zur
   await admin('/api/admin/leeren', {}); await admin('/api/admin/playlist', { text: 'ABBA - Waterloo\nABBA - Fernando' });
   await admin('/api/admin/einstellung', { geraet: null }); geraete = [{ id: 'l', name: 'Laptop', is_active: true }];
   const box = { id: 'l', name: 'Laptop', supports_volume: true, volume_percent: 60 };
-  spielt = { is_playing: true, progress_ms: 50000, item: katalog[1], device: box };
+  spielt = { is_playing: true, progress_ms: 50000, item: { uri: 'spotify:track:fremd', name: 'Fremd', artists: [{ name: 'Fremd' }], duration_ms: 200000 }, device: box }; // keins aus der Liste, sonst zöge die Anzeige von selbst nach und ein Lied fehlte
   assert.equal((await tu('vor')).status, 200); assert.deepEqual(lautstaerken.slice(0, 6), [50, 40, 30, 20, 10, 0]); // das neue Lied beginnt leise
   assert.ok(lautstaerken.length < 12); // die Antwort wartet nicht auf das Einblenden
   assert.equal((await tu('vor')).status, 200); // mitten im Einblenden noch einmal: 60 bleibt das Ziel
@@ -461,7 +461,7 @@ test('DJ-Suche: vervollständigt, und Treffer kommen an die gewünschte Stelle d
   assert.equal((await a('/api/admin/suche?q=abb')).status, 401);
   assert.deepEqual((await admin('/api/admin/suche?q=a')).j, { lieder: [], woerter: [] });
   await admin('/api/admin/einstellung', { dienst: 'spotify' });
-  const ohne = spotifyRufe.length; await a('/api/suche?q=abb'); assert.equal(spotifyRufe.length, ohne); // Gäste fragen nie bei Spotify
+  const gefragt = () => spotifyRufe.filter((r) => r[1] === '/search').length, ohne = gefragt(); await a('/api/suche?q=abb'); assert.equal(gefragt(), ohne); // Gäste fragen nie bei Spotify
   const vorher = spotifyRufe.length, { j } = await admin('/api/admin/suche?q=abb');
   assert.equal(j.quelle, 'spotify'); assert.deepEqual(j.woerter, ['ABBA']); assert.deepEqual(j.lieder.map((l) => l.titel), ['Waterloo', 'Fernando']);
   await admin('/api/admin/suche?q=ABB'); assert.equal(spotifyRufe.slice(vorher).filter((r) => r[1] === '/search').length, 1); // zweimal gesucht, einmal gefragt

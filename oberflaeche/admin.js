@@ -59,7 +59,7 @@ function zeichnen() {
     : `<button class="rund" data-abspielen="${l.id}" aria-label="${esc(l.titel)} abspielen" title="Abspielen" ${pult ? '' : 'disabled'}>${PLAY}</button>`;
   const fehlt = (l) => s.dienst === 'spotify' && l.fehlt ? ' <b>Bei Spotify nicht gefunden</b>' : '';
   const grau = s.wiederholen === 'aus', n = s.playlist.length, trenner = `<li class="trenner">${grau ? 'Schon gespielt' : 'Schon gespielt, kommt wieder dran'}</li>`;
-  if (!kurz?.zieht) setze('#playlist', [...s.playlist, ...s.vorbei].map((l, i) => !passt(l) ? '' : `${i >= n && !s.vorbei.slice(0, i - n).some(passt) ? trenner : ''}<li class="lied ${i >= n && grau ? 'vorbei' : ''} ${kurz?.id === l.id ? 'offen' : ''}" data-id="${l.id}">${GRIFF}<span class="platz">${i >= n && grau ? '<i title="Schon gespielt">✓</i>' : i + 1}${l.herkunft ? `<small title="Aus ${wo[l.herkunft]}">${wo[l.herkunft][0]}</small>` : ''}</span><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${gekuerzt(l)}${fehlt(l)}</div></div>${ohr('id=' + l.id, l, hoert === 'id=' + l.id || kurz?.id === l.id)}${spielen(l)}<button class="zu" data-song="${l.id}" data-aktion="herausnehmen" aria-label="${esc(l.titel)} aus der Playlist nehmen">×</button>${kurz?.id === l.id ? streifen(l) : ''}</li>`).join('') || (s.playlist.length + s.vorbei.length ? `<li class="leer">Das steht nicht in der Playlist. <button class="rand" data-wort="${esc($('#filter').value.trim())}">Überall suchen</button></li>` : '') || '<li class="leer">Noch leer. Lade unter „Playlists“ eine oder zieh Lieder aus der Suche oder den Wünschen hierher.</li>');
+  if (!kurz?.zieht && wischt === null) setze('#playlist', [...s.playlist, ...s.vorbei].map((l, i) => !passt(l) ? '' : `${i >= n && !s.vorbei.slice(0, i - n).some(passt) ? trenner : ''}<li class="lied ${i >= n && grau ? 'vorbei' : ''} ${kurz?.id === l.id || hoert === 'id=' + l.id ? 'offen' : ''}" data-id="${l.id}">${GRIFF}<span class="platz">${i >= n && grau ? '<i title="Schon gespielt">✓</i>' : i + 1}${l.herkunft ? `<small title="Aus ${wo[l.herkunft]}">${wo[l.herkunft][0]}</small>` : ''}</span><div class="inhalt" title="Anklicken zum Kürzen, ziehen zum Verschieben"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${gekuerzt(l)}${fehlt(l)}</div></div>${ohr('id=' + l.id, l)}${spielen(l)}<button class="zu" data-song="${l.id}" data-aktion="herausnehmen" aria-label="${esc(l.titel)} aus der Playlist nehmen">×</button>${hoert === 'id=' + l.id ? wischer(l) : ''}${kurz?.id === l.id ? streifen(l) : ''}</li>`).join('') || (s.playlist.length + s.vorbei.length ? `<li class="leer">Das steht nicht in der Playlist. <button class="rand" data-wort="${esc($('#filter').value.trim())}">Überall suchen</button></li>` : '') || '<li class="leer">Noch leer. Lade unter „Playlists“ eine oder zieh Lieder aus der Suche oder den Wünschen hierher.</li>');
   setze('#songs', s.songs.map((l) => `<li class="lied ${l.stelle ? 'drin' : ''}" data-id="${l.id}">${GRIFF}<span class="platz" title="Stimmen">${l.stimmen}</span><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${l.stelle ? `, in der Playlist auf Platz ${l.stelle}` : ''}${fehlt(l)}</div></div>${ohr('id=' + l.id, l)}<button class="rund rand" data-vorn="${l.id}" aria-label="${esc(l.titel)} als Nächstes in die Playlist" title="Als Nächstes in die Playlist">+</button><button class="zu" data-song="${l.id}" data-aktion="entfernen" data-frage="Weg?" aria-label="${esc(l.titel)} löschen">×</button></li>`).join('') || '<li class="leer">Noch keine Wünsche.</li>');
   streifenZeigen(); trefferZeichnen(); reglerZeichnen();
   const lief = s.gespielt.filter((l) => !s.vorbei.some((v) => v.id === l.id)); // die übrigen stehen unten in der Playlist
@@ -266,7 +266,7 @@ function passt(l) { const q = glatt($('#filter').value), t = glatt(`${l.titel} $
 $('#filter').addEventListener('input', () => { $('#playlist').scrollTop = 0; if (s) zeichnen(); });
 
 // ---- Ziehen mit Maus und Finger: Treffer und Wünsche in die Playlist, und die Playlist umsortieren
-let zug = null;
+let zug = null, gezogen = -1e9; // gezogen: wann zuletzt, der Klick danach zählt nicht
 function strichSetzen(x, y) {
   const liste = $('#playlist'), r = liste.getBoundingClientRect(), drin = x > r.left && x < r.right && y > r.top - 30 && y < r.bottom + 30;
   liste.classList.toggle('ziel', drin); zug.drin = drin;
@@ -308,6 +308,7 @@ addEventListener('pointermove', (e) => {
 function ablegen(gilt) {
   if (!zug) return;
   const z = zug; zug = null; if (!z.an) return;
+  gezogen = performance.now();
   z.schatten.remove(); z.strich.remove(); z.l.classList.remove('gezogen'); document.body.classList.remove('zieht'); $('#playlist').classList.remove('ziel'); $('#countdownlied').classList.remove('ziel');
   if (gilt && z.zumCountdown) return countdownLied(z.treffer);
   if (gilt && z.drin && z.treffer) dazu(z.treffer, z.vor);
@@ -327,7 +328,7 @@ addEventListener('contextmenu', (e) => {
   const id = treffer ? inListe?.id : Number(l.dataset.id), titel = l.querySelector('.titel').textContent, m = $('#menue');
   menue = { id, treffer, titel, fokus: e.target.closest('button,a') };
   m.innerHTML = `<b>${esc(titel)}</b>` + [1, 2, 3].map((n) => `<button role="menuitem" data-position="${n}">Auf Position ${n}</button>`).join('')
-    + (inListe ? '<button role="menuitem" data-raus="herausnehmen">Aus der Playlist entfernen</button>' : '') + (wunsch ? '<button role="menuitem" data-raus="entfernen" data-frage="Wirklich löschen?">Wunsch löschen</button>' : '');
+    + (inListe ? `${l.closest('#playlist') ? '<button role="menuitem" data-kurzauf="1">Kürzen</button>' : ''}<button role="menuitem" data-raus="herausnehmen">Aus der Playlist entfernen</button>` : '') + (wunsch ? '<button role="menuitem" data-raus="entfernen" data-frage="Wirklich löschen?">Wunsch löschen</button>' : '');
   m.setAttribute('aria-label', titel); m.hidden = false;
   const r = l.getBoundingClientRect(), x = e.clientX || r.left + 40, y = e.clientY || r.top + 20, g = m.getBoundingClientRect(); // über die Tastatur kommt es ohne Stelle
   m.style.left = Math.max(8, Math.min(x, innerWidth - g.width - 8)) / groesse * 100 + 'px'; m.style.top = Math.max(8, Math.min(y, innerHeight - g.height - 8)) / groesse * 100 + 'px';
@@ -335,6 +336,7 @@ addEventListener('contextmenu', (e) => {
 });
 async function menueWahl(d) {
   const { id, treffer, titel } = menue, position = Number(d.position); menueZu();
+  if (d.kurzauf) return kurz?.id === id ? null : streifenAuf(id);
   if (d.raus) return tun('song', { id, aktion: d.raus });
   const j = await tun(...(treffer ? ['treffer', { spotify: treffer.spotify, deezer: treffer.deezer, position }] : ['song', { id, aktion: 'hoch', position }]));
   if (j) melden(`„${titel}“ steht auf Position ${Math.min(position, s.playlist.length)}.${s.dienst === 'spotify' && s.automatik ? ' Von selbst startet es frühestens in einer Minute.' : ''}`);
@@ -363,14 +365,12 @@ async function vorhoeren(frage) {
   try {
     if (waehlbar && probe.sinkId !== ausgang.id) await probe.setSinkId(ausgang.id);
   } catch { probeAus(); wartet = frage; return ausgangWaehlen(`„${ausgang.name}“ ist gerade nicht da. Wähl den Ausgang noch einmal.`); }
-  if (kurz?.art === 'probe' && frage !== 'id=' + kurz.id) kurz = null;
   hoert = frage; ohrwahlZeichnen(); zeichnen();
   probe.src = `${WURZEL}/api/admin/vorhoeren?${frage.replace(/=(.*)/, (_, w) => '=' + encodeURIComponent(w))}`;
   probe.play().catch((e) => { if (e.name === 'NotAllowedError') { probeAus(); melden('Der Browser hat den Ton blockiert. Drück noch einmal.'); } });
 }
-const probeZuEnde = () => { if (kurz?.art === 'probe') kurz = null; probeAus(); };
-probe.addEventListener('ended', probeZuEnde); probe.addEventListener('timeupdate', () => streifenZeigen());
-probe.addEventListener('error', () => { if (hoert) { probeZuEnde(); melden('Zu diesem Lied gibt es gerade keine Hörprobe.'); } });
+probe.addEventListener('ended', () => { if (wischt === null) probeAus(); }); probe.addEventListener('timeupdate', () => streifenZeigen());
+probe.addEventListener('error', () => { if (hoert) { probeAus(); melden('Zu diesem Lied gibt es gerade keine Hörprobe.'); } });
 // Kopfhörer abgezogen: lieber still als über die Anlage
 navigator.mediaDevices?.addEventListener?.('devicechange', async () => {
   if (hoert && ausgang?.id && !(await navigator.mediaDevices.enumerateDevices()).some((g) => g.deviceId === ausgang.id)) { probeAus(); melden(`„${ausgang.name}“ ist weg, das Vorhören ist aus.`); }
@@ -400,42 +400,40 @@ async function ausgangFragen() {
 }
 $('#ausgang').addEventListener('cancel', () => { wartet = ''; });
 
-// ---- Streifen unter einem Lied der Playlist: in der Hörprobe springen, oder das ganze Lied am Anfang und am Ende kürzen.
+// ---- Unter einem Lied der Playlist: Der Kopfhörer zeigt die Hörprobe zum Durchwischen, ein Klick auf das Lied die Griffe zum Kürzen. Beides ist voneinander unabhängig.
 // Die Hörprobe ist nur ein Ausschnitt, ihre Stellen sagen nichts über das ganze Lied. Beim Kürzen spielt deshalb Spotify die Stelle an, und das geht nur, solange keine Musik läuft.
-let kurz = null; // { id, art: 'probe' oder 'ganz', zieht: { was, stelle, zeiger, stumm } }
+let wischt = null, kurz = null; // wischt: der Zeiger auf der Hörprobe. kurz: { id, zieht: { was, stelle, zeiger, stumm } }
 const KUERZESTES = 10000;
 const kuerzbar = () => s.dienst === 'spotify' && s.spotify.verbunden, musikAn = () => Boolean(s.laeuft && !s.pausiert);
 const kurzlied = () => kurz && [...s.playlist, ...s.vorbei].find((l) => l.id === kurz.id);
 const gekuerzt = (l) => s.dienst === 'spotify' && (l.anfang || l.ende) ? ` <b>${l.anfang ? 'ab ' + minuten(l.anfang) : ''}${l.anfang && l.ende ? ' ' : ''}${l.ende ? 'bis ' + minuten(l.ende) : ''}</b>` : '';
+const wischer = (l) => { const bild = wellenbild(l); return `<div class="kurz probe"><div class="welle">${bild}<div class="um">${bild}</div><u class="a"></u></div><div class="kurzzeile"><span class="zeit"></span><span class="wer">Hörprobe: Wisch zu der Stelle, die du hören willst.</span></div></div>`; };
 function streifen(l) {
-  const ganz = kurz.art === 'ganz', bild = wellenbild(l), feld = (was, n) => `<input type="range" data-kurz="${was}" min="0" max="${l.dauer || 1}" step="1000" aria-label="${n}" ${l.dauer ? '' : 'disabled'}>`;
-  const hinweis = !ganz ? 'Hörprobe: Zieh zu der Stelle, die du hören willst.' : !l.dauer ? 'Einen Moment, die Länge fehlt noch.'
-    : 'Zieh den Anfang oder das Ende. ' + (musikAn() ? 'Hören kannst du die Stelle nur, wenn keine Musik läuft.' : `Solange du festhältst, spielt Spotify${s.geraet ? ` auf „${esc(s.geraet.name)}“` : ''} die Stelle.`);
-  return `<div class="kurz ${kurz.art}"><div class="welle ${ganz && !l.dauer ? 'fest' : ''}">${bild}<div class="um">${bild}</div><u class="a"></u>${ganz ? `<u class="e"></u>${feld('anfang', 'Anfang des Lieds')}${feld('ende', 'Ende des Lieds')}` : ''}</div><div class="kurzzeile"><span class="zeit"></span><span class="wer">${hinweis}</span>${kuerzbar() && !l.fehlt ? `<button class="rand" data-kurzart="${ganz ? 'probe' : 'ganz'}">${ganz ? 'Hörprobe' : 'Lied kürzen'}</button>` : ''}${ganz && (l.anfang || l.ende) ? `<button class="rand" data-ganzeslied="${l.id}">Wieder ganz</button>` : ''}</div></div>`;
+  const warum = s.dienst !== 'spotify' ? 'Kürzen geht nur mit Spotify.' : !kuerzbar() ? 'Zum Kürzen verbinde zuerst Spotify.' : l.fehlt ? 'Spotify kennt dieses Lied nicht, deshalb lässt es sich nicht kürzen.' : kurz.fehler ? 'Die Länge des Lieds ist nicht angekommen. Klick es noch einmal an.' : !l.dauer ? 'Einen Moment, die Länge fehlt noch.' : '';
+  if (warum) return `<div class="kurz ganz"><div class="wer">${warum}</div></div>`;
+  const bild = wellenbild(l), feld = (was, n) => `<input type="range" data-kurz="${was}" min="0" max="${l.dauer}" step="1000" aria-label="${n}">`;
+  return `<div class="kurz ganz"><div class="welle">${bild}<div class="um">${bild}</div><u class="a"></u><u class="e"></u>${feld('anfang', 'Anfang des Lieds')}${feld('ende', 'Ende des Lieds')}</div><div class="kurzzeile"><span class="zeit"></span><span class="wer">Kürzen: Zieh den Anfang oder das Ende. ${musikAn() ? 'Hören kannst du die Stelle nur, wenn keine Musik läuft.' : `Solange du festhältst, spielt Spotify${s.geraet ? ` auf „${esc(s.geraet.name)}“` : ''} die Stelle.`}</span>${l.anfang || l.ende ? `<button class="rand" data-ganzeslied="${l.id}">Wieder ganz</button>` : ''}</div></div>`;
 }
 function streifenZeigen() {
-  const e = $('.kurz'), l = kurzlied(); if (!e || !l) return;
-  const z = kurz.zieht, w = e.querySelector('.welle'), zeit = e.querySelector('.zeit'); w.classList.toggle('zieht', Boolean(z));
-  if (kurz.art === 'probe') {
-    const dauer = probe.duration || 30, jetzt = hoert === 'id=' + l.id ? probe.currentTime : 0;
-    w.style.setProperty('--von', '0%'); w.style.setProperty('--bis', jetzt / dauer * 100 + '%'); w.style.setProperty('--a', jetzt / dauer * 100 + '%'); zeit.textContent = `${minuten(jetzt * 1000)} / ${minuten(dauer * 1000)}`; return;
+  const h = $('.kurz.probe'), l = kurzlied(), w = $('.kurz.ganz .welle'), setzen = (e, werte) => { for (const [n, v] of Object.entries(werte)) e.style.setProperty(n, v * 100 + '%'); };
+  if (h) {
+    const dauer = probe.duration || 30, jetzt = probe.currentTime || 0;
+    setzen(h, { '--bis': jetzt / dauer, '--a': jetzt / dauer }); h.querySelector('.welle').classList.toggle('zieht', wischt !== null); h.querySelector('.zeit').textContent = `${minuten(jetzt * 1000)} / ${minuten(dauer * 1000)}`;
   }
-  if (!l.dauer) return;
-  const a = z?.was === 'anfang' ? z.stelle : l.anfang || 0, b = z?.was === 'ende' ? z.stelle : l.ende || l.dauer;
-  for (const [n, v] of [['--von', a], ['--a', a], ['--bis', b], ['--e', b]]) w.style.setProperty(n, v / l.dauer * 100 + '%');
-  zeit.textContent = `${minuten(a)} bis ${minuten(b)}`;
+  if (!w || !l?.dauer) return;
+  const z = kurz.zieht, a = z?.was === 'anfang' ? z.stelle : l.anfang || 0, b = z?.was === 'ende' ? z.stelle : l.ende || l.dauer;
+  setzen(w, { '--von': a / l.dauer, '--a': a / l.dauer, '--bis': b / l.dauer, '--e': b / l.dauer }); w.classList.toggle('zieht', Boolean(z));
+  $('.kurz.ganz .zeit').textContent = `${minuten(a)} bis ${minuten(b)}`;
   for (const [n, v] of [['anfang', a], ['ende', b]]) { const f = w.querySelector(`[data-kurz="${n}"]`); f.value = v; f.setAttribute('aria-valuetext', minuten(v)); }
 }
-async function laengeHolen() { // ohne Länge, etwa weil Spotify das Lied nicht kennt, bleibt die Hörprobe
-  const k = kurz; if (k?.art === 'ganz' && !kurzlied()?.dauer && !await tun('laenge', { id: k.id }) && kurz === k) { k.art = 'probe'; if (hoert) zeichnen(); else vorhoeren('id=' + k.id); }
+async function streifenAuf(id) {
+  const k = kurz = kurz?.id === id ? null : { id, zieht: null }; zeichnen();
+  if (k && kuerzbar() && !kurzlied()?.dauer && !kurzlied()?.fehlt && !await tun('laenge', { id }) && kurz === k) { k.fehler = true; zeichnen(); }
 }
-function streifenAuf(id) {
-  const frage = 'id=' + id;
-  if (kurz?.id === id || hoert === frage) { kurz = null; return hoert === frage ? probeAus() : zeichnen(); }
-  kurz = { id, art: 'probe', zieht: null };
-  if (kuerzbar() && !musikAn() && !kurzlied()?.fehlt) kurz.art = 'ganz';
-  laengeHolen(); vorhoeren(frage); zeichnen();
-}
+$('#playlist').addEventListener('click', (e) => {
+  const l = e.target.closest('.lied'); if (l && !e.target.closest('button,a,.kurz,.griff') && performance.now() - gezogen > 300) streifenAuf(Number(l.dataset.id));
+});
+const wischen = (e) => { const r = $('.kurz.probe .welle')?.getBoundingClientRect(); if (r && probe.duration) { probe.currentTime = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (probe.duration - 0.3); if (probe.paused && hoert) probe.play().catch(() => {}); } streifenZeigen(); };
 function kuerzen(id, anfang, ende) {
   const l = [...s.playlist, ...s.vorbei].find((x) => x.id === id); if (!l) return zeichnen();
   l.anfang = anfang && anfang >= 1000 ? Math.round(anfang) : null; l.ende = ende && ende <= l.dauer - 1000 ? Math.round(ende) : null;
@@ -457,27 +455,30 @@ async function ton(will) {
   tonGeht = false;
 }
 function streifenZug(e) {
-  const l = kurzlied(), z = kurz.zieht, r = $('.kurz .welle')?.getBoundingClientRect(); if (!l || !r) return;
+  const l = kurzlied(), z = kurz.zieht, r = $('.kurz.ganz .welle')?.getBoundingClientRect(); if (!l || !r) return;
   const teil = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
-  if (z.was === 'probe') { if (probe.duration) probe.currentTime = teil * (probe.duration - 0.3); return streifenZeigen(); }
   const alt = z.stelle; z.stelle = Math.round(z.was === 'anfang' ? Math.min(teil * l.dauer, (l.ende || l.dauer) - KUERZESTES) : Math.max(teil * l.dauer, (l.anfang || 0) + KUERZESTES));
   streifenZeigen(); if (z.stumm || Math.abs(z.stelle - (alt ?? -1e9)) < 300) return;
   const ab = z.was === 'ende' ? Math.max(0, z.stelle - 4000) : z.stelle; ton({ id: l.id, stelle: ab, ...(z.was === 'ende' && { bis: z.stelle - ab }) });
 }
 $('#playlist').addEventListener('pointerdown', (e) => {
-  const w = e.target.closest('.kurz .welle'), l = kurzlied(); if (!w || !l || e.button || kurz.zieht || (kurz.art === 'ganz' && !l.dauer)) return;
+  const w = e.target.closest('.kurz .welle'), l = kurzlied(); if (!w || e.button || wischt !== null || kurz?.zieht) return;
+  if (w.closest('.probe')) { e.preventDefault(); document.activeElement?.blur(); wischt = e.pointerId; return wischen(e); }
+  if (!l?.dauer) return;
   e.preventDefault(); document.activeElement?.blur();
   const r = w.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, beiA = Math.abs(x - (l.anfang || 0) / l.dauer), beiE = Math.abs(x - (l.ende || l.dauer) / l.dauer);
-  kurz.zieht = { was: kurz.art === 'probe' ? 'probe' : beiE < beiA && beiE * r.width < 30 ? 'ende' : 'anfang', zeiger: e.pointerId, stumm: musikAn() };
-  if (kurz.art === 'ganz' && hoert) { hoert = ''; probe.pause(); probe.removeAttribute('src'); ohrwahlZeichnen(); }
+  kurz.zieht = { was: beiE < beiA && beiE * r.width < 30 ? 'ende' : 'anfang', zeiger: e.pointerId, stumm: musikAn() };
+  if (hoert && !kurz.zieht.stumm) probe.pause(); // sonst hörte man beides durcheinander, danach geht die Hörprobe weiter
   streifenZug(e);
 });
-addEventListener('pointermove', (e) => { if (kurz?.zieht?.zeiger === e.pointerId) streifenZug(e); });
+addEventListener('pointermove', (e) => { if (wischt === e.pointerId) wischen(e); else if (kurz?.zieht?.zeiger === e.pointerId) streifenZug(e); });
 for (const was of ['pointerup', 'pointercancel']) addEventListener(was, (e) => {
+  if (wischt === e.pointerId) { wischt = null; return probe.ended ? probeAus() : zeichnen(); }
   if (kurz?.zieht?.zeiger !== e.pointerId) return;
   const z = kurz.zieht, l = kurzlied(); kurz.zieht = null;
-  if (z.was !== 'probe' && !z.stumm) ton({ aus: true });
-  if (was === 'pointercancel' || z.was === 'probe' || !l) return zeichnen();
+  if (!z.stumm) ton({ aus: true });
+  if (hoert && probe.paused) probe.play().catch(() => {});
+  if (was === 'pointercancel' || !l) return zeichnen();
   kuerzen(l.id, z.was === 'anfang' ? z.stelle : l.anfang, z.was === 'ende' ? z.stelle : l.ende);
 });
 $('#playlist').addEventListener('change', (e) => { // mit der Tastatur
@@ -514,10 +515,9 @@ document.addEventListener('click', async (e) => {
   const k = e.target.closest('button,a'); if (!k) return;
   const d = k.dataset;
   if (d.frage && !bestaetigt(k, d.frage)) return;
-  if (menue && (d.position || d.raus)) return menueWahl(d);
-  if (d.ohr) return k.closest('#playlist') ? streifenAuf(Number(d.ohr.slice(3))) : vorhoeren(d.ohr);
-  if (k.id === 'ohraus') { kurz = null; return probeAus(); }
-  if (d.kurzart) { kurz.art = d.kurzart; laengeHolen(); if (d.kurzart === 'probe' && !hoert) vorhoeren('id=' + kurz.id); return zeichnen(); }
+  if (menue && (d.position || d.raus || d.kurzauf)) return menueWahl(d);
+  if (d.ohr) return vorhoeren(d.ohr);
+  if (k.id === 'ohraus') return probeAus();
   if (d.ganzeslied) return kuerzen(Number(d.ganzeslied), null, null);
   if (k.id === 'ohrwahl') return ausgangWaehlen();
   if (k.id === 'mehr' || k.id === 'einrichten') return pultZeigen($('#pult').hidden);
