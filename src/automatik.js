@@ -5,7 +5,7 @@ import { schluessel } from './musik.js';
 
 const ANLAUF = Number(process.env.AUTOMATIK_ANLAUF ?? 8000); // so lange meldet Spotify nach einem Start noch das alte Lied
 
-// Zwei Veranstaltungen teilen sich ein Spotify-Konto. Es steuert immer die, die zuletzt ein Lied gestartet hat (dran, uebernehmen).
+// Zwei Veranstaltungen können dasselbe Spotify-Konto benutzen. Dann steuert es immer die, die zuletzt ein Lied gestartet hat (dran, uebernehmen).
 export function automatik({ ablage, dran, uebernehmen, an, automatisch, geraet, kandidaten, zuletzt, laeuftJetzt, alsLaufend, alsFertig, zurueckstellen }) {
   let wache = null, beschaeftigt = false, haende = 0, griffe = 0;
   const neu = (id) => ({ id, seit: Date.now(), vor: null, pausiert: false, halt: false, stelle: 0 }); // halt: von Hand angehalten, stelle: dort geht es weiter

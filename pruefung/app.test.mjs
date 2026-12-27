@@ -122,7 +122,7 @@ test('Spotify: verbinden und Rangliste schreiben', async () => {
   assert.equal((await a('/api/spotify/verbinden')).status, 401);
   const zu = new URL((await admin('/api/spotify/verbinden')).ort);
   assert.equal(zu.searchParams.get('redirect_uri'), app + '/api/spotify/zurueck');
-  assert.equal((await admin('/api/spotify/zurueck?code=c&state=' + zu.searchParams.get('state'))).ort, '/dj');
+  assert.equal((await admin('/api/spotify/zurueck?code=c&state=' + zu.searchParams.get('state'))).ort, app + '/dj');
   const r = await admin('/api/admin/spotify', {});
   assert.equal(r.j.anzahl, 1);
   assert.equal(spotifyRufe.at(-1)[1], '/playlists/liste/items'); assert.match(spotifyRufe.at(-1)[2], /spotify:track/);

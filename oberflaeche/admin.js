@@ -5,7 +5,7 @@ async function geraeteSuchen() {
   try { geraete = (await api('spotify/geraete')).geraete; } catch (e) { melden(e.message); }
   zeichnen();
 }
-function melden(t) { const m = $('#meldung'); m.textContent = t; m.hidden = false; clearTimeout(uhr); uhr = setTimeout(() => { m.hidden = true; }, 4500); }
+function melden(t, dauer = 4500) { const m = $('#meldung'); m.textContent = t; m.hidden = false; clearTimeout(uhr); uhr = setTimeout(() => { m.hidden = true; }, dauer); }
 async function tun(was, daten) { try { const j = await api('admin/' + was, daten); await laden(); return j; } catch (e) { melden(e.message); laden(); } }
 
 async function laden() {
@@ -60,9 +60,10 @@ function zeichnen() {
   const wahl = [...geraete]; if (s.geraet && !wahl.some((g) => g.name === s.geraet.name)) wahl.push({ ...s.geraet, fehlt: true });
   const weiter = `<label class="schalter"><input type="checkbox" id="automatik" ${s.automatik ? 'checked' : ''}> Automatisch weiter: erst die Playlist, dann die Wünsche nach Stimmen</label>`;
   setze('#spielort', !mitSpotify ? '<p class="wer">Deezer spielt ganze Lieder nur in seinem eigenen Fenster. Vor und Zurück wechseln dort das Lied, Pause drückst du im Deezer-Fenster. Alles von hier aus steuern und automatisch weiter geht nur mit Spotify.</p>' : !k.eingerichtet ? '<p>In der Deploy-Automatik fehlen noch SPOTIFY_CLIENT_ID und SPOTIFY_CLIENT_SECRET.</p>'
-    : !k.verbunden ? (!k.darfVerbinden ? '<p>Spotify ist noch nicht verbunden. Das macht der Admin.</p>' : k.https ? `<a class="knopf" href="${WURZEL}/api/spotify/verbinden">Mit Spotify verbinden</a>` : '<p>Verbinden geht nur über die https-Adresse, also auf dem Produktivserver.</p>')
+    : !k.verbunden ? (k.https ? `<a class="knopf" href="${WURZEL}/api/spotify/verbinden">Mit Spotify verbinden</a>` : '<p>Verbinden geht nur über die https-Adresse, also auf dem Produktivserver.</p>')
     : `<label for="geraet"><b>Gerät</b></label><div class="reihe"><select id="geraet"><option value="">Das gerade aktive</option>${wahl.map((g) => `<option value="${esc(g.name)}" ${s.geraet?.name === g.name ? 'selected' : ''}>${esc(g.name)}${g.fehlt ? ' (nicht erreichbar)' : ''}</option>`).join('')}</select><button class="rand" id="geraetesuchen">Geräte suchen</button></div>${geraete.length ? '' : '<p class="wer">Kein Gerät gefunden. Öffne Spotify dort, wo die Musik laufen soll, und such noch einmal.</p>'}${weiter}`);
-  setze('#spotify', k.verbunden ? `<div class="reihe"><button class="rand" id="abgleich">Rangliste als Spotify-Playlist speichern</button>${k.link ? `<a class="knopf rand" href="${esc(k.link)}" target="_blank" rel="noopener">Playlist öffnen</a>` : ''}</div>` : '');
+  setze('#spotify', k.verbunden ? `<div class="reihe"><button class="rand" id="abgleich">Rangliste als Spotify-Playlist speichern</button>${k.link ? `<a class="knopf rand" href="${esc(k.link)}" target="_blank" rel="noopener">Playlist öffnen</a>` : ''}<a class="knopf rand" href="${WURZEL}/api/spotify/verbinden">Anderes Spotify-Konto verbinden</a></div>` : '');
+  setze('#ersteszeichen', k.fragen && k.eingerichtet && k.https && !k.verbunden ? `<div class="willkommen"><h2>Verbinde dein Spotify-Konto</h2><p>Die Musik läuft dann über dein eigenes Konto. Du brauchst Spotify Premium.</p><div class="reihe"><a class="knopf" href="${WURZEL}/api/spotify/verbinden">Mit Spotify verbinden</a><button class="rand" id="ohnespotify">Ohne Spotify weiter</button></div></div>` : '');
   const wo = { deezer: 'Deezer', spotify: 'Spotify', text: 'Text' };
   setze('#playlists', s.playlists.map((p) => `<div class="zeile"><div class="inhalt"><div class="titel">${esc(p.name)}</div><div class="wer">${wo[p.dienst]}, ${p.anzahl} ${p.anzahl === 1 ? 'Lied' : 'Lieder'}</div></div><button class="zu" data-playlistweg="${p.id}" data-frage="Weg?" aria-label="${esc(p.name)} entfernen">×</button></div>`).join('') || '<p>Noch keine Playlist geladen.</p>');
   if (mitSpotify && k.verbunden && !gesucht) geraeteSuchen();
@@ -168,6 +169,7 @@ document.addEventListener('click', async (e) => {
   if (d.vorn) return tun('song', { id: Number(d.vorn), aktion: 'einreihen', vor: s.playlist[0]?.id ?? null });
   if (d.song) return tun('song', { id: Number(d.song), aktion: d.aktion });
   if (d.foto) return tun('foto', { id: d.foto, aktion: d.aktion });
+  if (k.id === 'ohnespotify') return tun('ohnespotify', {});
   if (k.id === 'abgleich') { k.disabled = true; const j = await tun('spotify', {}); k.disabled = false; if (j) melden(`${j.anzahl} Lieder sind in der Spotify-Playlist.${j.fehlt.length ? ` Nicht gefunden: ${j.fehlt.join(', ')}` : ''}`); }
   if (k.id === 'kopieren') navigator.clipboard.writeText(s.songs.map((l) => `${l.interpret} - ${l.titel}`).join('\n')).then(() => melden('Die Liste ist kopiert.'), () => melden('Kopieren geht nur über https.'));
   if (k.id === 'leeren' && bestaetigt(k, 'Wirklich alles löschen?')) { if (await tun('leeren', {})) melden('Alles ist leer.'); }
@@ -186,4 +188,6 @@ $('#vergessen').addEventListener('click', async (e) => {
   try { await api('admin/vergessen', { mail: m.value }); melden('Stimmt die Adresse, kommt gleich ein neues Passwort per Mail. Schau auch im Spam-Ordner nach.'); } catch (f) { melden(f.message); }
   e.target.disabled = false;
 });
+const nach = { abgelehnt: 'Spotify wurde nicht verbunden.', fehler: 'Die Verbindung mit Spotify hat nicht geklappt. Bitte noch einmal versuchen.', freischalten: 'Dieses Spotify-Konto ist für die Party-App noch nicht freigeschaltet. Bitte dem Admin die E-Mail-Adresse deines Spotify-Kontos nennen.' }[new URLSearchParams(location.search).get('spotify')];
+if (nach) { melden(nach, 15000); history.replaceState(null, '', location.pathname); }
 laden(); setInterval(() => { if (!document.hidden && !$('#seite').hidden) laden(); }, 5000);

@@ -54,3 +54,4 @@ section{display:flex;flex-direction:column;gap:14px;align-content:start}
 summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer;text-decoration:underline}
 
 #fest{margin:0;font-weight:800;overflow-wrap:anywhere}
+.willkommen{display:flex;flex-direction:column;gap:12px;padding:20px;margin-bottom:20px;border-radius:20px;background:#ffe3a0}.willkommen p{margin:0}

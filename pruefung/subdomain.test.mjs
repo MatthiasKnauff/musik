@@ -94,9 +94,12 @@ test('Spotify verbinden läuft über die Hauptadresse und führt zurück', async
   const zu = new URL((await ruf(ROSE, '/api/spotify/verbinden')).ort);
   assert.equal(zu.searchParams.get('redirect_uri'), 'https://silvester.beispiel.de/api/spotify/zurueck');
   const angemeldet = keks; keks = ''; // auf der Hauptadresse nicht angemeldet
-  assert.equal((await ruf(HAUPT, '/api/spotify/zurueck?code=c&state=falsch')).status, 502);
-  assert.equal((await ruf(HAUPT, '/api/spotify/zurueck?error=access_denied')).ort, 'https://rose.beispiel.de/dj');
-  keks = angemeldet;
+  assert.equal((await ruf(HAUPT, '/api/spotify/zurueck?code=c&state=falsch')).status, 400);
+  const weg = '/api/spotify/zurueck?error=access_denied&state=' + zu.searchParams.get('state');
+  assert.equal((await ruf(HAUPT, weg)).ort, 'https://rose.beispiel.de' + weg);
+  assert.equal((await ruf(ROSE, weg)).status, 403);
+  keks = angemeldet.replace(/spotify=\w+/, 'spotify=andere'); assert.equal((await ruf(ROSE, weg)).status, 403); // ein zugeschickter Link verbindet nichts
+  keks = angemeldet; assert.equal((await ruf(ROSE, weg)).ort, 'https://rose.beispiel.de/dj?spotify=abgelehnt');
 });
 test('Löschen nimmt nur den eigenen Eintrag mit', async () => {
   await tu('beenden', { kennung: 'rose', an: true });

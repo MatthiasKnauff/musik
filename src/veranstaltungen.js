@@ -22,7 +22,6 @@ export function veranstaltungen(daten, belegt) {
   const ablage = {
     get db() { return jetzt().db; }, get ordner() { return jetzt().ordner; }, get kennung() { return jetzt().kennung; }, get wurzel() { return jetzt().wurzel; },
     lesen: (...a) => jetzt().lesen(...a), merken: (...a) => jetzt().merken(...a),
-    konto: haupt, // das Spotify-Konto gilt für alle Veranstaltungen
   };
 
   return {

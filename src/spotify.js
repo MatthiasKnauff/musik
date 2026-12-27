@@ -1,5 +1,5 @@
 // Spotify: Lieder auf einem Gerät des verbundenen Kontos abspielen und die Rangliste als private Playlist speichern.
-// Gäste brauchen kein Konto.
+// Jede Veranstaltung verbindet ihr eigenes Konto. Gäste brauchen keins.
 import { randomBytes } from 'node:crypto';
 import { schluessel as schluesselVon } from './musik.js';
 const KONTO = process.env.SPOTIFY_KONTO || 'https://accounts.spotify.com';
@@ -9,12 +9,15 @@ const GEHEIM = process.env.SPOTIFY_CLIENT_SECRET || '';
 export const eingerichtet = Boolean(ID && GEHEIM);
 const RECHTE = 'playlist-modify-private user-read-playback-state user-modify-playback-state';
 const LISTEN = 'playlist-read-private playlist-read-collaborative';
-let zustand = '', zugang = null;
+const anfragen = new Map(), zugaenge = new Map(); // offene Anmeldungen nach geheimer Kennung, Zugänge nach Veranstaltung
 
-export function anmeldeadresse(rueckweg) {
-  zustand = randomBytes(16).toString('hex');
-  return `${KONTO}/authorize?` + new URLSearchParams({ client_id: ID, response_type: 'code', redirect_uri: rueckweg, scope: `${RECHTE} ${LISTEN}`, state: zustand });
+export function anmelden(kennung, ort, rueckweg) { // ort: Adresse der Veranstaltung, dorthin geht es nach Spotify zurück
+  for (const [z, a] of anfragen) if (a.bis < Date.now()) anfragen.delete(z);
+  const zustand = randomBytes(16).toString('hex');
+  anfragen.set(zustand, { kennung, ort, rueckweg, bis: Date.now() + 600000 });
+  return { zustand, adresse: `${KONTO}/authorize?` + new URLSearchParams({ client_id: ID, response_type: 'code', redirect_uri: rueckweg, scope: `${RECHTE} ${LISTEN}`, state: zustand, show_dialog: 'true' }) }; // immer nachfragen, sonst nimmt Spotify auf einem fremden Laptop still das falsche Konto
 }
+export const anfrage = (zustand) => { const a = anfragen.get(zustand); return a && a.bis > Date.now() ? a : null; };
 
 async function schluessel(felder) {
   const r = await fetch(`${KONTO}/api/token`, {
@@ -25,32 +28,43 @@ async function schluessel(felder) {
   return r.json();
 }
 
-export async function angemeldet(ablage, code, state, rueckweg) {
-  if (!zustand || state !== zustand) throw new Error('Die Anmeldung passt nicht zu dieser Sitzung. Bitte neu verbinden.');
-  zustand = '';
+// Die Nummer des Kontos zeigt, ob zwei Veranstaltungen dasselbe benutzen. 403: Das Konto steht nicht in der Liste der App bei Spotify.
+async function nummer(wort) {
+  const r = await fetch(`${API}/me`, { signal: AbortSignal.timeout(10000), headers: { authorization: `Bearer ${wort}` } });
+  if (!r.ok) throw Object.assign(new Error(`Spotify antwortet mit Fehler ${r.status}.`), { status: r.status });
+  return (await r.json()).id || '';
+}
+export const kontonummer = (ablage) => ablage.lesen('spotify', {}).konto || '';
+
+export async function angemeldet(ablage, zustand, code) {
+  const { rueckweg } = anfragen.get(zustand); anfragen.delete(zustand);
   const j = await schluessel({ grant_type: 'authorization_code', code, redirect_uri: rueckweg });
-  zugang = null;
-  ablage.konto.merken('spotify', { ...ablage.konto.lesen('spotify', {}), refresh: j.refresh_token, rechte: j.scope || '' });
+  const konto = await nummer(j.access_token).catch((e) => { if (e.status === 403) throw e; return ''; }), bisher = ablage.lesen('spotify', {});
+  if (konto !== bisher.konto) { delete bisher.playlist; delete bisher.link; } // die Wunschliste liegt im alten Konto
+  ablage.merken('spotify', { ...bisher, konto, refresh: j.refresh_token, rechte: j.scope || '' });
 }
 
 // Wer sich vor dem Abspielen-Knopf verbunden hat, dem fehlen Rechte: dann einmal neu verbinden.
-const darf = (ablage, rechte) => { const k = ablage.konto.lesen('spotify', {}); return Boolean(k.refresh) && rechte.split(' ').every((r) => (k.rechte || '').split(' ').includes(r)); };
+const darf = (ablage, rechte) => { const k = ablage.lesen('spotify', {}); return Boolean(k.refresh) && rechte.split(' ').every((r) => (k.rechte || '').split(' ').includes(r)); };
 export const verbunden = (ablage) => darf(ablage, RECHTE);
 export const darfListen = (ablage) => darf(ablage, LISTEN);
 
 export async function ruf(ablage, weg, methode = 'GET', daten) {
   if (!verbunden(ablage)) throw new Error('Bitte zuerst mit Spotify verbinden.');
-  if (!zugang || zugang.bis < Date.now()) {
-    const konto = ablage.konto.lesen('spotify', {});
+  const konto = ablage.lesen('spotify', {});
+  let zugang = zugaenge.get(ablage.kennung);
+  if (zugang?.refresh !== konto.refresh || zugang.bis < Date.now()) {
     const j = await schluessel({ grant_type: 'refresh_token', refresh_token: konto.refresh });
-    if (j.refresh_token) ablage.konto.merken('spotify', { ...konto, refresh: j.refresh_token });
-    zugang = { wort: j.access_token, bis: Date.now() + ((j.expires_in || 3600) - 60) * 1000 };
+    const nr = konto.konto || await nummer(j.access_token).catch(() => ''), refresh = j.refresh_token || konto.refresh; // Verbindungen von früher haben noch keine Nummer
+    ablage.merken('spotify', { ...ablage.lesen('spotify', {}), refresh, ...(nr && { konto: nr }) });
+    zugang = { refresh, wort: j.access_token, bis: Date.now() + ((j.expires_in || 3600) - 60) * 1000 };
+    zugaenge.set(ablage.kennung, zugang);
   }
   const r = await fetch(API + weg, {
     method: methode, signal: AbortSignal.timeout(10000), body: daten && JSON.stringify(daten),
     headers: { authorization: `Bearer ${zugang.wort}`, 'content-type': 'application/json' },
   });
-  if (r.status === 401) zugang = null;
+  if (r.status === 401) zugaenge.delete(ablage.kennung);
   if (!r.ok) throw Object.assign(new Error(`Spotify antwortet mit Fehler ${r.status}.`), { status: r.status });
   const text = await r.text(); // der Abspielbefehl antwortet leer oder ohne JSON
   try { return JSON.parse(text); } catch { return {}; }

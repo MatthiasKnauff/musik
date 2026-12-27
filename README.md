@@ -21,7 +21,7 @@ Umgebungsvariablen (die Compose-Vorlage reicht sie weiter):
 | `MAIL_SERVER`, `MAIL_PORT`, `MAIL_BENUTZER`, `MAIL_KENNWORT`, `MAIL_ABSENDER` | freiwillig, für „Passwort vergessen“: Mailserver (SMTP). Port leer: 587 mit STARTTLS, 465 geht auch. Absender leer: der Benutzer |
 | `ADRESSE` | Adresse im QR-Code. Produktiv: `https://silvester.knauff.info`. Leer: die Adresse, unter der die Seite gerade geöffnet ist, für Subdomains die der Admin-Seite |
 | `PROXY_URL`, `PROXY_EMAIL`, `PROXY_KENNWORT` | freiwillig, für eigene Subdomains: Nginx Proxy Manager. `PROXY_URL` ist die Adresse seiner Verwaltung, lokal reicht, etwa `http://192.168.1.20:81`. Am besten ein eigenes Konto mit Sicht auf alle Einträge und Rechten nur für Proxy-Hosts und Zertifikate, dazu Lesen von Weiterleitungen und 404-Hosts |
-| `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | freiwillig, zum Abspielen mit Spotify. Rückweg im Spotify-Dashboard: `<ADRESSE>/api/spotify/zurueck` |
+| `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | freiwillig, zum Abspielen mit Spotify. Jede Veranstaltung verbindet auf ihrer DJ-Seite ihr eigenes Konto (Premium nötig). Außer dem Besitzer der App gehen höchstens fünf Konten, jedes muss vorher im Spotify-Dashboard unter „User Management“ stehen. Rückweg, für alle Veranstaltungen derselbe, im Spotify-Dashboard: `<ADRESSE>/api/spotify/zurueck` |
 
 ## Veranstaltungen
 

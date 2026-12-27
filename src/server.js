@@ -210,7 +210,7 @@ function adminStand(req) {
     laeuft: mitStatus('laeuft')[0] || null, pausiert: spieler().pausiert(), gespielt: mitStatus('gespielt'),
     playlists: db.prepare('SELECT p.id, p.dienst, p.name, COUNT(t.id) AS anzahl FROM playlist p JOIN playlisttitel t ON t.playlist = p.id GROUP BY p.id ORDER BY p.zeit').all(), deezerprofil: Boolean(lesen('deezerprofil', '')),
     fotoliste: db.prepare('SELECT id, name, text, sichtbar, zeit FROM foto ORDER BY zeit DESC').all(),
-    spotify: { eingerichtet: spotify.eingerichtet, verbunden: spotify.verbunden(ablage), darfVerbinden: istAdmin(req), darfListen: spotify.darfListen(ablage), https: eigeneAdresse(req).startsWith('https://'), link: lesen('spotify', {}).link || null },
+    spotify: { eingerichtet: spotify.eingerichtet, verbunden: spotify.verbunden(ablage), darfListen: spotify.darfListen(ablage), https: eigeneAdresse(req).startsWith('https://'), fragen: ablage.kennung !== ERSTE && !lesen('spotifygefragt', false), link: lesen('spotify', {}).link || null },
   };
 }
 
@@ -260,8 +260,10 @@ const ADMIN = {
 // Als Nächstes: die Playlist von oben. Ist sie leer, die Wünsche nach Stimmen.
 const kandidaten = () => [...playlist(), ...db.prepare(RANG).all('')].filter((s) => s.spotify !== '');
 const zurueckstellen = (id) => { ADMIN.song({ id, aktion: 'zurueck' }); einreihen(id, playlist().find((s) => s.id !== id)?.id); }; // ganz nach vorn, damit „Vor“ wieder dort landet
-const uebernehmen = (kennung) => { const vorher = haupt.lesen('spielt', ERSTE); haupt.merken('spielt', kennung); return vorher; };
-const dran = () => haupt.lesen('spielt', ERSTE) === ablage.kennung;
+// Benutzen zwei Veranstaltungen dasselbe Spotify-Konto, steuert es die, die zuletzt ein Lied gestartet hat. Mit eigenen Konten stören sie sich nicht.
+const spielt = () => { const nr = spotify.kontonummer(ablage); return nr ? 'spielt:' + nr : 'spielt'; };
+const uebernehmen = (kennung) => { const wo = spielt(), vorher = haupt.lesen(wo, null); haupt.merken(wo, kennung); return vorher; };
+const dran = () => [null, ablage.kennung].includes(haupt.lesen(spielt(), null));
 const neuerSpieler = () => automatik({
   ablage, dran, uebernehmen: () => { const vorher = uebernehmen(ablage.kennung); return () => uebernehmen(vorher); }, kandidaten, geraet: () => einstellungen().geraet,
   an: () => { const p = einstellungen(); return dran() && p.dienst === 'spotify' && spotify.verbunden(ablage); }, automatisch: () => einstellungen().automatik,
@@ -320,7 +322,7 @@ const VERANSTALTUNG = {
   beenden(d, v) { // schließt Wünsche und Fotos, alles bleibt gespeichert
     feste.in(v.kennung, () => ADMIN.einstellung({ wuensche: d.an !== true, fotos: d.an !== true }));
     feste.aendern(v.kennung, { beendet: d.an === true });
-    if (d.an === true && haupt.lesen('spielt', ERSTE) === v.kennung) haupt.merken('spielt', ''); // Spotify nicht weiter steuern
+    if (d.an === true) feste.in(v.kennung, () => { if (dran()) uebernehmen(''); }); // Spotify nicht weiter steuern
   },
   async loeschen(d, v) {
     if (v.kennung === ERSTE) throw new Fehler(409, 'Die erste Veranstaltung lässt sich nicht löschen.');
@@ -353,7 +355,6 @@ async function deezerSteuern(aktion, id) {
 }
 
 // ---------------------------------------------------------------- Wege
-let nachAnmeldung = '/dj'; // wohin es nach der Anmeldung bei Spotify geht
 const suchzaehler = new Map();
 setInterval(() => suchzaehler.clear(), 60000).unref();
 
@@ -425,24 +426,28 @@ async function bearbeiten(req, res, url, weg) {
     }
     if (weg === '/api/admin/konto') {
       if (!istDj(req)) throw new Fehler(401, 'Bitte anmelden.');
-      if (url.searchParams.get('dienst') === 'spotify' && !istAdmin(req)) throw new Fehler(403, 'Diese Playlists sieht nur, wem das Spotify-Konto gehört. Ein Link zur Playlist geht aber.');
       try { return antwort(res, { playlists: await playlists.ausKonto(ablage, url.searchParams.get('dienst')) }); } catch (e) { throw new Fehler(502, e.message); }
     }
-    if (weg === '/api/spotify/zurueck') { // Der Rückweg führt immer über die Hauptadresse, dort muss niemand angemeldet sein. Es zählt die geheime Kennung aus der Anfrage.
-      if (url.searchParams.get('code')) {
-        try { await spotify.angemeldet(ablage, url.searchParams.get('code'), url.searchParams.get('state'), grundadresse(req) + '/api/spotify/zurueck'); } catch (e) { throw new Fehler(502, e.message); }
-      }
-      res.writeHead(302, { location: nachAnmeldung }); return res.end();
+    if (weg === '/api/spotify/zurueck') { // Bei Spotify ist nur die Hauptadresse eingetragen. Von dort geht es zur Veranstaltung, die gefragt hat.
+      const code = url.searchParams.get('code'), zustand = url.searchParams.get('state') || '', a = spotify.anfrage(zustand);
+      if (!a) throw new Fehler(400, 'Diese Anmeldung bei Spotify ist abgelaufen. Bitte auf der DJ-Seite neu verbinden.');
+      const nach = (ort) => { res.writeHead(302, { location: a.ort + ort }); res.end(); };
+      if (a.kennung !== ablage.kennung) return nach('/api/spotify/zurueck' + url.search);
+      if (!istDj(req) || !gleich(kekse(req).spotify || '', zustand)) throw new Fehler(403, 'Bitte im selben Browser auf der DJ-Seite neu verbinden.'); // sonst verbände ein zugeschickter Link ein fremdes Konto
+      if (!code) return nach('/dj?spotify=abgelehnt');
+      try { await spotify.angemeldet(ablage, zustand, code); } catch (e) { console.warn('Spotify-Anmeldung:', e.message); return nach('/dj?spotify=' + (e.status === 403 ? 'freischalten' : 'fehler')); }
+      merken('spotifygefragt', true); ADMIN.einstellung({ dienst: 'spotify', geraet: null });
+      return nach('/dj');
     }
     if (weg.startsWith('/api/spotify/')) {
       if (!istDj(req)) throw new Fehler(401, 'Bitte anmelden.');
-      const rueckweg = grundadresse(req) + '/api/spotify/zurueck';
       if (weg === '/api/spotify/geraete') {
         try { return antwort(res, { geraete: await spotify.geraete(ablage) }); } catch (e) { throw new Fehler(502, e.message); }
       }
       if (weg === '/api/spotify/verbinden' && spotify.eingerichtet) {
-        if (!istAdmin(req)) throw new Fehler(403, 'Das Spotify-Konto gilt für alle Veranstaltungen und wird vom Admin verbunden.');
-        nachAnmeldung = (eigenerHost() ? 'https://' + eigenerHost() : ablage.wurzel) + '/dj'; res.writeHead(302, { location: spotify.anmeldeadresse(rueckweg) }); return res.end(); }
+        const { zustand, adresse } = spotify.anmelden(ablage.kennung, eigeneAdresse(req), grundadresse(req) + '/api/spotify/zurueck');
+        res.writeHead(302, { location: adresse, 'set-cookie': `spotify=${zustand}; Path=/; Max-Age=600; HttpOnly; SameSite=Lax${sicher(req) ? '; Secure' : ''}` }); return res.end();
+      }
     }
     throw new Fehler(404, 'Diese Seite gibt es nicht.');
   }
@@ -495,6 +500,7 @@ async function bearbeiten(req, res, url, weg) {
     if (was === 'spotify') {
       try { return antwort(res, await spotify.abgleichen(ablage, feste.eintrag(ablage.kennung).name)); } catch (e) { throw new Fehler(502, e.message); }
     }
+    if (was === 'ohnespotify') { merken('spotifygefragt', true); return antwort(res, { ok: true }); }
     if (was === 'playlist') {
       let neu;
       try { neu = await playlists.laden(ablage, d); } catch (e) { throw new Fehler(502, e.message); }

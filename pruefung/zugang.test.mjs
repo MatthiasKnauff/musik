@@ -56,7 +56,6 @@ test('Der Zugang gilt nur für die eigene DJ-Seite', async () => {
   assert.equal((await dj('/rose/api/admin/einstellung', { takt: 60 })).status, 200);
   assert.equal(await stand(dj, '/tulpe'), 401); assert.equal(await stand(dj, ''), 401);
   assert.equal((await dj('/api/veranstaltungen')).status, 401); assert.equal((await dj('/api/veranstaltungen/loeschen', { kennung: 'rose' })).status, 401);
-  assert.equal((await dj('/rose/api/admin/konto?dienst=spotify')).status, 403);
   assert.equal(await rein(dj, A, 'rosenrot1', '/tulpe'), 401); assert.equal(await rein(dj, A, 'rosenrot1', ''), 401);
   assert.equal(await rein(handy(), '', 'geheim'), 200); // das Admin-Kennwort öffnet jede DJ-Seite
 });
@@ -66,10 +65,10 @@ test('Passwort vergessen: neues kommt per Mail, das alte gilt bis zur ersten Anm
   assert.equal((await handy()('/rose/api/admin/vergessen', { mail: A })).status, 200);
   await warten(1); // an die fremde Adresse ging nichts
   const t = klartext(mails[0]); assert.match(mails[0], /^To: <?anna@beispiel\.de>?/m); assert.match(t, /https:\/\/silvester\.beispiel\.de\/rose\/dj/);
-  const [passwort] = /[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}/.exec(t);
+  const [passwort] = /^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}\r?$/m.exec(t);
   assert.equal(await rein(handy(), A, 'rosenrot1'), 200); assert.equal(await stand(dj), 200);
   assert.equal(await rein(handy(), 'tom@beispiel.de', passwort), 401);
-  const frisch = handy(); assert.equal(await rein(frisch, A, passwort), 200); assert.equal(await stand(frisch), 200);
+  const frisch = handy(); assert.equal(await rein(frisch, A, passwort.trim()), 200); assert.equal(await stand(frisch), 200);
   assert.equal(await rein(handy(), A, 'rosenrot1'), 401); assert.equal(await stand(dj), 401); // alte Anmeldungen sind beendet
   for (let i = 0; i < 4; i++) assert.equal((await dj('/rose/api/admin/vergessen', { mail: A })).status, 200);
   await warten(3); await new Promise((r) => setTimeout(r, 150)); assert.equal(mails.length, 3); // höchstens drei in der Stunde

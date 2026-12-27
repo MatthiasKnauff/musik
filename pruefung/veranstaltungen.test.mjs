@@ -7,15 +7,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { oeffnen } from '../src/db.js';
 
-let spielt = {}; const gestartet = [];
+const spielt = {}, gestartet = []; // je Spotify-Konto, das Konto steht im Zugang
 const spotify = createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'); let k = ''; for await (const t of req) k += t;
   const j = (o) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
-  if (u.pathname === '/api/token') return j({ access_token: 'z', refresh_token: 'r', expires_in: 3600, scope: 'playlist-modify-private user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative' });
+  const wer = (req.headers.authorization || '').slice(7);
+  if (u.pathname === '/me') { if (wer === 'fremd') { res.writeHead(403); return res.end(); } return j({ id: wer }); }
+  if (u.pathname === '/api/token') { const f = new URLSearchParams(k), konto = f.get('code') || f.get('refresh_token'); return j({ access_token: konto, refresh_token: konto, expires_in: 3600, scope: 'playlist-modify-private user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative' }); }
   if (u.pathname === '/me/player/devices') return j({ devices: [{ id: 'l', name: 'Laptop', is_active: true }] });
-  if (u.pathname === '/me/player/play') { const uri = JSON.parse(k).uris[0]; gestartet.push(uri); spielt = { is_playing: true, progress_ms: 1000, item: { uri, name: uri, artists: [], duration_ms: 200000 } }; return j({}); }
-  if (u.pathname === '/me/player') return j(spielt);
-  if (u.pathname === '/search' && !u.searchParams.has('term')) { const [name, wer] = u.searchParams.get('q').split(' '); return j({ tracks: { items: [{ uri: 'spotify:track:' + name, name, artists: [{ name: wer }] }] } }); }
+  if (u.pathname === '/me/player/play') { const uri = JSON.parse(k).uris[0]; gestartet.push(wer + ' ' + uri.slice(14)); spielt[wer] = { is_playing: true, progress_ms: 1000, item: { uri, name: uri, artists: [], duration_ms: 200000 } }; return j({}); }
+  if (u.pathname === '/me/player') return j(spielt[wer] || {});
+  if (u.pathname === '/search' && !u.searchParams.has('term')) { const [name, band] = u.searchParams.get('q').split(' '); return j({ tracks: { items: [{ uri: 'spotify:track:' + name, name, artists: [{ name: band }] }] } }); }
   j({ data: [], results: [] });
 });
 await new Promise((r) => spotify.listen(0, r));
@@ -80,23 +82,36 @@ test('Neue Veranstaltung: leer, eigene Adresse, nichts vermischt sich', async ()
   await admin('/geburtstag/api/admin/leeren', {}); // löscht nur hier
   assert.equal((await gast('/geburtstag/api/stand')).j.songs.length, 0); assert.equal((await gast('/api/wand')).j.fotos.length, 1);
 });
-test('Spotify: ein Konto für alle, es steuert nur die zuletzt gestartete Veranstaltung', async () => {
-  const zu = new URL((await admin('/geburtstag/api/spotify/verbinden')).ort);
-  assert.equal(zu.searchParams.get('redirect_uri'), app + '/api/spotify/zurueck');
-  assert.equal((await admin('/api/spotify/zurueck?code=c&state=' + zu.searchParams.get('state'))).ort, '/geburtstag/dj');
+const verbinden = async (wo, konto) => {
+  const zu = new URL((await admin(wo + '/api/spotify/verbinden')).ort);
+  assert.equal(zu.searchParams.get('redirect_uri'), app + '/api/spotify/zurueck'); assert.equal(zu.searchParams.get('show_dialog'), 'true');
+  const zurueck = (await admin(`/api/spotify/zurueck?code=${konto}&state=${zu.searchParams.get('state')}`)).ort;
+  return (zurueck.includes('code=') ? (await admin(zurueck.slice(app.length))).ort : zurueck).slice(app.length);
+};
+const spotifyStand = async (wo) => (await admin(wo + '/api/admin/stand')).j.spotify;
+const ruhe = () => new Promise((r) => setTimeout(r, 300));
+test('Spotify: jede Veranstaltung verbindet ihr eigenes Konto, beide spielen gleichzeitig', async () => {
+  assert.equal(await verbinden('', 'matthias'), '/dj'); assert.equal((await spotifyStand('')).fragen, false);
+  const vorher = await spotifyStand('/geburtstag'); assert.equal(vorher.verbunden, false); assert.equal(vorher.fragen, true); // nicht das Konto von Silvester
+  assert.equal(await verbinden('/geburtstag', 'fremd'), '/geburtstag/dj?spotify=freischalten'); assert.equal((await spotifyStand('/geburtstag')).verbunden, false);
+  assert.equal(await verbinden('/geburtstag', 'anna'), '/geburtstag/dj');
+  assert.equal((await admin('/geburtstag/api/admin/stand')).j.dienst, 'spotify');
   await gast('/geburtstag/api/wunsch', { titel: 'Neulied', interpret: 'Band' });
-  for (const w of ['', '/geburtstag']) await admin(w + '/api/admin/einstellung', { dienst: 'spotify' });
   await admin('/api/admin/abspielen', { id: 1 });
   const id = (await gast('/geburtstag/api/stand')).j.songs[0].id;
   assert.equal((await admin('/geburtstag/api/admin/abspielen', { id })).j.geraet, 'Laptop');
-  await gast('/api/wunsch', { titel: 'Zweitlied', interpret: 'Band' });
-  await new Promise((r) => setTimeout(r, 300));
-  assert.deepEqual(gestartet, ['spotify:track:Altlied', 'spotify:track:Neulied']); // Silvester drängt sich nicht dazwischen
-  assert.equal((await gast('/geburtstag/api/stand')).j.laeuft.titel, 'Neulied');
+  await ruhe(); assert.deepEqual(gestartet, ['matthias Altlied', 'anna Neulied']);
+  assert.equal((await gast('/api/stand')).j.laeuft.titel, 'Altlied'); assert.equal((await gast('/geburtstag/api/stand')).j.laeuft.titel, 'Neulied');
+});
+test('Spotify: teilen sich zwei doch ein Konto, steuert nur die zuletzt gestartete', async () => {
+  assert.equal(await verbinden('/geburtstag', 'matthias'), '/geburtstag/dj');
+  await gast('/geburtstag/api/wunsch', { titel: 'Drittlied', interpret: 'Band' }); await gast('/api/wunsch', { titel: 'Zweitlied', interpret: 'Band' });
+  const id = (await gast('/geburtstag/api/stand')).j.songs[0].id; gestartet.length = 0;
+  await admin('/geburtstag/api/admin/abspielen', { id }); await ruhe();
+  assert.deepEqual(gestartet, ['matthias Drittlied']); // Silvester drängt sich nicht dazwischen
   assert.match((await admin('/api/admin/steuern', { aktion: 'pause' })).j.fehler, /andere Veranstaltung/); // Silvester hält nicht das fremde Lied an
   assert.equal((await admin('/api/admin/steuern', { aktion: 'start' })).status, 200); // holt Spotify zurück und setzt das eigene Lied fort
-  await new Promise((r) => setTimeout(r, 300));
-  assert.equal(gestartet.length, 3); assert.equal(gestartet[2], 'spotify:track:Altlied');
+  await ruhe(); assert.deepEqual(gestartet, ['matthias Drittlied', 'matthias Altlied']);
 });
 test('Beenden, ändern, löschen', async () => {
   assert.equal((await gast('/silvester/api/stand')).j.name, 'Silvesterparty');
