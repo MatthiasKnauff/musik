@@ -1,7 +1,7 @@
-# Silvesterparty-App. Die Pipeline setzt ghcr.io/matthiasknauff/silvester:v0.1.22 und prod ein, Portainer HOST_PORT, VOLUME_NAME und die übrigen Werte.
+# Silvesterparty-App. Die Pipeline setzt ghcr.io/matthiasknauff/silvester:v0.1.23 und prod ein, Portainer HOST_PORT, VOLUME_NAME und die übrigen Werte.
 services:
   app:
-    image: ghcr.io/matthiasknauff/silvester:v0.1.22
+    image: ghcr.io/matthiasknauff/silvester:v0.1.23
     container_name: silvester-prod
     restart: unless-stopped
     init: true
