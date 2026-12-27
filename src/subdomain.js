@@ -4,14 +4,22 @@ import { Resolver } from 'node:dns/promises';
 
 const PROXY = (process.env.PROXY_URL || '').trim().replace(/\/+$/, '').replace(/^(?!https?:\/\/)(?=.)/, 'http://'); // meist eine lokale Adresse wie 192.168.1.20:81
 const EMAIL = (process.env.PROXY_EMAIL || '').trim(), KENNWORT = process.env.PROXY_KENNWORT || '';
-const HAUPT = /^https:\/\/([a-z0-9-]+\.([a-z0-9-]+(?:\.[a-z0-9-]+)+))\/?$/.exec((process.env.ADRESSE || '').toLowerCase()) || []; // silvester.knauff.info -> knauff.info
-export const basis = HAUPT[2] || '';
+
+// Hauptadresse aus ADRESSE, auch ohne https:// davor. Fehlt sie, meldet der Server die Adresse, unter der die Admin-Seite offen ist.
+const mitHttps = (t) => t.trim().toLowerCase().replace(/\/+$/, '').replace(/^(?!https?:\/\/)(?=.)/, 'https://');
+export let hauptadresse = '', basis = '';
+let hauptHost = '';
+export function setzeHauptadresse(t) {
+  hauptadresse = mitHttps(t);
+  [, hauptHost = '', basis = ''] = /^https:\/\/([a-z0-9-]+\.([a-z0-9-]+(?:\.[a-z0-9-]+)+))$/.exec(hauptadresse) || []; // silvester.knauff.info -> knauff.info
+}
+setzeHauptadresse(process.env.ADRESSE || '');
 const fehlt = Object.entries({ PROXY_URL: PROXY, PROXY_EMAIL: EMAIL, PROXY_KENNWORT: KENNWORT }).filter(([, w]) => !w).map(([n]) => n);
 // Der Testserver bekommt keine: Der Eintrag nach dem Vorbild der Hauptadresse würde auf den Produktivserver zeigen.
-export const hindernis = process.env.APP_ENV === 'test' ? 'Das ist der Testserver, hier liegen neue Veranstaltungen hinter seiner Adresse. Eigene Subdomains gibt es auf dem Produktivserver.'
-  : !basis ? 'Für eigene Subdomains fehlt in der Deploy-Automatik beim Produktivserver ADRESSE, zum Beispiel https://silvester.knauff.info.'
+export const hindernis = () => process.env.APP_ENV === 'test' ? 'Das ist der Testserver, hier liegen neue Veranstaltungen hinter seiner Adresse. Eigene Subdomains gibt es auf dem Produktivserver.'
+  : !basis ? 'Für eigene Subdomains fehlt in der Deploy-Automatik beim Produktivserver die richtige ADRESSE, zum Beispiel https://silvester.knauff.info.'
   : fehlt.length ? `Für eigene Subdomains fehlt in der Deploy-Automatik beim Produktivserver noch ${fehlt.join(', ')}.` : '';
-export const eingerichtet = !hindernis;
+export const eingerichtet = () => !hindernis();
 export const adresseFuer = (kennung) => `${kennung}.${basis}`;
 
 const namen = new Resolver({ timeout: 3000, tries: 2 });
@@ -45,8 +53,8 @@ async function ruf(weg, methode = 'GET', daten, erneut = true) {
 }
 const traegt = (e, host) => (e.domain_names || []).some((d) => d.toLowerCase() === host);
 const hauptEintrag = async () => {
-  const e = (await ruf('/nginx/proxy-hosts')).find((x) => traegt(x, HAUPT[1]));
-  if (!e) throw new Error(`Der Proxy Manager zeigt keinen Eintrag für ${HAUPT[1]}. Das Konto braucht Sicht auf alle Einträge.`);
+  const e = (await ruf('/nginx/proxy-hosts')).find((x) => traegt(x, hauptHost));
+  if (!e) throw new Error(`Der Proxy Manager zeigt keinen Eintrag für ${hauptHost}. Das Konto braucht Sicht auf alle Einträge.`);
   return e;
 };
 
@@ -58,7 +66,7 @@ export async function belegt(kennung) {
   const host = adresseFuer(kennung);
   await hauptEintrag(); // sieht das Konto nicht alles, wäre „frei“ nur geraten
   for (const art of ['proxy-hosts', 'redirection-hosts', 'dead-hosts']) if ((await ruf('/nginx/' + art)).some((e) => traegt(e, host))) return `${host} ist schon vergeben.`;
-  const [dort, hier] = await Promise.all([ziele(host), ziele(HAUPT[1])]);
+  const [dort, hier] = await Promise.all([ziele(host), ziele(hauptHost)]);
   if (!dort.length) return `${host} hat noch keinen DNS-Eintrag. Leg beim Anbieter von ${basis} einmal einen Eintrag für *.${basis} an, dann gehen alle Namen.`;
   if (!dort.some((z) => hier.includes(z))) return `${host} zeigt schon auf einen anderen Server.`;
   return '';

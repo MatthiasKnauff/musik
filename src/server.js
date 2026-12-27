@@ -20,6 +20,7 @@ const feste = veranstaltungen(DATEN, new Set(['api', 'fotos', 'schrift', 'gesund
 const { ablage, haupt } = feste;
 const { lesen, merken } = ablage;
 const db = { prepare: (q) => ablage.db.prepare(q), exec: (q) => ablage.db.exec(q) }; // immer die Veranstaltung der laufenden Anfrage
+if (!process.env.ADRESSE) subdomain.setzeHauptadresse(haupt.lesen('hauptadresse', ''));
 if (!haupt.lesen('geheim')) haupt.merken('geheim', randomBytes(32).toString('hex'));
 
 const VORGABE = { modus: 'wechsel', takt: 30, wuensche: true, fotos: true, freigabe: false, dienst: 'deezer', geraet: null, automatik: true };
@@ -39,7 +40,7 @@ for (const n of readdirSync(SEITEN, { recursive: true })) {
 // ---------------------------------------------------------------- Hilfen
 const kekse = (req) => Object.fromEntries((req.headers.cookie || '').split(';').map((k) => k.trim().split('=')).filter((k) => k.length === 2));
 const sicher = (req) => req.headers['x-forwarded-proto'] === 'https';
-const grundadresse = (req) => (process.env.ADRESSE || `${sicher(req) ? 'https' : 'http'}://${req.headers.host}`).replace(/\/$/, '');
+const grundadresse = (req) => (subdomain.hauptadresse || `${sicher(req) ? 'https' : 'http'}://${req.headers.host}`).replace(/\/$/, '');
 const eigenerHost = () => feste.eintrag(ablage.kennung).host || '';
 const eigeneAdresse = (req) => eigenerHost() ? 'https://' + eigenerHost() : grundadresse(req) + ablage.wurzel;
 const html = (t) => t.replace(/[&<>"]/g, (z) => `&#${z.charCodeAt(0)};`);
@@ -285,7 +286,7 @@ const uebersicht = (req) => feste.liste().map((v) => feste.in(v.kennung, () => (
   gaeste: db.prepare('SELECT COUNT(*) AS n FROM (SELECT gast FROM stimme UNION SELECT gast FROM foto)').get().n,
 })));
 const proxy = (versprechen) => versprechen.catch((e) => { throw new Fehler(502, e.message); });
-const belegt = async (kennung) => feste.pruefen(kennung) || (subdomain.eingerichtet ? proxy(subdomain.belegt(kennung)) : '');
+const belegt = async (kennung) => feste.pruefen(kennung) || (subdomain.eingerichtet() ? proxy(subdomain.belegt(kennung)) : '');
 const inArbeit = new Set(); // ein Zertifikat dauert bis zu einer Minute, ein zweiter Druck darf nichts doppelt anlegen
 async function allein(kennung, tun) {
   if (inArbeit.has(kennung)) throw new Fehler(409, 'Diese Veranstaltung wird gerade eingerichtet.');
@@ -296,10 +297,10 @@ const VERANSTALTUNG = {
   async neu(d) {
     const kennung = String(d.kennung || ''), v = angaben(d), fehler = await belegt(kennung);
     if (fehler) throw new Fehler(400, fehler);
-    await allein(kennung, async () => { if (feste.eintrag(kennung)) throw new Fehler(409, 'Diese Adresse ist schon vergeben.'); feste.anlegen({ kennung, ...v, beendet: false, ...(subdomain.eingerichtet && await proxy(subdomain.einrichten(kennung))) }); });
+    await allein(kennung, async () => { if (feste.eintrag(kennung)) throw new Fehler(409, 'Diese Adresse ist schon vergeben.'); feste.anlegen({ kennung, ...v, beendet: false, ...(subdomain.eingerichtet() && await proxy(subdomain.einrichten(kennung))) }); });
   },
   async subdomain(d, v) { // für Veranstaltungen, die noch auf der Hauptadresse liegen
-    if (v.kennung === ERSTE || v.host || !subdomain.eingerichtet) throw new Fehler(409, 'Hier geht keine eigene Subdomain.');
+    if (v.kennung === ERSTE || v.host || !subdomain.eingerichtet()) throw new Fehler(409, 'Hier geht keine eigene Subdomain.');
     const fehler = await proxy(subdomain.belegt(v.kennung)); if (fehler) throw new Fehler(409, fehler);
     await allein(v.kennung, async () => { feste.aendern(v.kennung, await proxy(subdomain.einrichten(v.kennung))); });
   },
@@ -312,7 +313,7 @@ const VERANSTALTUNG = {
   async loeschen(d, v) {
     if (v.kennung === ERSTE) throw new Fehler(409, 'Die erste Veranstaltung lässt sich nicht löschen.');
     if (!v.beendet) throw new Fehler(409, 'Bitte die Veranstaltung zuerst beenden.');
-    await allein(v.kennung, async () => { if (v.host && subdomain.eingerichtet) await proxy(subdomain.entfernen(v)); });
+    await allein(v.kennung, async () => { if (v.host && subdomain.eingerichtet()) await proxy(subdomain.entfernen(v)); });
     feste.loeschen(v.kennung); alleSpieler.delete(v.kennung);
   },
 };
@@ -348,6 +349,10 @@ async function bearbeiten(req, res, url, weg) {
   const post = req.method === 'POST';
   if (!post && req.method !== 'GET' && req.method !== 'HEAD') throw new Fehler(405, 'Das geht hier nicht.');
   if (weg.startsWith('/api/veranstaltungen') && ablage.kennung !== ERSTE) throw new Fehler(404, 'Diese Seite gibt es nicht.');
+  if (weg.startsWith('/api/veranstaltungen') && !process.env.ADRESSE && sicher(req) && istAdmin(req)) { // ohne ADRESSE gilt die, unter der die Admin-Seite offen ist
+    const hier = `https://${req.headers.host}`;
+    if (hier !== haupt.lesen('hauptadresse', '')) { haupt.merken('hauptadresse', hier); subdomain.setzeHauptadresse(hier); }
+  }
 
   if (!post) {
     if (weg === '/gesund') return antwort(res, { ok: true, version: VERSION });
@@ -394,7 +399,7 @@ async function bearbeiten(req, res, url, weg) {
     }
     if (weg === '/api/veranstaltungen/zugang') {
       if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');
-      return antwort(res, { hinweis: subdomain.hindernis, fehler: subdomain.eingerichtet ? await subdomain.zugang() : '' });
+      return antwort(res, { hinweis: subdomain.hindernis(), fehler: subdomain.eingerichtet() ? await subdomain.zugang() : '' });
     }
     if (weg === '/api/veranstaltungen/frei') {
       if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');
@@ -402,7 +407,7 @@ async function bearbeiten(req, res, url, weg) {
     }
     if (weg === '/api/veranstaltungen') {
       if (!istAdmin(req)) return antwort(res, { angemeldet: false, kennwortFehlt: !KENNWORT }, 401);
-      return antwort(res, { veranstaltungen: uebersicht(req), grundadresse: grundadresse(req).replace(/^https?:\/\//, ''), basis: subdomain.eingerichtet ? subdomain.basis : '', version: VERSION, test: TEST });
+      return antwort(res, { veranstaltungen: uebersicht(req), grundadresse: grundadresse(req).replace(/^https?:\/\//, ''), basis: subdomain.eingerichtet() ? subdomain.basis : '', version: VERSION, test: TEST });
     }
     if (weg === '/api/admin/konto') {
       if (!istAdmin(req)) throw new Fehler(401, 'Bitte anmelden.');

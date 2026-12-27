@@ -18,7 +18,7 @@ Umgebungsvariablen (die Compose-Vorlage reicht sie weiter):
 | Name | Zweck |
 |---|---|
 | `ADMIN_KENNWORT` | Kennwort für `/admin` und `/dj`. Ohne Kennwort bleiben beide gesperrt |
-| `ADRESSE` | Adresse im QR-Code. Produktiv: `https://silvester.knauff.info`. Leer: die Adresse, unter der die Seite gerade geöffnet ist |
+| `ADRESSE` | Adresse im QR-Code. Produktiv: `https://silvester.knauff.info`. Leer: die Adresse, unter der die Seite gerade geöffnet ist, für Subdomains die der Admin-Seite |
 | `PROXY_URL`, `PROXY_EMAIL`, `PROXY_KENNWORT` | freiwillig, für eigene Subdomains: Nginx Proxy Manager. `PROXY_URL` ist die Adresse seiner Verwaltung, lokal reicht, etwa `http://192.168.1.20:81`. Am besten ein eigenes Konto mit Sicht auf alle Einträge und Rechten nur für Proxy-Hosts und Zertifikate, dazu Lesen von Weiterleitungen und 404-Hosts |
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | freiwillig, zum Abspielen mit Spotify. Rückweg im Spotify-Dashboard: `<ADRESSE>/api/spotify/zurueck` |
 

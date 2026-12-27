@@ -70,12 +70,12 @@ test('Sagt genau, woran der Zugang scheitert', async () => {
   const zugang = async () => (await ruf(HAUPT, '/api/veranstaltungen/zugang')).j;
   assert.deepEqual(await zugang(), { hinweis: '', fehler: '' });
   const frisch = async (env) => { // eigener Prozess, die Werte werden beim Start gelesen
-    const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', "const s = await import('./src/subdomain.js'); console.log(s.hindernis || await s.zugang())"], { env: { ...process.env, ...env } });
+    const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', "const s = await import('./src/subdomain.js'); console.log(s.hindernis() || await s.zugang())"], { env: { ...process.env, ...env } });
     return stdout.trim();
   };
-  const [ohne, test, adresse, falsch, weg, gut, blind] = await Promise.all([frisch({ PROXY_EMAIL: '', PROXY_KENNWORT: '' }), frisch({ APP_ENV: 'test' }), frisch({ ADRESSE: '' }), frisch({ PROXY_KENNWORT: 'x' }), frisch({ PROXY_URL: '127.0.0.1:1' }), frisch({}), frisch({ ADRESSE: 'https://fehlt.beispiel.de' })]);
+  const [ohne, test, adresse, falsch, weg, gut, blind, kurz] = await Promise.all([frisch({ PROXY_EMAIL: '', PROXY_KENNWORT: '' }), frisch({ APP_ENV: 'test' }), frisch({ ADRESSE: '' }), frisch({ PROXY_KENNWORT: 'x' }), frisch({ PROXY_URL: '127.0.0.1:1' }), frisch({}), frisch({ ADRESSE: 'https://fehlt.beispiel.de' }), frisch({ ADRESSE: 'Silvester.beispiel.de/' })]);
   assert.match(ohne, /noch PROXY_EMAIL, PROXY_KENNWORT\.$/); assert.match(test, /Testserver/); assert.match(adresse, /ADRESSE/);
-  assert.match(falsch, /nimmt die Anmeldung nicht an/); assert.match(weg, /antwortet nicht unter http:\/\/127\.0\.0\.1:1/); assert.equal(gut, ''); assert.match(blind, /keinen Eintrag/);
+  assert.match(falsch, /nimmt die Anmeldung nicht an/); assert.match(weg, /antwortet nicht unter http:\/\/127\.0\.0\.1:1/); assert.equal(gut, ''); assert.equal(kurz, ''); assert.match(blind, /keinen Eintrag/);
 });
 test('Subdomain einrichten: Eintrag wie die Hauptadresse, eigene Daten', async () => {
   assert.equal((await neu('rose')).status, 200);

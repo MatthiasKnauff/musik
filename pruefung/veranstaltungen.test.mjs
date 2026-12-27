@@ -1,7 +1,7 @@
 // Mehrere Veranstaltungen: getrennte Daten, eigene Adressen, und die Daten von vor dem Umbau bleiben.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { createServer, request } from 'node:http';
 import { existsSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -35,11 +35,13 @@ if (!server.listening) await new Promise((r) => server.once('listening', r));
 const app = `http://127.0.0.1:${server.address().port}`;
 after(() => { server.close(); server.closeAllConnections(); spotify.close(); spotify.closeAllConnections(); });
 
+let adminKeks = '';
 function handy() {
   let keks = '';
   return async (weg, daten, typ = 'application/json') => {
     const r = await fetch(app + weg, { redirect: 'manual', headers: { cookie: keks, ...(daten !== undefined && { 'content-type': typ }) }, ...(daten !== undefined && { method: 'POST', body: Buffer.isBuffer(daten) ? daten : JSON.stringify(daten) }) });
     for (const k of r.headers.getSetCookie()) keks = [...keks.split('; ').filter((x) => x && x.split('=')[0] !== k.split('=')[0]), k.split(';')[0]].join('; ');
+    adminKeks = /admin=([^;]+)/.exec(keks)?.[1] || adminKeks;
     const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = t; }
     return { status: r.status, j, ort: r.headers.get('location') };
   };
@@ -109,4 +111,12 @@ test('Beenden, ändern, löschen', async () => {
   assert.equal((await gast('/geburtstag')).status, 404); assert.deepEqual(readdirSync(join(DATEN, 'veranstaltungen')), []);
   assert.equal((await tu('loeschen', { kennung: 'silvester' })).status, 409);
   assert.ok(existsSync(join(DATEN, 'fotos', FOTO + '.jpg'))); assert.equal((await gast('/api/wand')).j.fotos.length, 1);
+});
+test('Ohne ADRESSE gilt die Adresse, unter der die Admin-Seite über https offen ist', async () => {
+  const { hauptadresse } = await import('../src/subdomain.js'); assert.equal(hauptadresse, '');
+  const lesen = (kopf) => new Promise((gut, schlecht) => request(app + '/api/veranstaltungen', { headers: { host: 'silvester.beispiel.de', 'x-forwarded-proto': 'https', ...kopf } }, async (a) => { let t = ''; for await (const s of a) t += s; gut({ status: a.statusCode, j: JSON.parse(t) }); }).on('error', schlecht).end());
+  assert.equal((await lesen({ host: 'fremd.beispiel.org' })).status, 401); // nur Angemeldete bestimmen sie
+  assert.equal((await import('../src/subdomain.js')).hauptadresse, '');
+  assert.equal((await lesen({ cookie: `admin=${adminKeks}` })).j.grundadresse, 'silvester.beispiel.de');
+  assert.equal((await import('../src/subdomain.js')).basis, 'beispiel.de');
 });
