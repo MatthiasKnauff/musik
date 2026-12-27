@@ -84,3 +84,5 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:p
 
 #fest{margin:0 8px 0 0;font-weight:800;line-height:1.15;overflow-wrap:anywhere}#fest small{display:block;font-size:12px}.winzig #fest small{display:inline;margin-left:8px}
 .willkommen{display:flex;flex-direction:column;gap:12px;padding:20px;margin-bottom:20px;border-radius:20px;background:#ffe3a0}.willkommen p{margin:0}
+#menue{position:fixed;z-index:9;width:250px;max-width:calc(100vw / var(--groesse) - 16px);display:flex;flex-direction:column;padding:8px;border-radius:16px;background:#fff;box-shadow:0 10px 40px #2b0d2655}#menue[hidden]{display:none}
+#menue b{padding:6px 12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#menue button{justify-content:flex-start;min-height:42px;padding:0 12px;border-radius:10px;background:none;color:var(--tinte);text-align:left}#menue button:hover,#menue button:focus-visible{background:#ffe3de}

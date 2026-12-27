@@ -69,7 +69,7 @@ function zeichnen() {
   setze('#dienst', '<b>Abspielen mit</b>' + [['deezer', 'Deezer'], ['spotify', 'Spotify']].map(([w, n]) => `<button data-dienst="${w}" aria-pressed="${s.dienst === w}" class="rand ${s.dienst === w ? 'an' : ''}">${n}</button>`).join(''));
   const wahl = [...geraete]; if (s.geraet && !wahl.some((g) => g.name === s.geraet.name)) wahl.push({ ...s.geraet, fehlt: true });
   const weiter = `<label class="schalter"><input type="checkbox" id="automatik" ${s.automatik ? 'checked' : ''}> Automatisch weiter: erst die Playlist, dann die Wünsche nach Stimmen</label><label class="schalter"><input type="checkbox" id="blenden" ${s.blenden ? 'checked' : ''}> Beim Liedwechsel von Hand aus- und einblenden</label>`;
-  setze('#spielort', !mitSpotify ? '<p class="wer">Deezer spielt ganze Lieder nur in seinem eigenen Fenster. Vor und Zurück wechseln dort das Lied, Pause drückst du im Deezer-Fenster. Alles von hier aus steuern und automatisch weiter geht nur mit Spotify.</p><div class="anleitung"><b>Einmal bei Deezer einstellen</b><ol><li><b>Damit das richtige Lied spielt:</b> Klick im Deezer-Fenster unten rechts auf das Regler-Symbol und schalte „Synchronisierte Warteschlange“ aus. Sonst holt Deezer nach dem Wechsel das alte Lied zurück.</li><li><b>Damit Deezer nicht „Website verlassen?“ fragt:</b> Öffne <a href="https://www.deezer.com/account/share" target="_blank" rel="noopener">deine Deezer-Einstellungen, Reiter „Teilen“</a>. Nimm unter „Ich möchte“ das Häkchen „Benachrichtigt werden, wenn ich Deezer verlasse, während noch Musik abgespielt wird“ heraus.</li><li>Lade danach das Deezer-Fenster neu.</li></ol></div>' : !k.eingerichtet ? '<p>In der Deploy-Automatik fehlen noch SPOTIFY_CLIENT_ID und SPOTIFY_CLIENT_SECRET.</p>'
+  setze('#spielort', !mitSpotify ? '<p class="wer">Deezer spielt ganze Lieder nur in seinem eigenen Fenster. Vor und Zurück wechseln dort das Lied, Pause drückst du im Deezer-Fenster. Alles von hier aus steuern und automatisch weiter geht nur mit Spotify.</p><div class="anleitung"><b>Bei Deezer einstellen</b><ol><li><b>Damit das richtige Lied spielt:</b> Klick im Deezer-Fenster unten rechts auf das Regler-Symbol und schalte „Synchronisierte Warteschlange“ aus. Sonst holt Deezer nach dem Wechsel das alte Lied zurück.</li><li><b>Damit Deezer nicht „Website verlassen?“ fragt:</b> Öffne <a href="https://www.deezer.com/account/share" target="_blank" rel="noopener">deine Deezer-Einstellungen, Reiter „Teilen“</a>. Nimm unter „Ich möchte“ das Häkchen „Benachrichtigt werden, wenn ich Deezer verlasse, während noch Musik abgespielt wird“ heraus.</li><li>Lade danach das Deezer-Fenster neu.</li><li><b>Damit jedes Lied von selbst losspielt:</b> Klick einmal irgendwo ins Deezer-Fenster, sobald es aufgegangen ist, und lass es offen. Vorher blockiert der Browser den Ton, und du musst selbst Play drücken. In Edge geht es auch dauerhaft: Einstellungen, „Cookies und Website-Berechtigungen“, „Alle Berechtigungen“, „Medien-Autoplay“, dort unter „Zulassen“ https://www.deezer.com hinzufügen.</li></ol></div>' : !k.eingerichtet ? '<p>In der Deploy-Automatik fehlen noch SPOTIFY_CLIENT_ID und SPOTIFY_CLIENT_SECRET.</p>'
     : !k.verbunden ? (k.https ? `<a class="knopf" href="${WURZEL}/api/spotify/verbinden">Mit Spotify verbinden</a>` : '<p>Verbinden geht nur über die https-Adresse, also auf dem Produktivserver.</p>')
     : `<label for="geraet"><b>Gerät</b></label><div class="reihe"><select id="geraet"><option value="">Das gerade aktive</option>${wahl.map((g) => `<option value="${esc(g.name)}" ${s.geraet?.name === g.name ? 'selected' : ''}>${esc(g.name)}${g.fehlt ? ' (nicht erreichbar)' : ''}</option>`).join('')}</select><button class="rand" id="geraetesuchen">Geräte suchen</button></div>${geraete.length ? '' : '<p class="wer">Kein Gerät gefunden. Öffne Spotify dort, wo die Musik laufen soll, und such noch einmal.</p>'}${weiter}`);
   setze('#spotify', k.verbunden ? `<div class="reihe"><button class="rand" id="abgleich">Rangliste als Spotify-Playlist speichern</button>${k.link ? `<a class="knopf rand" href="${esc(k.link)}" target="_blank" rel="noopener">Playlist öffnen</a>` : ''}<a class="knopf rand" href="${WURZEL}/api/spotify/verbinden">Anderes Spotify-Konto verbinden</a></div>` : '');
@@ -260,6 +260,39 @@ function ablegen(gilt) {
 addEventListener('pointerup', () => ablegen(true)); addEventListener('pointercancel', () => ablegen(false));
 addEventListener('keydown', (e) => { if (e.key === 'Escape') ablegen(false); });
 
+// ---- Rechte Maustaste auf einem Lied: auf Position 1, 2 oder 3 oder entfernen
+let menue = null; // das Lied, zu dem das Menü gehört
+function menueZu() { if (!menue) return; const { fokus } = menue; menue = null; $('#menue').hidden = true; if (fokus?.isConnected) fokus.focus({ preventScroll: true }); }
+addEventListener('contextmenu', (e) => {
+  if (e.target.closest('#menue')) return e.preventDefault();
+  const l = e.target.closest('.liste .lied'); if (!l) return menueZu();
+  e.preventDefault(); ablegen(false); menueZu();
+  const treffer = fund.lieder[l.dataset.treffer], inListe = [...s.playlist, ...s.vorbei].find((p) => treffer ? gleiches(p, treffer) : p.id === Number(l.dataset.id)), wunsch = Boolean(l.closest('#songs'));
+  const id = treffer ? inListe?.id : Number(l.dataset.id), titel = l.querySelector('.titel').textContent, m = $('#menue');
+  menue = { id, treffer, titel, fokus: e.target.closest('button,a') };
+  m.innerHTML = `<b>${esc(titel)}</b>` + [1, 2, 3].map((n) => `<button role="menuitem" data-position="${n}">Auf Position ${n}</button>`).join('')
+    + (inListe ? '<button role="menuitem" data-raus="herausnehmen">Aus der Playlist entfernen</button>' : '') + (wunsch ? '<button role="menuitem" data-raus="entfernen" data-frage="Wirklich löschen?">Wunsch löschen</button>' : '');
+  m.setAttribute('aria-label', titel); m.hidden = false;
+  const r = l.getBoundingClientRect(), x = e.clientX || r.left + 40, y = e.clientY || r.top + 20, g = m.getBoundingClientRect(); // über die Tastatur kommt es ohne Stelle
+  m.style.left = Math.max(8, Math.min(x, innerWidth - g.width - 8)) / groesse * 100 + 'px'; m.style.top = Math.max(8, Math.min(y, innerHeight - g.height - 8)) / groesse * 100 + 'px';
+  m.querySelector('button').focus({ preventScroll: true });
+});
+async function menueWahl(d) {
+  const { id, treffer, titel } = menue, position = Number(d.position); menueZu();
+  if (d.raus) return tun('song', { id, aktion: d.raus });
+  const j = await tun(...(treffer ? ['treffer', { spotify: treffer.spotify, deezer: treffer.deezer, position }] : ['song', { id, aktion: 'hoch', position }]));
+  if (j) melden(`„${titel}“ steht auf Position ${Math.min(position, s.playlist.length)}.${s.dienst === 'spotify' && s.automatik ? ' Von selbst startet es frühestens in einer Minute.' : ''}`);
+}
+addEventListener('pointerdown', (e) => { if (!e.target.closest('#menue')) menueZu(); });
+addEventListener('wheel', (e) => { if (!e.target.closest('#menue')) menueZu(); }, { passive: true });
+addEventListener('resize', menueZu);
+addEventListener('keydown', (e) => {
+  if (!menue) return;
+  if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); return menueZu(); }
+  const k = [...$('#menue').querySelectorAll('button')], hin = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (hin) { e.preventDefault(); k[(k.indexOf(document.activeElement) + hin + k.length) % k.length].focus(); }
+});
+
 // ---- Vorhören: eine Hörprobe in diesem Browser, auf einem eigenen Ausgang neben der Musik für die Gäste
 const probe = new Audio(), waehlbar = Boolean(probe.setSinkId && navigator.mediaDevices); // nur über https, und nicht auf Android
 let hoert = '', wartet = '', ausgang = null;
@@ -312,7 +345,7 @@ $('#ausgang').addEventListener('cancel', () => { wartet = ''; });
 // ---- Tasten: Leertaste für Start und Pause, Pfeile für Vor und Zurück. In Feldern und Schaltern bleiben sie, was sie sind.
 // Auf einem Knopf gilt die Leertaste auch der Musik, sonst drückte sie den zuletzt angeklickten noch einmal. Knöpfe gehen mit Enter.
 const TASTEN = { ' ': 'start', ArrowRight: 'vor', ArrowLeft: 'zurueck' };
-const musiktaste = (e) => !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && !zug && !$('dialog[open]') && $('.tasten') && !$('#seite').hidden && !e.target.closest?.('input,textarea,select,summary') && TASTEN[e.key];
+const musiktaste = (e) => !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && !zug && !menue && !$('dialog[open]') && $('.tasten') && !$('#seite').hidden && !e.target.closest?.('input,textarea,select,summary') && TASTEN[e.key];
 addEventListener('keydown', (e) => {
   const a = musiktaste(e); if (!a) return;
   e.preventDefault(); if (e.repeat) return;
@@ -337,6 +370,7 @@ document.addEventListener('click', async (e) => {
   const k = e.target.closest('button,a'); if (!k) return;
   const d = k.dataset;
   if (d.frage && !bestaetigt(k, d.frage)) return;
+  if (menue && (d.position || d.raus)) return menueWahl(d);
   if (d.ohr) return vorhoeren(d.ohr);
   if (k.id === 'ohraus') return probeAus();
   if (k.id === 'ohrwahl') return ausgangWaehlen();

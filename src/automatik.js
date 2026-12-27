@@ -21,12 +21,12 @@ export function automatik({ ablage, dran, uebernehmen, an, automatisch, blenden,
     alsLaufend(s.id);
     return name;
   }
-  async function naechstes() {
-    for (const s of kandidaten()) if (await titelFinden(ablage, s)) return lied(s.id);
+  async function naechstes(vonSelbst) {
+    for (const s of kandidaten(vonSelbst)) if (await titelFinden(ablage, s)) return lied(s.id);
     return null;
   }
   async function weiter() {
-    const s = (wache?.vor && lied(wache.vor)) || await naechstes();
+    const s = (wache?.vor && lied(wache.vor)) || await naechstes(true);
     if (!s) { const alt = wache?.id; wache = null; if (alt) alsFertig(alt); return null; }
     return starten(s);
   }
@@ -104,7 +104,7 @@ export function automatik({ ablage, dran, uebernehmen, an, automatisch, blenden,
     return p.device?.name || 'Spotify';
   }
   async function einreihen(griff) {
-    const s = await naechstes();
+    const s = await naechstes(true);
     if (s && griff === griffe) { wache.vor = s.id; await ruf(ablage, `/me/player/queue?${new URLSearchParams({ uri: s.spotify })}`, 'POST'); }
   }
   // An eine Stelle im laufenden Lied springen. Angehalten bleibt angehalten.

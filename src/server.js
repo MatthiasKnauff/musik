@@ -162,6 +162,19 @@ function einreihen(id, vor) {
   const setzen = db.prepare('UPDATE song SET misch = ?, platz = COALESCE(platz, (SELECT MAX(platz) + 1 FROM song), 1) WHERE id = ?'); // die eigentliche Reihenfolge bleibt für später
   db.exec('BEGIN'); ids.forEach((x, i) => setzen.run(i + 1, x)); db.exec('COMMIT');
 }
+// Über das Menü auf Position 1 bis 3. Endet gerade zufällig das laufende Lied, startet das frisch hochgeschobene nicht sofort von selbst:
+// Es wird geschont, die Automatik nimmt so lange das nächste andere. Von Hand (Vor, Abspielen) geht es jederzeit.
+const SCHONFRIST = Number(process.env.SCHONFRIST ?? 60000), geschont = new Map();
+const schont = (id) => geschont.get(ablage.kennung + '|' + id) > Date.now();
+function hochschieben(id, position) {
+  if (![1, 2, 3].includes(position)) throw new Fehler(400, 'Diese Position gibt es nicht.');
+  const s = db.prepare('SELECT status FROM song WHERE id = ?').get(id);
+  if (s?.status === 'laeuft') throw new Fehler(409, 'Das läuft gerade.');
+  if (s?.status === 'gespielt') ADMIN.song({ id, aktion: 'zurueck' });
+  einreihen(id, playlist().filter((x) => x.id !== id)[position - 1]?.id);
+  for (const [k, bis] of geschont) if (bis < Date.now()) geschont.delete(k);
+  geschont.set(ablage.kennung + '|' + id, Date.now() + SCHONFRIST);
+}
 // Ein gespieltes Lied nach oben ziehen holt es zurück. Unter den gespielten ändert es nur seinen Platz.
 function verschieben(id, vor) {
   const alle = [...playlist(), ...vorbei()].filter((s) => s.id !== id), s = db.prepare('SELECT * FROM song WHERE id = ?').get(id), i = alle.findIndex((x) => x.id === vor);
@@ -207,6 +220,7 @@ function trefferEinreihen(d) {
   if (db.prepare('SELECT status FROM song WHERE id = ?').get(id).status === 'laeuft') throw new Fehler(409, 'Das läuft gerade.');
   // Gab es das Lied schon, gilt jetzt genau die gewählte Fassung. Schon Gespieltes darf noch einmal kommen.
   db.prepare("UPDATE song SET status = 'offen', gespielt = NULL, spotify = COALESCE(?, spotify), deezer = COALESCE(?, deezer), cover = COALESCE(cover, ?), herkunft = COALESCE(?, herkunft) WHERE id = ?").run(t.spotify ?? null, t.deezer ?? null, t.cover ?? null, herkunft(t), id);
+  if (d.position) return hochschieben(id, d.position);
   if (d.vor !== id || !playlist().some((s) => s.id === id)) einreihen(id, d.vor); // sonst steht es schon genau dort
 }
 function anhaengen(nummer) {
@@ -299,6 +313,7 @@ const ADMIN = {
       db.prepare("UPDATE song SET status = 'offen', gespielt = NULL WHERE id = ?").run(d.id);
       if (db.prepare('SELECT 1 FROM song WHERE id = ? AND (platz IS NOT NULL OR NOT EXISTS (SELECT 1 FROM stimme WHERE song = song.id))').get(d.id)) einreihen(d.id); // ohne Stimmen gehört es in die Playlist
     } else if (d.aktion === 'einreihen') verschieben(d.id, d.vor);
+    else if (d.aktion === 'hoch') hochschieben(d.id, d.position);
     else if (d.aktion === 'herausnehmen') {
       db.prepare('UPDATE song SET platz = NULL WHERE id = ?').run(d.id);
       db.prepare('DELETE FROM song WHERE id = ? AND NOT EXISTS (SELECT 1 FROM stimme WHERE song = ?)').run(d.id, d.id);
@@ -326,7 +341,11 @@ const ADMIN = {
 
 // Als Nächstes: die Playlist von oben. Ist sie leer, die Wünsche nach Stimmen, beim Wiederholen danach die Playlist noch einmal.
 const naechste = () => [...playlist(), ...db.prepare(RANG).all(''), ...nochmal()];
-const kandidaten = () => naechste().filter((s) => s.spotify !== '');
+const kandidaten = (vonSelbst) => {
+  const alle = naechste().filter((s) => s.spotify !== ''); if (!vonSelbst) return alle;
+  const rang = (s) => s.status === 'gespielt' ? 2 : schont(s.id) ? 1 : 0; // gibt es sonst nichts Neues, kommt das geschonte doch: besser als Stille
+  return alle.sort((a, b) => rang(a) - rang(b));
+};
 const zurueckstellen = (id) => { ADMIN.song({ id, aktion: 'zurueck' }); einreihen(id, playlist().find((s) => s.id !== id)?.id); }; // ganz nach vorn, damit „Vor“ wieder dort landet
 // Benutzen zwei Veranstaltungen dasselbe Spotify-Konto, steuert es die, die zuletzt ein Lied gestartet hat. Mit eigenen Konten stören sie sich nicht.
 const spielt = () => { const nr = spotify.kontonummer(ablage); return nr ? 'spielt:' + nr : 'spielt'; };

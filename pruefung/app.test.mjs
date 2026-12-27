@@ -46,7 +46,7 @@ const dienste = createServer(async (req, res) => {
 });
 await new Promise((r) => dienste.listen(0, r));
 const basis = `http://127.0.0.1:${dienste.address().port}`;
-Object.assign(process.env, { AUTOMATIK_TAKT: '20', AUTOMATIK_ANLAUF: '40', BLENDE: '60', PORT: '0', DATEN: mkdtempSync(join(tmpdir(), 'silvester-')), ADMIN_KENNWORT: 'geheim', DEEZER_API: basis, APPLE_API: basis, SPOTIFY_KONTO: basis, SPOTIFY_API: basis, SPOTIFY_CLIENT_ID: 'a', SPOTIFY_CLIENT_SECRET: 'b' });
+Object.assign(process.env, { SCHONFRIST: '600', AUTOMATIK_TAKT: '20', AUTOMATIK_ANLAUF: '40', BLENDE: '60', PORT: '0', DATEN: mkdtempSync(join(tmpdir(), 'silvester-')), ADMIN_KENNWORT: 'geheim', DEEZER_API: basis, APPLE_API: basis, SPOTIFY_KONTO: basis, SPOTIFY_API: basis, SPOTIFY_CLIENT_ID: 'a', SPOTIFY_CLIENT_SECRET: 'b' });
 const { server } = await import('../src/server.js');
 if (!server.listening) await new Promise((r) => server.once('listening', r));
 const app = `http://127.0.0.1:${server.address().port}`;
@@ -255,6 +255,20 @@ test('DJ: Start, Pause, Vor und Zurück', async () => {
   spielt = { is_playing: true, progress_ms: 190000, item: katalog[1] };
   await warte('Warteschlange', () => schlange.length === 1);
   await tu('vor'); assert.equal(schlange.length, 0); assert.match(gestartet(), /Fernando/); // das eingereihte Lied läuft nicht doppelt
+
+  // Frisch auf Position 1 geschoben und das laufende Lied endet gleich: es kommt erst das andere dran
+  schlange.length = 0; const oben = (await st()).playlist[0], unten = (await st()).vorbei.find((l) => l.titel === 'Waterloo'); assert.equal(oben.titel, 'September');
+  spielt = { is_playing: true, progress_ms: 100, item: katalog[2] }; await new Promise((r) => setTimeout(r, 100));
+  await admin('/api/admin/song', { id: unten.id, aktion: 'hoch', position: 1 }); assert.equal((await st()).playlist[0].id, unten.id);
+  spielt = { ...spielt, progress_ms: 190000 };
+  await warte('Warteschlange', () => schlange.length === 1); assert.equal(schlange[0], 'spotify:track:' + oben.titel);
+  const lied = { is_playing: true, progress_ms: 100, item: katalog.find((k) => k.name === unten.titel) }; spielt = lied;
+  await tu('vor'); assert.equal((await st()).laeuft.id, unten.id); spielt = lied; // von Hand geht es sofort
+  await admin('/api/admin/song', { id: oben.id, aktion: 'hoch', position: 1 }); schlange.length = 0;
+  await new Promise((r) => setTimeout(r, 700)); spielt = { ...lied, progress_ms: 190000 };
+  await warte('nach der Frist', () => schlange.length === 1); assert.equal(schlange[0], 'spotify:track:' + oben.titel);
+  spielt = { is_playing: true, progress_ms: 100, item: katalog[2] };
+  await admin('/api/admin/abspielen', { id: (await st()).vorbei.find((l) => l.titel === 'Fernando').id });
   await admin('/api/admin/einstellung', { automatik: false });
   spielt = { is_playing: false, progress_ms: 60000, item: katalog[2] };
   await warte('Pause direkt in Spotify', async () => (await st()).pausiert);
@@ -372,6 +386,11 @@ test('Playlist: Wünsche hineinziehen, umsortieren, herausnehmen', async () => {
   await tu(w.id, 'einreihen', zwei.id); assert.equal(await namen(), 'Eins,Wunsch,Zwei,Drei'); assert.equal((await st()).songs[0].stelle, 2);
   await tu(drei.id, 'einreihen', eins.id); assert.equal(await namen(), 'Drei,Eins,Wunsch,Zwei');
   await tu(drei.id, 'einreihen', null); assert.equal(await namen(), 'Eins,Wunsch,Zwei,Drei');
+  const hoch = (id, position) => admin('/api/admin/song', { id, aktion: 'hoch', position });
+  await hoch(drei.id, 1); assert.equal(await namen(), 'Drei,Eins,Wunsch,Zwei'); await hoch(drei.id, 2); assert.equal(await namen(), 'Eins,Drei,Wunsch,Zwei');
+  await hoch(eins.id, 3); assert.equal(await namen(), 'Drei,Wunsch,Eins,Zwei'); await hoch(eins.id, 1); await hoch(drei.id, 3); assert.equal(await namen(), 'Eins,Wunsch,Drei,Zwei');
+  await tu(zwei.id, 'einreihen', drei.id); assert.equal((await hoch(eins.id, 4)).status, 400); assert.equal((await hoch(999999, 1)).status, 404);
+  await tu(zwei.id, 'fertig'); await hoch(zwei.id, 2); assert.equal(await namen(), 'Eins,Zwei,Wunsch,Drei'); // auch ein schon gespieltes
   await tu(w.id, 'herausnehmen'); assert.equal(await namen(), 'Eins,Zwei,Drei'); assert.equal((await st()).songs.length, 1);
   await a('/api/wunsch', { titel: 'Zwei', interpret: 'B' }); await a('/api/stimme', { id: zwei.id, an: false }); assert.equal(await namen(), 'Eins,Zwei,Drei');
   const wand = async () => (await a('/api/wand')).j.gleich.map((x) => x.titel).join(); assert.equal(await wand(), 'Eins,Zwei,Drei'); assert.ok('cover' in (await a('/api/wand')).j.gleich[0]);
