@@ -23,6 +23,8 @@ h1{font-size:92px;white-space:nowrap}
 .karte .gross{font-size:46px;line-height:1.08}
 .karte img{display:block}
 .karte span{max-width:100%;font-size:28px;font-weight:700}
+.qr,.ecke{display:flex;flex-direction:column;align-items:center;gap:8px;color:var(--tinte)}
+.qr span,.ecke span{max-width:290px;font-size:22px;font-weight:700}
 .kasten{display:flex;flex-direction:column;gap:6px;padding:28px 36px;border-radius:36px;background:#d8443a;font-size:28px;font-weight:700}
 .kasten .gross{font-size:46px}
 .kasten.gleich{gap:4px;padding:20px 36px;background:#6b2a5c}

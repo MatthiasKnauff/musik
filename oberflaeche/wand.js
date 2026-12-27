@@ -9,7 +9,8 @@ const wach = () => { if (!document.hidden) navigator.wakeLock?.request('screen')
 document.addEventListener('visibilitychange', wach); wach();
 
 const qr = (px) => `<img src="${WURZEL}/qr.svg" width="${px}" height="${px}" alt="QR-Code zur Party-App">`;
-const karte = (px, text) => `<div class="karte"><div class="gross">${text}</div>${qr(px)}<span class="kurz">${esc(d.adresse)}</span></div>`;
+const adresse = () => d.adresseZeigen === true ? `<span class="kurz">${esc(d.adresse)}</span>` : ''; // je Veranstaltung auf der Admin-Seite einstellbar
+const karte = (px, text) => `<div class="karte"><div class="gross">${text}</div>${qr(adresse() ? px - 40 : px)}${adresse()}</div>`;
 const kreise = (x, y) => `<circle cx="${x}" cy="${y}" r="640" fill="#4b1642"/><circle cx="${x}" cy="${y}" r="410" fill="#5e1d50"/>`;
 const grund = (x, y, mehr = '', hinten = '') => `${hinten}<svg class="grund" aria-hidden="true" viewBox="0 0 1920 1080">${hinten ? '' : kreise(x, y)}${mehr}</svg>`;
 
@@ -53,7 +54,7 @@ const STADT = '<g transform="translate(0 70)"><path fill="#260920" d="M0 1080V98
 const FARBE = ['#ffd66b', '#ff8a7c', '#7fe0cf'];
 const lied = (s) => `<div class="kasten">Läuft gerade<div class="gross ${d.gleich.length ? 'kurz' : 'zwei'}">${esc(s.titel)}</div><div class="kurz">${esc(s.interpret)}</div></div>`;
 const gleich = () => d.gleich.length ? `<div class="kasten gleich">Gleich läuft${d.gleich.map((s, i) => `<div class="naechstes">${klein(s, i)}<div class="kurz"><strong>${esc(s.titel)}</strong> ${esc(s.interpret)}</div></div>`).join('')}</div>` : '';
-const qrBreite = () => d.gleich.length ? 290 : 377; // macht rechts Platz für „Gleich läuft“
+const qrBreite = () => d.gleich.length ? 330 : 377; // macht rechts Platz für „Gleich läuft“
 const stimmen = (n) => `${n} ${n === 1 ? 'Stimme' : 'Stimmen'}`;
 
 const BILD = {
@@ -67,13 +68,13 @@ const BILD = {
     const g = d.gleich[0], f = fotoReihe.slice(0, 3), ort = [[90, 52, 920, 576, -2], [1090, 56, 420, 280, 3], [1410, 344, 420, 280, -3]];
     return `<div class="petrol bild"><svg class="grund" aria-hidden="true" viewBox="0 0 1920 1080"><circle cx="260" cy="1000" r="620" fill="#14716b"/><g fill="none" stroke-width="22" stroke-linecap="round"><path stroke="#ff8a7c" d="M1180 -20C1240 60 1140 100 1210 170"/><path stroke="#ffd66b" d="M1880 380C1800 420 1900 480 1820 540S1890 640 1830 700"/><path stroke="#7fe0cf" d="M30 40C110 70 60 150 20 190"/></g></svg>
       ${f.map((p, i) => { const [x, y, b, h, w] = ort[i]; return `<div class="polaroid" style="left:${x}px;top:${y}px;width:${b}px;transform:rotate(${w}deg);${i ? 'padding:18px 18px 14px' : ''}"><img src="${WURZEL}/fotos/${p.id}.jpg" style="height:${h}px" alt=""><div>${i ? '' : `<span class="gross kurz">${esc(p.text)}</span>`}<span class="kurz">${p.name ? `von ${esc(p.name)}, ` : ''}${uhrzeit(p.zeit)} Uhr</span></div></div>`; }).join('')}
-      <div class="leiste"><div class="qr">${qr(232)}</div><div class="gross" style="flex:none;font-size:56px">Scannen und<br>mitmachen</div>${d.laeuft || g ? `<div>${d.laeuft ? `<small>Läuft gerade</small><strong class="${g ? 'kurz' : 'zwei'}">${esc(d.laeuft.titel)}, ${esc(d.laeuft.interpret)}</strong>` : ''}${g ? `<small>Gleich läuft</small><strong class="${d.laeuft ? 'kurz' : 'zwei'}">${esc(g.titel)}, ${esc(g.interpret)}</strong>` : ''}</div>` : ''}${d.songs[0] ? `<div><small style="color:#ffd66b">Platz 1 der Wunschliste</small><strong class="zwei">${esc(d.songs[0].titel)}, ${esc(d.songs[0].interpret)}</strong></div>` : ''}</div></div>`;
+      <div class="leiste"><div class="qr">${qr(adresse() ? 200 : 232)}${adresse()}</div><div class="gross" style="flex:none;font-size:56px">Scannen und<br>mitmachen</div>${d.laeuft || g ? `<div>${d.laeuft ? `<small>Läuft gerade</small><strong class="${g ? 'kurz' : 'zwei'}">${esc(d.laeuft.titel)}, ${esc(d.laeuft.interpret)}</strong>` : ''}${g ? `<small>Gleich läuft</small><strong class="${d.laeuft ? 'kurz' : 'zwei'}">${esc(g.titel)}, ${esc(g.interpret)}</strong>` : ''}</div>` : ''}${d.songs[0] ? `<div><small style="color:#ffd66b">Platz 1 der Wunschliste</small><strong class="zwei">${esc(d.songs[0].titel)}, ${esc(d.songs[0].interpret)}</strong></div>` : ''}</div></div>`;
   },
   foto() {
     const p = fotoReihe[0], g = d.gleich[0];
     return `<div class="bild" style="background:#1d0719"><img src="${WURZEL}/fotos/${p.id}.jpg" alt="" style="position:absolute;left:-40px;top:-40px;width:1520px;height:1160px;object-fit:cover;filter:blur(28px) brightness(.6)"><img src="${WURZEL}/fotos/${p.id}.jpg" alt="" style="position:absolute;left:0;top:0;width:1440px;height:1080px;object-fit:contain">
       <div class="petrol" style="position:absolute;left:1440px;top:0;width:480px;height:1080px;padding:56px 40px 48px;display:flex;flex-direction:column;justify-content:space-between"><div>${p.text ? `<div class="gross" style="font-size:${g ? 48 : 60}px;line-height:1.05;overflow-wrap:anywhere;margin-bottom:14px">${esc(p.text)}</div>` : ''}<div style="font-size:34px;font-weight:700">${p.name ? `von ${esc(p.name)}, ` : ''}${uhrzeit(p.zeit)} Uhr</div></div>
-      ${d.laeuft ? `<div style="font-size:30px;font-weight:700"><div style="font-size:28px;color:#ffd66b">Läuft gerade</div><div class="${g ? 'kurz' : 'zwei'}" style="font-size:40px;font-weight:800;line-height:1.15">${esc(d.laeuft.titel)}</div><div class="kurz">${esc(d.laeuft.interpret)}</div></div>` : ''}${g ? `<div style="font-size:30px;font-weight:700"><div style="font-size:28px;color:#ffd66b">Gleich läuft</div><div class="kurz">${esc(g.titel)}, ${esc(g.interpret)}</div></div>` : ''}${karte(g ? 270 : 330, 'Dein Foto hier zeigen')}</div></div>`;
+      ${d.laeuft ? `<div style="font-size:30px;font-weight:700"><div style="font-size:28px;color:#ffd66b">Läuft gerade</div><div class="${g ? 'kurz' : 'zwei'}" style="font-size:40px;font-weight:800;line-height:1.15">${esc(d.laeuft.titel)}</div><div class="kurz">${esc(d.laeuft.interpret)}</div></div>` : ''}${g ? `<div style="font-size:30px;font-weight:700"><div style="font-size:28px;color:#ffd66b">Gleich läuft</div><div class="kurz">${esc(g.titel)}, ${esc(g.interpret)}</div></div>` : ''}${karte(g ? 310 : 330, 'Dein Foto hier zeigen')}</div></div>`;
   },
   top3() {
     const h = [540, 400, 300];
@@ -82,7 +83,7 @@ const BILD = {
       <div class="rechts">${karte(qrBreite(), 'Mitstimmen und mitwünschen')}${d.songs[3] ? `<div class="kasten">Dicht dahinter<div class="gross zwei">${esc(d.songs[3].titel)}</div><div class="kurz">${esc(d.songs[3].interpret)}, ${stimmen(d.songs[3].stimmen)}</div></div>` : ''}${gleich()}</div></div>`;
   },
   countdown() {
-    return `<div class="nacht bild">${grund(960, 560, feuerwerk(230, 250, 160, '#ffd66b', 20, 11) + feuerwerk(1700, 230, 150, '#7fe0cf', 20, 11) + feuerwerk(170, 700, 110, '#ff8a7c') + feuerwerk(500, 110, 74, '#f3c9de') + feuerwerk(1400, 110, 74, '#ff8a7c') + STADT)}<div class="mitte"><h1>Gleich ist ${new Date(d.mitternacht + 3600000).getFullYear()}</h1><div class="zahl" id="zahl"></div><div id="zahltext"></div></div><div class="ecke">${qr(250)}</div></div>`;
+    return `<div class="nacht bild">${grund(960, 560, feuerwerk(230, 250, 160, '#ffd66b', 20, 11) + feuerwerk(1700, 230, 150, '#7fe0cf', 20, 11) + feuerwerk(170, 700, 110, '#ff8a7c') + feuerwerk(500, 110, 74, '#f3c9de') + feuerwerk(1400, 110, 74, '#ff8a7c') + STADT)}<div class="mitte"><h1>Gleich ist ${new Date(d.mitternacht + 3600000).getFullYear()}</h1><div class="zahl" id="zahl"></div><div id="zahltext"></div></div><div class="ecke">${qr(250)}${adresse()}</div></div>`;
   },
   neujahr() {
     const f = [[260, 260, 190, '#ffd66b'], [1660, 240, 190, '#7fe0cf'], [230, 780, 150, '#ff8a7c'], [1690, 760, 150, '#f3c9de'], [640, 150, 110, '#ff8a7c'], [1290, 150, 110, '#ffd66b'], [960, 880, 120, '#7fe0cf']];
