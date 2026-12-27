@@ -101,3 +101,4 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:p
 .themen button.an{background:var(--tinte);border-color:var(--tinte);color:var(--flaeche)}
 .links .themen{flex:none}
 :root.dunkel :is(#pult,#menue,dialog){border:1px solid var(--linie)}
+#fotos{max-height:max(300px,calc(60vh / var(--groesse)));overflow-y:auto} /* darunter kommen die Themes, die sollen auch bei vielen Fotos erreichbar bleiben */
