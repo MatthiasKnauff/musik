@@ -2,7 +2,23 @@ import { WURZEL, $, esc, api, uhrzeit, feuerwerk, cover } from './gemeinsam.js';
 const buehne = $('#buehne');
 let d = null, versatz = 0, art = '', fotoReihe = [], bekannt = new Set(), wechselAb = 0, nr = -1, gezeichnet = '', hintergrund = '', schon = 0, offline = false;
 
-const passen = () => { const f = Math.min(innerWidth / 1920, innerHeight / 1080); buehne.style.transform = `scale(${f}) translate(-50%,-50%)`; };
+// Die Bühne ist bei 100 % 1920 x 1080 groß. Größere Darstellung heißt: kleinere Bühne, stärker vergrößert, mit weniger Zeilen.
+let B = 1920, H = 1080, groesse = 100;
+const passen = () => {
+  B = Math.round(192000 / groesse); H = Math.round(108000 / groesse);
+  buehne.style.width = B + 'px'; buehne.style.height = H + 'px';
+  buehne.style.setProperty('--h1', Math.min(92, B * 0.054) + 'px');
+  buehne.style.transform = `scale(${Math.min(innerWidth / B, innerHeight / H)}) translate(-50%,-50%)`;
+};
+// Passt eine Spalte nicht mehr in die Höhe: erst kürzer bei „Gleich läuft“, dann der QR-Code etwas kleiner, zuletzt „Gleich läuft“ ganz weg.
+function einpassen() {
+  for (const s of buehne.querySelectorAll('.spalte')) {
+    const zuviel = () => { const l = s.lastElementChild; return l.offsetTop + l.offsetHeight - s.clientHeight + parseFloat(getComputedStyle(s).paddingBottom); }, qr = s.querySelector('.karte img');
+    while (zuviel() > 0 && s.querySelectorAll('.naechstes').length > 1) [...s.querySelectorAll('.naechstes')].at(-1).remove();
+    if (zuviel() > 0 && qr) qr.width = qr.height = Math.max(240, qr.width - zuviel());
+    if (zuviel() > 0) s.querySelector('.gleich')?.remove();
+  }
+}
 addEventListener('resize', passen); passen();
 addEventListener('dblclick', () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
 const wach = () => { if (!document.hidden) navigator.wakeLock?.request('screen').catch(() => {}); };
@@ -60,34 +76,34 @@ const stimmen = (n) => `${n} ${n === 1 ? 'Stimme' : 'Stimmen'}`;
 const BILD = {
   liste() {
     const max = d.songs[0]?.stimmen || 1;
-    const zeilen = d.songs.map((s, i) => { const f = FARBE[i] || '#f3c9de'; return `<div class="lied"><b style="color:${f}">${s.platz}</b>${klein(s, i)}<div><div class="wort"><strong class="kurz">${esc(s.titel)}</strong><span class="kurz">${esc(s.interpret)}</span></div><div class="strahl"><i style="width:${Math.round(s.stimmen / max * 82)}%;background:${f}"></i><svg aria-hidden="true" class="stern" viewBox="-50 -50 100 100"><path fill="${f}" d="M0-50L9-22L29-41L22-14L50-9L24 4L43 25L15 21L11 49L-4 25L-25 43L-21 16L-49 11L-24-4L-43-25L-16-20z"/></svg>${s.stimmen}</div></div></div>`; }).join('');
+    const zeilen = d.songs.slice(0, Math.floor((H - 190) / 116)).map((s, i) => { const f = FARBE[i] || '#f3c9de'; return `<div class="lied"><b style="color:${f}">${s.platz}</b>${klein(s, i)}<div><div class="wort"><strong class="kurz">${esc(s.titel)}</strong><span class="kurz">${esc(s.interpret)}</span></div><div class="strahl"><i style="width:${Math.round(s.stimmen / max * 82)}%;background:${f}"></i><svg aria-hidden="true" class="stern" viewBox="-50 -50 100 100"><path fill="${f}" d="M0-50L9-22L29-41L22-14L50-9L24 4L43 25L15 21L11 49L-4 25L-25 43L-21 16L-49 11L-24-4L-43-25L-16-20z"/></svg>${s.stimmen}</div></div></div>`; }).join('');
     return `<div class="nacht bild">${grund(1500, 260, feuerwerk(1180, 100, 74, '#ff7d6e', 12, 7) + STADT, hinten())}<div class="liste"><div class="kopf"><h1>Eure Wunschliste</h1>${d.stimmen ? stimmen(d.stimmen) : ''}</div>${zeilen || '<p class="gross" style="font-size:64px;margin:120px 0 0">Noch ist alles offen.<br>Wer wünscht sich das erste Lied?</p>'}</div>
-      <div class="rechts">${karte(qrBreite(), 'Song wünschen,<br>Foto zeigen')}${d.laeuft ? lied(d.laeuft) : ''}${gleich()}</div></div>`;
+      <div class="rechts spalte">${karte(qrBreite(), 'Song wünschen,<br>Foto zeigen')}${d.laeuft ? lied(d.laeuft) : ''}${gleich()}</div></div>`;
   },
   fotowand() {
-    const g = d.gleich[0], f = fotoReihe.slice(0, 3), ort = [[90, 52, 920, 576, -2], [1090, 56, 420, 280, 3], [1410, 344, 420, 280, -3]];
+    const g = d.gleich[0], f = fotoReihe.slice(0, 3), x = B / 1920, m = (H - 1080) / 2, ort = [[90 * x, 52, 920 * x, 576 + 2 * m, -2], [1090 * x, 56, 420 * x, 280 + m, 3], [1410 * x, 344 + m, 420 * x, 280 + m, -3]];
     return `<div class="petrol bild"><svg class="grund" aria-hidden="true" viewBox="0 0 1920 1080"><circle cx="260" cy="1000" r="620" fill="#14716b"/><g fill="none" stroke-width="22" stroke-linecap="round"><path stroke="#ff8a7c" d="M1180 -20C1240 60 1140 100 1210 170"/><path stroke="#ffd66b" d="M1880 380C1800 420 1900 480 1820 540S1890 640 1830 700"/><path stroke="#7fe0cf" d="M30 40C110 70 60 150 20 190"/></g></svg>
       ${f.map((p, i) => { const [x, y, b, h, w] = ort[i]; return `<div class="polaroid" style="left:${x}px;top:${y}px;width:${b}px;transform:rotate(${w}deg);${i ? 'padding:18px 18px 14px' : ''}"><img src="${WURZEL}/fotos/${p.id}.jpg" style="height:${h}px" alt=""><div>${i ? '' : `<span class="gross kurz">${esc(p.text)}</span>`}<span class="kurz">${p.name ? `von ${esc(p.name)}, ` : ''}${uhrzeit(p.zeit)} Uhr</span></div></div>`; }).join('')}
       <div class="leiste"><div class="qr">${qr(adresse() ? 200 : 232)}${adresse()}</div><div class="gross" style="flex:none;font-size:56px">Scannen und<br>mitmachen</div>${d.laeuft || g ? `<div>${d.laeuft ? `<small>Läuft gerade</small><strong class="${g ? 'kurz' : 'zwei'}">${esc(d.laeuft.titel)}, ${esc(d.laeuft.interpret)}</strong>` : ''}${g ? `<small>Gleich läuft</small><strong class="${d.laeuft ? 'kurz' : 'zwei'}">${esc(g.titel)}, ${esc(g.interpret)}</strong>` : ''}</div>` : ''}${d.songs[0] ? `<div><small style="color:#ffd66b">Platz 1 der Wunschliste</small><strong class="zwei">${esc(d.songs[0].titel)}, ${esc(d.songs[0].interpret)}</strong></div>` : ''}</div></div>`;
   },
   foto() {
     const p = fotoReihe[0], g = d.gleich[0];
-    return `<div class="bild" style="background:#1d0719"><img src="${WURZEL}/fotos/${p.id}.jpg" alt="" style="position:absolute;left:-40px;top:-40px;width:1520px;height:1160px;object-fit:cover;filter:blur(28px) brightness(.6)"><img src="${WURZEL}/fotos/${p.id}.jpg" alt="" style="position:absolute;left:0;top:0;width:1440px;height:1080px;object-fit:contain">
-      <div class="petrol" style="position:absolute;left:1440px;top:0;width:480px;height:1080px;padding:56px 40px 48px;display:flex;flex-direction:column;justify-content:space-between"><div>${p.text ? `<div class="gross" style="font-size:${g ? 48 : 60}px;line-height:1.05;overflow-wrap:anywhere;margin-bottom:14px">${esc(p.text)}</div>` : ''}<div style="font-size:34px;font-weight:700">${p.name ? `von ${esc(p.name)}, ` : ''}${uhrzeit(p.zeit)} Uhr</div></div>
-      ${d.laeuft ? `<div style="font-size:30px;font-weight:700"><div style="font-size:28px;color:#ffd66b">Läuft gerade</div><div class="${g ? 'kurz' : 'zwei'}" style="font-size:40px;font-weight:800;line-height:1.15">${esc(d.laeuft.titel)}</div><div class="kurz">${esc(d.laeuft.interpret)}</div></div>` : ''}${g ? `<div style="font-size:30px;font-weight:700"><div style="font-size:28px;color:#ffd66b">Gleich läuft</div><div class="kurz">${esc(g.titel)}, ${esc(g.interpret)}</div></div>` : ''}${karte(g ? 310 : 330, 'Dein Foto hier zeigen')}</div></div>`;
+    return `<div class="bild" style="background:#1d0719"><img src="${WURZEL}/fotos/${p.id}.jpg" alt="" style="position:absolute;left:-40px;top:-40px;width:${B - 400}px;height:${H + 80}px;object-fit:cover;filter:blur(28px) brightness(.6)"><img src="${WURZEL}/fotos/${p.id}.jpg" alt="" style="position:absolute;left:0;top:0;width:${B - 480}px;height:${H}px;object-fit:contain">
+      <div class="petrol spalte" style="position:absolute;right:0;top:0;width:480px;height:${H}px;padding:56px 40px 48px;display:flex;flex-direction:column;gap:20px;justify-content:space-between"><div>${p.text ? `<div class="gross" style="font-size:${g ? 48 : 60}px;line-height:1.05;overflow-wrap:anywhere;margin-bottom:14px">${esc(p.text)}</div>` : ''}<div style="font-size:34px;font-weight:700">${p.name ? `von ${esc(p.name)}, ` : ''}${uhrzeit(p.zeit)} Uhr</div></div>
+      ${d.laeuft ? `<div style="font-size:30px;font-weight:700"><div style="font-size:28px;color:#ffd66b">Läuft gerade</div><div class="${g ? 'kurz' : 'zwei'}" style="font-size:40px;font-weight:800;line-height:1.15">${esc(d.laeuft.titel)}</div><div class="kurz">${esc(d.laeuft.interpret)}</div></div>` : ''}${g ? `<div class="gleich" style="font-size:30px;font-weight:700"><div style="font-size:28px;color:#ffd66b">Gleich läuft</div><div class="kurz">${esc(g.titel)}, ${esc(g.interpret)}</div></div>` : ''}${karte(g ? 310 : 330, 'Dein Foto hier zeigen')}</div></div>`;
   },
   top3() {
-    const h = [540, 400, 300];
+    const m = H - 1080, h = [[540 + m, 310], [400 + m * 0.6, 280], [300 + m * 0.23, 265]].map((x) => Math.round(Math.max(...x)));
     return `<div class="nacht bild">${grund(700, 420, feuerwerk(180, 330, 96, '#ff7d6e') + feuerwerk(1235, 300, 96, '#7fe0cf'), hinten())}<h1 style="position:absolute;left:72px;top:52px">Die Top 3 des Abends</h1>
       <div class="podest">${[1, 0, 2].map((i) => { const s = d.songs[i]; return `<div>${klein(s, i)}<div class="t zwei">${esc(s.titel)}</div><div class="w kurz">${esc(s.interpret)}</div><div class="s" style="height:${h[i]}px;background:${FARBE[i]}"><b>${i + 1}</b>${stimmen(s.stimmen)}</div></div>`; }).join('')}</div>
-      <div class="rechts">${karte(qrBreite(), 'Mitstimmen und mitwünschen')}${d.songs[3] ? `<div class="kasten">Dicht dahinter<div class="gross zwei">${esc(d.songs[3].titel)}</div><div class="kurz">${esc(d.songs[3].interpret)}, ${stimmen(d.songs[3].stimmen)}</div></div>` : ''}${gleich()}</div></div>`;
+      <div class="rechts spalte">${karte(qrBreite(), 'Mitstimmen und mitwünschen')}${d.songs[3] ? `<div class="kasten">Dicht dahinter<div class="gross zwei">${esc(d.songs[3].titel)}</div><div class="kurz">${esc(d.songs[3].interpret)}, ${stimmen(d.songs[3].stimmen)}</div></div>` : ''}${gleich()}</div></div>`;
   },
   countdown() {
-    return `<div class="nacht bild">${grund(960, 560, feuerwerk(230, 250, 160, '#ffd66b', 20, 11) + feuerwerk(1700, 230, 150, '#7fe0cf', 20, 11) + feuerwerk(170, 700, 110, '#ff8a7c') + feuerwerk(500, 110, 74, '#f3c9de') + feuerwerk(1400, 110, 74, '#ff8a7c') + STADT)}<div class="mitte"><h1>Gleich ist ${new Date(d.mitternacht + 3600000).getFullYear()}</h1><div class="zahl" id="zahl"></div><div id="zahltext"></div></div><div class="ecke">${qr(250)}${adresse()}</div></div>`;
+    return `<div class="nacht bild">${grund(960, 560, feuerwerk(230, 250, 160, '#ffd66b', 20, 11) + feuerwerk(1700, 230, 150, '#7fe0cf', 20, 11) + feuerwerk(170, 700, 110, '#ff8a7c') + feuerwerk(500, 110, 74, '#f3c9de') + feuerwerk(1400, 110, 74, '#ff8a7c') + STADT)}<div class="mitte" style="top:${190 + Math.min(0, (H - 1080) / 2)}px"><h1>Gleich ist ${new Date(d.mitternacht + 3600000).getFullYear()}</h1><div class="zahl" id="zahl"></div><div id="zahltext"></div></div><div class="ecke">${qr(250)}${adresse()}</div></div>`;
   },
   neujahr() {
     const f = [[260, 260, 190, '#ffd66b'], [1660, 240, 190, '#7fe0cf'], [230, 780, 150, '#ff8a7c'], [1690, 760, 150, '#f3c9de'], [640, 150, 110, '#ff8a7c'], [1290, 150, 110, '#ffd66b'], [960, 880, 120, '#7fe0cf']];
-    return `<div class="nacht bild">${grund(960, 520, f.map(([x, y, r, c]) => feuerwerk(x, y, r, c, 20, 11, 'knall')).join('') + STADT)}<div class="mitte"><h1>Frohes neues Jahr!</h1><div class="zahl">${new Date(d.mitternacht + 3600000).getFullYear()}</div></div></div>`;
+    return `<div class="nacht bild">${grund(960, 520, f.map(([x, y, r, c]) => feuerwerk(x, y, r, c, 20, 11, 'knall')).join('') + STADT)}<div class="mitte" style="top:${190 + Math.min(0, (H - 1080) / 2)}px"><h1>Frohes neues Jahr!</h1><div class="zahl">${new Date(d.mitternacht + 3600000).getFullYear()}</div></div></div>`;
   },
 };
 
@@ -108,7 +124,7 @@ function reihe() {
 function zeigen(neu) {
   const html = BILD[art]() + (offline ? '<div class="offline">Keine Verbindung</div>' : '');
   if (html === gezeichnet) return;
-  gezeichnet = html; buehne.innerHTML = html;
+  gezeichnet = html; buehne.innerHTML = html; einpassen();
   if (!neu) $('.bild').classList.add('still');
   const h = $('.hinten');
   if (h && !neu && hintergrund !== d.laeuft.cover) h.classList.add('wechsel');
@@ -128,7 +144,7 @@ function uhr() {
   const s = Math.max(0, Math.ceil((d.mitternacht - jetzt()) / 1000)), p = (n) => String(n).padStart(2, '0');
   const st = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
   z.textContent = s <= 10 ? s : st ? `${st}:${p(m)}:${p(s % 60)}` : `${m}:${p(s % 60)}`;
-  z.style.fontSize = st ? '280px' : '';
+  z.style.fontSize = Math.min(st ? 280 : 400, (B - 748) / (st ? 3.5 : 2.4)) + 'px'; // neben dem QR-Code muss Platz bleiben
   $('#zahltext').textContent = s <= 10 ? '' : st ? 'Stunden bis Mitternacht' : s <= 60 ? 'Sekunden! Alle zusammen!' : 'Minuten bis Mitternacht. Gläser holen!';
 }
 let modus = '';
@@ -142,6 +158,7 @@ function takt() {
 async function laden() {
   try {
     d = await api('wand'); versatz = d.jetzt - Date.now(); offline = false;
+    if (groesse !== d.groesse) { groesse = d.groesse; passen(); gezeichnet = ''; }
     const da = new Set(d.fotos.map((f) => f.id)), frisch = d.fotos.filter((f) => !bekannt.has(f.id));
     bekannt = da;
     const vorn = fotoReihe.slice(0, schon).filter((f) => da.has(f.id)), rest = fotoReihe.slice(schon).filter((f) => da.has(f.id));
@@ -149,4 +166,5 @@ async function laden() {
     takt(); zeigen(false);
   } catch { offline = true; if (d) zeigen(false); }
 }
+addEventListener('message', (e) => { if (e.origin === location.origin) laden(); }); // die Vorschau auf der DJ-Seite folgt sofort
 laden(); setInterval(laden, 4000); setInterval(takt, 250);

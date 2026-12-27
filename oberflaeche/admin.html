@@ -19,19 +19,19 @@
   <button type="button" class="rand" id="vergessen" hidden>Passwort vergessen</button>
 </form>
 <div id="seite" hidden>
-<nav id="reiter" aria-label="Bereiche"><p id="fest"></p><button data-reiter="musik">Musik</button><button data-reiter="listen">Playlists</button><button data-reiter="beamer">Beamer</button></nav>
+<nav id="reiter" aria-label="Bereiche"><p id="fest"></p><div id="jetzt"></div><button id="ohraus" class="an" hidden>Vorhören beenden</button><span class="groesse" id="seitengroesse" role="group" aria-label="Größe der Darstellung"><button data-groesse="-1" aria-label="Kleiner" title="Kleiner">−</button><button data-groesse="0" id="groesse" title="Zurück auf 100 %">100 %</button><button data-groesse="1" aria-label="Größer" title="Größer">+</button></span><button data-reiter="musik">Musik</button><button data-reiter="listen">Playlists</button><button data-reiter="beamer">Beamer</button><button data-reiter="handy">Handy</button><button id="mehr" aria-expanded="false" aria-controls="pult" aria-label="Einstellungen für die Musik" title="Einstellungen: Dienst, Gerät, Blenden, Vorhören"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button></nav>
+<div id="pult" hidden><div class="reihe" id="dienst"></div><div id="spielort"></div><button class="rand" id="ohrwahl"></button></div>
 <header data-bereich="beamer" hidden>
   <div class="links">
     <h1>Was zeigt der Beamer?</h1>
     <div id="modi"></div>
     <div id="takte"><b>Wechsel alle</b></div>
+    <div class="reihe regler"><b>Größe auf dem Beamer</b><span class="groesse" role="group" aria-label="Größe auf dem Beamer"><button data-regler="beamergroesse" data-schritt="-1" aria-label="Kleiner" title="Kleiner">−</button><button data-regler="beamergroesse" data-schritt="0" title="Zurück auf 100 %">100 %</button><button data-regler="beamergroesse" data-schritt="1" aria-label="Größer" title="Größer">+</button></span></div>
   </div>
   <div class="vorschau"><div><iframe src="about:blank" id="wand" title="Vorschau der Beamer-Ansicht" tabindex="-1"></iframe></div><a id="wandlink" class="knopf rand" href="/wand" target="_blank">Beamer-Ansicht öffnen</a></div>
 </header>
 <div id="musik" data-bereich="musik">
   <div id="ersteszeichen"></div>
-  <div class="pult"><div class="reihe" id="dienst"></div><div id="spielort"></div><button class="rand" id="ohrwahl"></button></div>
-  <div id="jetzt"></div>
   <div class="listen">
     <section aria-labelledby="k1"><h2 id="k1">Playlist</h2><p class="wer">Wird von oben nach unten gespielt.</p><ol id="playlist" class="liste"></ol></section>
     <section aria-labelledby="k3"><h2 id="k3">Suche</h2><p class="wer" id="suchort"></p><div class="suche"><input id="suchwort" type="search" aria-label="Interpret oder Lied suchen" placeholder="Interpret oder Lied" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><div id="woerter"></div><ol id="treffer" class="liste" aria-live="polite"></ol></div></section>
@@ -65,6 +65,15 @@
     </form>
   </section>
 </main>
+<header data-bereich="handy" hidden>
+  <div class="links">
+    <h1>Wie groß ist die Handyseite?</h1>
+    <p>Die Größe gilt für die Handys aller Gäste. Dort ändert sie sich nach ein paar Sekunden von selbst.</p>
+    <div class="reihe regler"><b>Größe auf den Handys</b><span class="groesse" role="group" aria-label="Größe auf den Handys"><button data-regler="handygroesse" data-schritt="-1" aria-label="Kleiner" title="Kleiner">−</button><button data-regler="handygroesse" data-schritt="0" title="Zurück auf 100 %">100 %</button><button data-regler="handygroesse" data-schritt="1" aria-label="Größer" title="Größer">+</button></span></div>
+    <div class="reihe regler"><b>Vorschau</b><button class="rand" data-handyseite="wuenschen">Wünschen</button><button class="rand" data-handyseite="rangliste">Rangliste</button><button class="rand" data-handyseite="fotos">Fotos</button></div>
+  </div>
+  <div class="telefon"><iframe src="about:blank" id="handy" title="Vorschau der Handyseite" tabindex="-1"></iframe></div>
+</header>
 <main data-bereich="beamer" hidden>
   <section class="breit">
     <h2>Partyfotos</h2>

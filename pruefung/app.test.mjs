@@ -362,6 +362,13 @@ test('Wand: Cover von Spotify werden durch das von Deezer ersetzt, wenn Titel un
   for (let i = 0; i < 50 && /scdn/.test((await cover())[0]); i++) await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(await cover(), ['https://cdn-images.dzcdn.net/a.jpg', 'https://i.scdn.co/image/a']);
 });
+test('Größe von Beamer und Handyseite stellt der DJ ein', async () => {
+  const wert = async () => [(await a('/api/wand')).j.groesse, (await a('/api/stand')).j.groesse];
+  assert.deepEqual(await wert(), [100, 100]);
+  await admin('/api/admin/einstellung', { beamergroesse: 120, handygroesse: 90 }); assert.deepEqual(await wert(), [120, 90]);
+  for (const falsch of [60, 140, '100', 100.5]) assert.equal((await admin('/api/admin/einstellung', { beamergroesse: falsch })).status, 400);
+  assert.deepEqual(await wert(), [120, 90]); await admin('/api/admin/einstellung', { beamergroesse: 100, handygroesse: 100 });
+});
 test('Alles löschen', async () => {
   await admin('/api/admin/leeren', {});
   const w = (await a('/api/wand')).j; assert.equal(w.songs.length + w.fotos.length, 0);

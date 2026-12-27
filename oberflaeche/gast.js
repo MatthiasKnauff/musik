@@ -4,6 +4,17 @@ let stand = null, treffer = [], suchnr = 0, bild = null, laedt = false;
 let uhr;
 function melden(text) { const m = $('#meldung'); m.textContent = text; m.hidden = false; clearTimeout(uhr); uhr = setTimeout(() => { m.hidden = true; }, 3500); }
 
+// ---- Größe: stellt der DJ für alle ein. Vergrößern mit zwei Fingern geht unabhängig davon.
+const GROESSE = 'groesse' + WURZEL;
+function groesseSetzen(g) {
+  document.body.style.zoom = g / 100; document.documentElement.style.setProperty('--groesse', g / 100);
+  document.documentElement.classList.toggle('eng', g > 100 && innerWidth / g * 100 < 350); // dann rutschen die Knöpfe unter den Titel
+  try { localStorage.setItem(GROESSE, g); } catch { /* ohne Speicher geht es auch */ }
+}
+try { groesseSetzen(Number(localStorage.getItem(GROESSE)) || 100); } catch { /* siehe oben */ }
+addEventListener('resize', () => { if (stand) groesseSetzen(stand.groesse); });
+addEventListener('message', (e) => { if (e.origin === location.origin) laden(); }); // die Vorschau auf der DJ-Seite folgt sofort
+
 // ---- Bereiche
 function bereich() {
   const ziel = ['wuenschen', 'rangliste', 'fotos'].find((b) => '#' + b === location.hash) || 'wuenschen';
@@ -25,6 +36,7 @@ async function zuruecknehmen(s) {
   melden(s.stimmen > 1 ? `Deine Stimme für „${s.titel}“ ist zurückgenommen.` : `Dein Wunsch „${s.titel}“ ist zurückgenommen.`);
 }
 function zeichnen() {
+  groesseSetzen(stand.groesse);
   $('#testband').hidden = !stand.test;
   $('#version').textContent = stand.version;
   $('#zu-wuensche').hidden = stand.wuenscheOffen;

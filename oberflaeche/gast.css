@@ -40,3 +40,6 @@ nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:re
 nav a{height:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--leise);font-size:15px;font-weight:700;text-decoration:none}
 nav a[aria-current]{color:var(--rot)}
 nav svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+input[type=text],input[type=search]{font-size:max(17px,calc(16px/var(--groesse,1)))} /* unter 16 Pixeln vergrößert das iPhone beim Tippen von selbst */
+.eng .zeile{flex-wrap:wrap}.eng .zeile>.inhalt{flex:1 1 calc(100% - 70px)}.eng .zeile>button{margin-left:auto}
+.eng .kopf svg g{display:none}.eng .zwei{grid-template-columns:1fr}.eng .kopf h1{font-size:36px;overflow-wrap:anywhere}

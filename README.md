@@ -41,6 +41,7 @@ Das Spotify-Konto gilt für alle. Automatisch weiter spielt nur die Veranstaltun
 ## Playlists
 
 Das Kopfhörer-Zeichen spielt eine Hörprobe (30 Sekunden, von Deezer) in dem Browser, in dem die DJ-Seite offen ist, auf Wunsch auf einem eigenen Ausgang. Den Ausgang wählen geht nur über https und nicht auf Android.
+Plus und Minus in der Leiste ändern die Größe der DJ-Seite, nur in diesem Browser. Die Größe von Beamer und Handyseite steht in den Reitern „Beamer“ und „Handy“ und gilt für alle.
 In der Mitte der DJ-Seite lässt sich ganz Spotify durchsuchen (ohne Verbindung Deezer), Treffer kommen per Ziehen oder „+“ in die Playlist.
 Auf der DJ-Seite per Link (Deezer, Spotify), aus dem eigenen Konto oder als Textliste laden. Die Lieder kommen ans Ende der Playlist und erscheinen den Gästen als Vorschläge.
 Musikwünsche stehen rechts daneben und lassen sich an jede Stelle der Playlist ziehen.

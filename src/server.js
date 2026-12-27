@@ -25,7 +25,7 @@ const db = { prepare: (q) => ablage.db.prepare(q), exec: (q) => ablage.db.exec(q
 if (!process.env.ADRESSE) subdomain.setzeHauptadresse(haupt.lesen('hauptadresse', ''));
 if (!haupt.lesen('geheim')) haupt.merken('geheim', randomBytes(32).toString('hex'));
 
-const VORGABE = { modus: 'wechsel', takt: 30, wuensche: true, fotos: true, freigabe: false, dienst: 'deezer', geraet: null, automatik: true, blenden: true };
+const VORGABE = { modus: 'wechsel', takt: 30, wuensche: true, fotos: true, freigabe: false, dienst: 'deezer', geraet: null, automatik: true, blenden: true, beamergroesse: 100, handygroesse: 100 };
 const einstellungen = () => ({ ...VORGABE, ...lesen('party', {}) });
 
 class Fehler extends Error { constructor(status, text) { super(text); this.status = status; } }
@@ -258,6 +258,7 @@ const PRUEFEN = {
   modus: (w) => ['wechsel', 'liste', 'fotos', 'countdown'].includes(w), takt: (w) => [15, 30, 60, 120].includes(w),
   wuensche: (w) => typeof w === 'boolean', automatik: (w) => typeof w === 'boolean', blenden: (w) => typeof w === 'boolean', fotos: (w) => typeof w === 'boolean', dienst: (w) => ['deezer', 'spotify'].includes(w),
   geraet: (w) => w === null || (typeof w?.id === 'string' && typeof w?.name === 'string' && w.id.length < 200 && w.name.length < 200), freigabe: (w) => typeof w === 'boolean',
+  beamergroesse: (w) => Number.isInteger(w) && w >= 70 && w <= 130, handygroesse: (w) => Number.isInteger(w) && w >= 80 && w <= 140,
 };
 const ADMIN = {
   einstellung(d) {
@@ -431,7 +432,7 @@ async function bearbeiten(req, res, url, weg) {
 
     if (weg === '/api/stand') {
       const gast = gastHolen(req, res), p = einstellungen();
-      return antwort(res, { version: VERSION, name: feste.eintrag(ablage.kennung).name, songs: rangliste(gast), laeuft: mitStatus('laeuft')[0] || null, gespielt: mitStatus('gespielt').slice(0, 30), fotos: fotos(6), wuenscheOffen: p.wuensche, fotosOffen: p.fotos, freigabe: p.freigabe, test: TEST });
+      return antwort(res, { version: VERSION, name: feste.eintrag(ablage.kennung).name, songs: rangliste(gast), laeuft: mitStatus('laeuft')[0] || null, gespielt: mitStatus('gespielt').slice(0, 30), fotos: fotos(6), wuenscheOffen: p.wuensche, fotosOffen: p.fotos, freigabe: p.freigabe, groesse: p.handygroesse, test: TEST });
     }
     if (weg === '/api/suche') {
       const gast = gastHolen(req, res), q = text(url.searchParams.get('q'), 80);
@@ -446,8 +447,8 @@ async function bearbeiten(req, res, url, weg) {
     }
     if (weg === '/api/wand') {
       const p = einstellungen(), songs = rangliste(), laeuft = mitStatus('laeuft')[0] || null, gleich = alsNaechstes(3);
-      coverTauschen([laeuft, ...gleich, ...songs.slice(0, 7)].filter(Boolean)).catch((e) => console.warn('Cover:', e.message));
-      return antwort(res, { modus: p.modus, takt: p.takt, jetzt: Date.now(), name: feste.eintrag(ablage.kennung).name, mitternacht: mitternacht(), adresse: eigeneAdresse(req).replace(/^https?:\/\//, ''), adresseZeigen: feste.eintrag(ablage.kennung).adresseZeigen === true, songs: songs.slice(0, 7), stimmen: songs.reduce((n, s) => n + s.stimmen, 0), laeuft, gleich, fotos: fotos(60) });
+      coverTauschen([laeuft, ...gleich, ...songs.slice(0, 11)].filter(Boolean)).catch((e) => console.warn('Cover:', e.message));
+      return antwort(res, { modus: p.modus, takt: p.takt, groesse: p.beamergroesse, jetzt: Date.now(), name: feste.eintrag(ablage.kennung).name, mitternacht: mitternacht(), adresse: eigeneAdresse(req).replace(/^https?:\/\//, ''), adresseZeigen: feste.eintrag(ablage.kennung).adresseZeigen === true, songs: songs.slice(0, 11), stimmen: songs.reduce((n, s) => n + s.stimmen, 0), laeuft, gleich, fotos: fotos(60) });
     }
     if (weg === '/api/admin/stand') {
       const mitMail = Boolean(feste.eintrag(ablage.kennung).zugang);

@@ -43,19 +43,19 @@ const GRIFF = '<span class="griff" aria-hidden="true"><svg width="14" height="20
 function zeichnen() {
   if (zug?.an) return; // nicht unter der Hand umbauen
   setze('#modi', MODI.filter(([w]) => s.mitternacht || w !== 'countdown').map(([w, n, u]) => `<button data-modus="${w}" aria-pressed="${s.modus === w}" class="${s.modus === w ? 'an' : ''}">${n}<small>${u}</small></button>`).join(''));
-  setze('#fest', `${esc(s.name)} <small class="wer">Version ${esc(s.version)}</small>`);
+  setze('#fest', `${esc(s.name)}<small class="wer">Version ${esc(s.version)}</small>`);
   setze('#takte', '<b>Wechsel alle</b>' + TAKTE.map(([w, n]) => `<button data-takt="${w}" aria-pressed="${s.takt === w}" class="rand ${s.takt === w ? 'an' : ''}">${n}</button>`).join(''));
   const mitDeezer = s.dienst === 'deezer', pult = mitDeezer || s.spotify.verbunden, steht = !mitDeezer && s.pausiert;
   const taste = (a, n, bild, aus) => `<button class="taste ${a}" data-steuern="${a}" aria-label="${n}" title="${n} (${{ vor: 'Pfeil rechts', zurueck: 'Pfeil links' }[a] || 'Leertaste'})" ${aus ? 'disabled' : ''}>${bild}</button>`;
   const mitte = !s.laeuft || steht ? taste('start', 'Start', START) : mitDeezer ? '' : taste('pause', 'Pause', PAUSE); // Pause gibt es bei Deezer nur im Deezer-Fenster
-  setze('#jetzt', pult || s.laeuft ? `<div class="jetzt">${s.laeuft ? `<div>${pult && steht ? 'Angehalten' : 'Läuft gerade'}<b>${esc(s.laeuft.titel)}</b>${esc(s.laeuft.interpret)}</div>` : '<div>Es läuft noch nichts<b>Bereit</b></div>'}${pult ? `<div class="tasten" role="group" aria-label="Musik steuern">${taste('zurueck', 'Zurück', VOR, !s.laeuft && !s.gespielt.length)}${mitte}${taste('vor', 'Vor', VOR)}</div>` : ''}</div>` : '');
+  setze('#jetzt', pult || s.laeuft ? `<div class="jetzt">${pult ? `<div class="tasten" role="group" aria-label="Musik steuern">${taste('zurueck', 'Zurück', VOR, !s.laeuft && !s.gespielt.length)}${mitte}${taste('vor', 'Vor', VOR)}</div>` : ''}${s.laeuft ? `<div class="lauf" title="${esc(s.laeuft.titel)}, ${esc(s.laeuft.interpret)}"><b>${esc(s.laeuft.titel)}</b><span>${pult && steht ? 'Angehalten: ' : ''}${esc(s.laeuft.interpret)}</span></div>` : '<div class="lauf"><b>Bereit</b><span>Es läuft noch nichts</span></div>'}</div>` : '<button id="einrichten">Abspielen einrichten</button>');
   const spielen = (l) => mitDeezer && l.link.includes('/search/') // ohne Deezer-Nummer hilft nur die Suche bei Deezer
     ? `<a class="knopf rund" href="${esc(l.link)}" target="_blank" rel="noopener" data-song="${l.id}" data-aktion="spielen" aria-label="${esc(l.titel)} in Deezer suchen" title="In Deezer suchen">${PLAY}</a>`
     : `<button class="rund" data-abspielen="${l.id}" aria-label="${esc(l.titel)} abspielen" title="Abspielen" ${pult ? '' : 'disabled'}>${PLAY}</button>`;
   const fehlt = (l) => s.dienst === 'spotify' && l.fehlt ? ' <b>Bei Spotify nicht gefunden</b>' : '';
   setze('#playlist', s.playlist.map((l, i) => `<li class="lied" data-id="${l.id}">${GRIFF}<span class="platz">${i + 1}${l.herkunft ? `<small title="Aus ${wo[l.herkunft]}">${wo[l.herkunft][0]}</small>` : ''}</span><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${fehlt(l)}</div></div>${ohr('id=' + l.id, l)}${spielen(l)}<button class="zu" data-song="${l.id}" data-aktion="herausnehmen" aria-label="${esc(l.titel)} aus der Playlist nehmen">×</button></li>`).join('') || '<li class="leer">Noch leer. Lade unter „Playlists“ eine oder zieh Lieder aus der Suche oder den Wünschen hierher.</li>');
   setze('#songs', s.songs.map((l) => `<li class="lied ${l.stelle ? 'drin' : ''}" data-id="${l.id}">${GRIFF}<span class="platz" title="Stimmen">${l.stimmen}</span><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${l.stelle ? `, in der Playlist auf Platz ${l.stelle}` : ''}${fehlt(l)}</div></div>${ohr('id=' + l.id, l)}<button class="rund rand" data-vorn="${l.id}" aria-label="${esc(l.titel)} als Nächstes in die Playlist" title="Als Nächstes in die Playlist">+</button><button class="zu" data-song="${l.id}" data-aktion="entfernen" data-frage="Weg?" aria-label="${esc(l.titel)} löschen">×</button></li>`).join('') || '<li class="leer">Noch keine Wünsche.</li>');
-  trefferZeichnen();
+  trefferZeichnen(); reglerZeichnen();
   $('#gespieltzahl').textContent = s.gespielt.length;
   setze('#gespielt', s.gespielt.map((l) => `<div class="zeile"><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}</div></div><button class="rand" data-song="${l.id}" data-aktion="zurueck">Zurück auf die Liste</button></div>`).join(''));
   setze('#fotos', s.fotoliste.map((f) => `<div class="${f.sichtbar ? '' : 'aus'}"><img src="${WURZEL}/fotos/${f.id}.jpg" alt="Foto von ${esc(f.name || 'einem Gast')}" loading="lazy"><b>${esc(f.name || 'Ohne Namen')}, ${uhrzeit(f.zeit)}</b>${f.text ? `<span class="wer">${esc(f.text)}</span>` : ''}<button class="${f.sichtbar ? 'rand' : 'an'}" data-foto="${f.id}" data-aktion="${f.sichtbar ? 'ausblenden' : 'zeigen'}">${f.sichtbar ? 'Ausblenden' : 'Zeigen'}</button><button class="rand" data-foto="${f.id}" data-aktion="loeschen" data-frage="Wirklich löschen?">Löschen</button></div>`).join('') || '<p>Noch keine Fotos.</p>');
@@ -74,11 +74,40 @@ function zeichnen() {
   $('#version').textContent = `${s.test ? 'Testserver, ' : ''}Version ${s.version}. Der QR-Code führt zu ${s.adresse}`;
 }
 
+// ---- Größe der ganzen Seite. Wie viele Spalten passen, richtet sich danach, deshalb Klassen statt @media
+let groesse = 100;
+try { groesse = Number(localStorage.groesse) || 100; } catch {}
+function groesseSetzen(g) {
+  groesse = Math.min(200, Math.max(50, g)); try { localStorage.groesse = groesse; } catch {}
+  const w = document.documentElement, breit = innerWidth / groesse * 100;
+  document.body.style.zoom = groesse / 100; w.style.setProperty('--groesse', groesse / 100);
+  for (const [k, an] of Object.entries({ winzig: breit <= 560, schmal: breit <= 760, mittel: breit > 760 && breit <= 1000, weit: breit > 1000, eng: breit > 1000 && breit <= 1240 })) w.classList.toggle(k, an);
+  $('#seitengroesse').hidden = innerWidth <= 560 && groesse === 100; // am Handy geht das mit zwei Fingern
+  $('#groesse').textContent = groesse + ' %'; $('[data-groesse="-1"]').disabled = groesse <= 50; $('[data-groesse="1"]').disabled = groesse >= 200;
+}
+groesseSetzen(groesse); addEventListener('resize', () => groesseSetzen(groesse));
+
+// ---- Größe von Beamer und Handyseite: gilt überall, deshalb merkt sie sich der Server
+const SPANNE = { beamergroesse: [70, 130], handygroesse: [80, 140] };
+function reglerZeichnen() {
+  for (const k of document.querySelectorAll('[data-regler]')) {
+    const g = s[k.dataset.regler], [von, bis] = SPANNE[k.dataset.regler], schritt = Number(k.dataset.schritt);
+    if (schritt) k.disabled = schritt < 0 ? g <= von : g >= bis; else k.textContent = g + ' %';
+  }
+}
+async function regeln(feld, schritt) {
+  const [von, bis] = SPANNE[feld]; s[feld] = schritt ? Math.min(bis, Math.max(von, s[feld] + 10 * schritt)) : 100; reglerZeichnen();
+  await tun('einstellung', { [feld]: s[feld] });
+  for (const f of ['#wand', '#handy']) $(f).contentWindow.postMessage('neu', location.origin);
+}
+const handySeite = (b) => { $('#handy').src = `${WURZEL}/#${b}`; document.querySelectorAll('[data-handyseite]').forEach((k) => { k.classList.toggle('an', k.dataset.handyseite === b); }); };
+
 // ---- Reiter: Beim Musikmachen steht nichts darüber oder darunter, wohin man aus Versehen scrollt
 function reiter(name) {
   const da = $(`[data-reiter="${CSS.escape(name)}"]`) ? name : 'musik';
   document.querySelectorAll('[data-bereich]').forEach((b) => { b.hidden = b.dataset.bereich !== da; });
   document.querySelectorAll('[data-reiter]').forEach((k) => k.toggleAttribute('aria-current', k.dataset.reiter === da));
+  if (da === 'handy' && $('#handy').getAttribute('src') === 'about:blank') handySeite('wuenschen');
   history.replaceState(null, '', location.pathname + location.search + (da === 'musik' ? '' : '#' + da)); scrollTo(0, 0);
 }
 reiter(location.hash.slice(1));
@@ -164,10 +193,10 @@ addEventListener('pointermove', (e) => {
   if (!zug.an) {
     if (Math.hypot(zug.x - zug.x0, zug.y - zug.y0) < 6) return;
     const r = zug.l.getBoundingClientRect(); zug.an = true; zug.dx = zug.x0 - r.left; zug.dy = zug.y0 - r.top;
-    zug.schatten = zug.l.cloneNode(true); zug.schatten.classList.add('schatten'); zug.schatten.style.width = r.width + 'px'; document.body.append(zug.schatten);
+    zug.schatten = zug.l.cloneNode(true); zug.schatten.classList.add('schatten'); zug.schatten.style.width = r.width / groesse * 100 + 'px'; document.body.append(zug.schatten);
     zug.strich = document.createElement('li'); zug.strich.className = 'strich'; zug.l.classList.add('gezogen'); document.body.classList.add('zieht'); requestAnimationFrame(rollen);
   }
-  zug.schatten.style.left = zug.x - zug.dx + 'px'; zug.schatten.style.top = zug.y - zug.dy + 'px';
+  zug.schatten.style.left = (zug.x - zug.dx) / groesse * 100 + 'px'; zug.schatten.style.top = (zug.y - zug.dy) / groesse * 100 + 'px';
 });
 function ablegen(gilt) {
   if (!zug) return;
@@ -184,7 +213,7 @@ const probe = new Audio(), waehlbar = Boolean(probe.setSinkId && navigator.media
 let hoert = '', wartet = '', ausgang = null;
 try { ausgang = JSON.parse(localStorage.ausgang || 'null'); } catch {}
 // Läuft eine Probe, beendet sie dieser Knopf: Ihr Lied kann inzwischen aus der Liste verschwunden sein.
-const ohrwahlZeichnen = () => { $('#ohrwahl').classList.toggle('an', Boolean(hoert)); $('#ohrwahl').textContent = hoert ? 'Vorhören beenden' : `Vorhören über: ${ausgang?.name || (waehlbar ? 'noch nicht gewählt' : 'dieses Gerät')}`; };
+const ohrwahlZeichnen = () => { $('#ohraus').hidden = !hoert; $('#ohrwahl').textContent = `Vorhören über: ${ausgang?.name || (waehlbar ? 'noch nicht gewählt' : 'dieses Gerät')}`; };
 ohrwahlZeichnen();
 function probeAus() { hoert = ''; probe.pause(); probe.removeAttribute('src'); ohrwahlZeichnen(); if (s) zeichnen(); }
 async function vorhoeren(frage) {
@@ -240,6 +269,11 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { if (e.key === ' ' && musiktaste(e)) e.preventDefault(); }); // Firefox drückt Knöpfe erst beim Loslassen
 
+// ---- Einstellungen für die Musik: klappen unter der Leiste auf, damit die Listen den Platz haben
+function pultZeigen(an) { $('#pult').hidden = !an; $('#mehr').setAttribute('aria-expanded', an); }
+addEventListener('pointerdown', (e) => { if (!$('#pult').hidden && !e.target.closest('#pult,#mehr,#einrichten,dialog')) pultZeigen(false); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('dialog[open]')) pultZeigen(false); });
+
 // Endgültiges braucht einen zweiten Druck
 function bestaetigt(k, frage) {
   if (k.dataset.sicher) return true;
@@ -252,10 +286,15 @@ document.addEventListener('click', async (e) => {
   const d = k.dataset;
   if (d.frage && !bestaetigt(k, d.frage)) return;
   if (d.ohr) return vorhoeren(d.ohr);
-  if (k.id === 'ohrwahl') return hoert ? probeAus() : ausgangWaehlen();
+  if (k.id === 'ohraus') return probeAus();
+  if (k.id === 'ohrwahl') return ausgangWaehlen();
+  if (k.id === 'mehr' || k.id === 'einrichten') return pultZeigen($('#pult').hidden);
   if (k.id === 'ausgangfragen') return ausgangFragen();
   if (k.id === 'ausgangzu') { wartet = ''; return $('#ausgang').close(); }
   if (d.ausgang !== undefined) return ausgangNehmen(d.ausgang, d.name);
+  if (d.groesse) return groesseSetzen(Number(d.groesse) ? groesse + 10 * Number(d.groesse) : 100);
+  if (d.regler) return regeln(d.regler, Number(d.schritt));
+  if (d.handyseite) return handySeite(d.handyseite);
   if (d.reiter) return reiter(d.reiter);
   if (d.modus) return tun('einstellung', { modus: d.modus });
   if (d.takt) return tun('einstellung', { takt: Number(d.takt) });
