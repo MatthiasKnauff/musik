@@ -4,7 +4,7 @@ header{display:flex;flex-wrap:wrap;gap:28px 48px;padding:32px max(20px,calc(((10
 #modi{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
 #modi button{flex-direction:column;align-items:flex-start;gap:2px;min-height:84px;padding:12px 16px;border:2px solid var(--tinte);border-radius:18px;background:var(--flaeche);color:var(--tinte);font-size:19px;font-weight:800;text-align:left}
 #dienst{align-items:center}#dienst button.an{background:var(--tinte);border-color:var(--tinte);color:var(--flaeche)}
-#spotify:empty{display:none}#spielort p{margin:0}
+#spielort p{margin:0}
 select{height:48px;max-width:100%;padding:0 12px;border:2px solid var(--tinte);border-radius:14px;background:var(--flaeche);color:var(--tinte);font:500 17px Figtree,sans-serif}
 #reiter{position:sticky;top:0;z-index:7;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 20px;background:var(--zart)}
 #reiter button{background:none;color:var(--tinte)}#reiter button[aria-current],#mehr[aria-expanded=true]{background:var(--tinte)!important;color:var(--flaeche)!important}#reiter #ohraus,#reiter #einrichten{background:var(--gruen);color:#fff}#mehr{width:44px;padding:0}
@@ -14,11 +14,11 @@ select{height:48px;max-width:100%;padding:0 12px;border:2px solid var(--tinte);b
 #pult{position:fixed;z-index:6;top:var(--oben,60px);right:20px;width:min(560px,calc(100vw / var(--groesse) - 40px));max-height:calc(100dvh / var(--groesse) - var(--oben,60px) - 20px);overflow-y:auto;display:flex;flex-direction:column;align-items:flex-start;gap:14px;padding:20px;border-radius:20px;background:var(--flaeche);box-shadow:0 10px 40px #2b0d2655}
 #pult #spielort{display:flex;flex-direction:column;gap:10px}
 .anleitung{padding:14px 16px;border-radius:14px;background:var(--zart)}.anleitung ol{margin:8px 0 0;padding-left:22px;display:flex;flex-direction:column;gap:8px}.anleitung a{color:inherit;font-weight:700}
-.breit{grid-column:1/-1}.unten{grid-column:1/-1;padding-top:24px;border-top:2px solid var(--linie)}#linkform{width:100%;max-width:640px}
+.breit{grid-column:1/-1}.unten{grid-column:1/-1;padding-top:24px;border-top:2px solid var(--linie)}
 h3{margin:8px 0 0;font-size:18px;font-weight:800}section p{margin:0}
-#linkform,#profilform{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+#profilform{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
 textarea{width:100%;padding:12px 14px;border:2px solid var(--tinte);border-radius:14px;background:var(--flaeche);color:var(--tinte);font:500 17px/1.4 Figtree,sans-serif;resize:vertical}
-#konto:empty{display:none}#konto{max-height:420px;overflow-y:auto}
+
 #modi small{font-size:15px;font-weight:500}
 #modi button.an,#takte button.an{background:var(--tinte);border-color:var(--tinte);color:var(--flaeche)}
 #takte{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
@@ -109,3 +109,23 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:p
 #ansichten{display:flex;flex-direction:column;gap:12px;padding:18px 20px;border-radius:18px;background:var(--flaeche)}#ansichten[hidden],#ansichten [hidden]{display:none!important}#ansichten h2{margin:0}
 #ansichten>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:8px 16px}#ansichten label{display:flex;align-items:center;gap:10px;min-height:48px;font-weight:700;line-height:1.2;cursor:pointer}
 #ansichten input{flex:none;width:24px;height:24px;margin:0;accent-color:var(--gruen)}#ansichten svg{flex:none;width:64px;height:36px;border-radius:5px;background:var(--linie)}#ansichten .f{fill:var(--gruen)}#ansichten .q{fill:var(--tinte)}#ansichten .t{fill:var(--leise);opacity:.5}
+/* Reiter Playlists: beide Ansichten zeigen dieselben vier Teile, nur anders verteilt */
+#listenseite{display:grid;max-width:1560px;gap:20px 24px;padding:14px 20px 24px;grid-template-columns:minmax(0,1fr)}#listenseite section{gap:10px}
+.kopf{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-height:44px}.kopf h2{font-size:24px}.kopf>.wer{margin-left:auto}
+.wahl{display:inline-flex;padding:2px;border:2px solid var(--tinte);border-radius:24px}.wahl button{min-height:36px;padding:0 14px;background:none;color:var(--tinte)}.wahl button.an{background:var(--tinte);color:var(--flaeche)}
+.kopf h2+.wahl{margin-left:auto}#kontofilter{flex:1 1 130px;width:auto;height:44px;font-size:16px}#kontofilter:disabled{opacity:.5}
+#listenseite .liste{height:auto;max-height:480px}#listenseite .zeile{padding:8px 6px}#listenseite .zeile button{min-height:40px}
+.cover.ohne{display:grid;place-items:center;background:var(--linie);color:var(--leise);font-size:24px}img.cover{background:var(--linie)}
+#listenseite button.geladen{padding:0 8px;background:none;color:var(--gruentext);font-weight:800}
+#linkform{display:flex;align-items:flex-end;gap:10px}#link{flex:1;height:auto;min-height:44px;padding:8px 14px;font-size:16px;resize:none}
+.kasten{display:flex;flex-direction:column;gap:10px;padding:12px 16px 16px;border:2px solid var(--linie);border-radius:18px}#spotify>div{display:flex;flex-direction:column;gap:10px}#spotify:empty{display:none}
+#konto #profilform{padding:12px}#konto details{padding:0 6px}
+.mittel #listenseite{grid-template-columns:repeat(2,minmax(0,1fr))}.mittel #aussuchen{grid-row:span 3}.mittel .spalten #konto{max-height:none}
+.weit #listenseite{height:calc((100dvh / var(--groesse)) - 76px);min-height:640px;padding-bottom:4px}.weit #listenseite section{min-height:0}.weit #listenseite .liste{flex:1 1 0;max-height:none}
+.weit #listenseite.spalten{grid-template:auto minmax(0,1fr)/repeat(3,minmax(0,1fr))}.weit .spalten :is(#aussuchen,#geladen){grid-row:span 2}
+.weit #listenseite.kacheln{grid-template:minmax(0,1fr) auto auto/minmax(0,1fr) min(420px,34%);row-gap:0}.weit .kacheln>#aussuchen{grid-row:1/4}
+.weit .kacheln>section:not(#aussuchen){grid-column:2;padding:10px 18px;background:var(--zart)}.weit .kacheln>#geladen{border-radius:22px 22px 0 0}.weit .kacheln>:is(#gespieltteil,#wunschteil:has(+.nichts)){border-radius:0 0 22px 22px;padding-bottom:18px}
+.weit .kacheln>section:not(#aussuchen) .liste{border-color:transparent}.weit .kacheln .kasten{padding:0;border:0}.weit .kacheln>#gespieltteil .liste{flex:none;max-height:150px}.kacheln>#gespieltteil.nichts{display:none}
+.kacheln #konto{border-color:transparent;padding:4px}.kacheln #konto:has(.zeile){display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:18px;align-content:start}.kacheln #konto>:not(.zeile){grid-column:1/-1}
+.kacheln #konto .zeile{position:relative;flex-direction:column;align-items:stretch;gap:6px;padding:0;border:0}.kacheln #konto .zeile>.cover{width:100%;height:auto;aspect-ratio:1;border-radius:14px}.kacheln #konto .zeile .cover.ohne{font-size:64px}
+.kacheln #konto .zeile{container-type:inline-size}.kacheln #konto .zeile button{position:absolute;right:8px;top:calc(100cqw - 48px);padding:0 14px;border-color:transparent;background:var(--flaeche);box-shadow:0 2px 10px #0005}

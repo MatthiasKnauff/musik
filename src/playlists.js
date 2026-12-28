@@ -62,7 +62,7 @@ export async function laden(ablage, d) {
   let quelle, liste;
   if (d.dienst && /^[A-Za-z0-9]{1,40}$/.test(d.kennung || '')) quelle = { dienst: d.dienst, kennung: d.kennung };
   else if (/https?:\/\/|spotify:/.test(d.text || '')) quelle = await linkLesen(d.text);
-  if (quelle?.profil) throw new Error('Das ist ein Profil. Trag es unter „Aus meinem Konto“ ein.');
+  if (quelle?.profil) throw new Error('Das ist ein Profil. Trag es unter „Meine Playlists“ bei Deezer ein.');
   if (!quelle) { liste = ausText(String(d.text || '')); quelle = { dienst: 'text', kennung: String(Date.now()) }; }
   else liste = quelle.dienst === 'spotify' ? await ausSpotify(ablage, quelle.kennung) : await ausDeezer(quelle.kennung);
   if (!liste.titel.length) throw new Error('In dieser Playlist sind keine Lieder.');
@@ -83,7 +83,7 @@ export async function ausKonto(ablage, dienst) {
     const alle = [];
     for (let ab = 0; ab < 200; ab += 50) {
       const j = await ruf(ablage, `/me/playlists?limit=50&offset=${ab}`);
-      alle.push(...j.items.filter(Boolean).map((p) => ({ kennung: p.id, name: p.name, anzahl: p.items?.total ?? p.tracks?.total ?? null })));
+      alle.push(...j.items.filter(Boolean).map((p) => ({ kennung: p.id, name: p.name, anzahl: p.items?.total ?? p.tracks?.total ?? null, cover: p.images?.at(-2)?.url || p.images?.[0]?.url || null })));
       if (!j.next) break;
     }
     return alle;
@@ -92,5 +92,5 @@ export async function ausKonto(ablage, dienst) {
   if (!profil) return [];
   let j;
   try { j = await deezer(`/user/${profil}/playlists?limit=200`); } catch { throw new Error('Deezer antwortet nicht oder das Profil ist privat.'); }
-  return j.data.map((p) => ({ kennung: String(p.id), name: p.title, anzahl: p.nb_tracks ?? null }));
+  return j.data.map((p) => ({ kennung: String(p.id), name: p.title, anzahl: p.nb_tracks ?? null, cover: p.picture_medium || null }));
 }

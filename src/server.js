@@ -340,7 +340,7 @@ function adminStand(req) {
     playlist: reihe.map((s) => ({ id: s.id, titel: s.titel, interpret: s.interpret, fehlt: s.spotify === '', herkunft: s.herkunft, anfang: s.anfang, ende: s.ende, dauer: s.dauer, link: deezerLink(s) })),
     vorbei: vorbei().map((s) => ({ id: s.id, titel: s.titel, interpret: s.interpret, fehlt: s.spotify === '', herkunft: s.herkunft, anfang: s.anfang, ende: s.ende, dauer: s.dauer, link: deezerLink(s) })),
     laeuft: mitStatus('laeuft')[0] || null, pausiert: spieler().pausiert(), verlauf: einstellungen().dienst === 'spotify' ? spieler().verlauf(mitStatus('laeuft')[0]?.id) : null, gespielt: mitStatus('gespielt'),
-    playlists: db.prepare('SELECT p.id, p.dienst, p.name, COUNT(t.id) AS anzahl FROM playlist p JOIN playlisttitel t ON t.playlist = p.id GROUP BY p.id ORDER BY p.zeit').all(), deezerprofil: Boolean(lesen('deezerprofil', '')),
+    playlists: db.prepare('SELECT p.id, p.dienst, p.kennung, p.name, COUNT(t.id) AS anzahl, (SELECT cover FROM playlisttitel WHERE playlist = p.id AND cover IS NOT NULL ORDER BY pos LIMIT 1) AS cover FROM playlist p JOIN playlisttitel t ON t.playlist = p.id GROUP BY p.id ORDER BY p.zeit').all(), deezerprofil: Boolean(lesen('deezerprofil', '')),
     fotoliste: db.prepare('SELECT id, name, text, sichtbar, zeit FROM foto ORDER BY zeit DESC').all(),
     spotify: { eingerichtet: spotify.eingerichtet, verbunden: spotify.verbunden(ablage), darfListen: spotify.darfListen(ablage), https: eigeneAdresse(req).startsWith('https://'), fragen: !lesen('spotifygefragt', false), link: lesen('spotify', {}).link || null },
   };
@@ -797,7 +797,7 @@ export const server = createServer((req, res) => {
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('x-frame-options', 'SAMEORIGIN');
   res.setHeader('referrer-policy', 'same-origin');
-  res.setHeader('content-security-policy', "default-src 'self'; media-src 'self' https://*.dzcdn.net https://*.itunes.apple.com; img-src 'self' blob: https://*.dzcdn.net https://*.mzstatic.com https://*.scdn.co; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
+  res.setHeader('content-security-policy', "default-src 'self'; media-src 'self' https://*.dzcdn.net https://*.itunes.apple.com; img-src 'self' blob: https://*.dzcdn.net https://*.mzstatic.com https://*.scdn.co https://*.spotifycdn.com; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
   const url = new URL(req.url.replace(/^\/+/, '/'), 'http://x'), { kennung, weg, wurzel } = feste.zuordnen(hostVon(req), url.pathname);
   feste.in(kennung, () => bearbeiten(req, res, url, weg), wurzel).catch((e) => {
     if (!e.status) console.error(e);

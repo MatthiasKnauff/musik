@@ -67,8 +67,8 @@ function zeichnen() {
   setzeListe('#songs', s.songs.map((l) => `<li class="lied ${l.stelle ? 'drin' : ''} ${offen('id=' + l.id)}" data-id="${l.id}">${GRIFF}<span class="platz" title="Stimmen">${l.stimmen}</span><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}${l.stelle ? `, in der Playlist auf Platz ${l.stelle}` : ''}${fehlt(l)}</div></div>${ohr('id=' + l.id, l)}<button class="rund rand" data-vorn="${l.id}" aria-label="${esc(l.titel)} als Nächstes in die Playlist" title="Als Nächstes in die Playlist">+</button><button class="zu" data-song="${l.id}" data-aktion="entfernen" data-frage="Weg?" aria-label="${esc(l.titel)} löschen">×</button>${wischer('id=' + l.id, l)}</li>`).join('') || '<li class="leer">Noch keine Wünsche.</li>');
   streifenZeigen(); trefferZeichnen(); reglerZeichnen();
   const lief = s.gespielt.filter((l) => !s.vorbei.some((v) => v.id === l.id)); // die übrigen stehen unten in der Playlist
-  $('#gespieltzahl').textContent = lief.length;
-  setze('#gespielt', lief.map((l) => `<div class="zeile"><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}</div></div><button class="rand" data-song="${l.id}" data-aktion="zurueck">Zurück auf die Liste</button></div>`).join(''));
+  $('#gespieltzahl').textContent = lief.length ? lieder(lief.length) : ''; $('#gespieltteil').classList.toggle('nichts', !lief.length);
+  setze('#gespielt', lief.map((l) => `<div class="zeile"><div class="inhalt"><div class="titel">${esc(l.titel)}</div><div class="wer">${esc(l.interpret)}</div></div><button class="rand" data-song="${l.id}" data-aktion="zurueck" title="Zurück auf die Liste">Zurück</button></div>`).join('') || '<p class="leer">Noch nichts. Lieder aus der Playlist stehen nach dem Spielen dort ganz unten.</p>');
   setze('#fotos', s.fotoliste.map((f) => `<div class="${f.sichtbar ? '' : 'aus'}"><img src="${WURZEL}/fotos/${f.id}.jpg" alt="Foto von ${esc(f.name || 'einem Gast')}" loading="lazy"><b>${esc(f.name || 'Ohne Namen')}, ${uhrzeit(f.zeit)}</b>${f.text ? `<span class="wer">${esc(f.text)}</span>` : ''}<button class="${f.sichtbar ? 'rand' : 'an'}" data-foto="${f.id}" data-aktion="${f.sichtbar ? 'ausblenden' : 'zeigen'}">${f.sichtbar ? 'Ausblenden' : 'Zeigen'}</button><button class="rand" data-foto="${f.id}" data-aktion="loeschen" data-frage="Wirklich löschen?">Löschen</button></div>`).join('') || '<p>Noch keine Fotos.</p>');
   const k = s.spotify, mitSpotify = s.dienst === 'spotify';
   setze('#dienst', '<b>Abspielen mit</b>' + [['deezer', 'Deezer'], ['spotify', 'Spotify']].map(([w, n]) => `<button data-dienst="${w}" aria-pressed="${s.dienst === w}" class="rand ${s.dienst === w ? 'an' : ''}">${n}</button>`).join(''));
@@ -77,9 +77,9 @@ function zeichnen() {
   setze('#spielort', !mitSpotify ? '<p class="wer">Deezer spielt ganze Lieder nur in seinem eigenen Fenster. Vor und Zurück wechseln dort das Lied, Pause drückst du im Deezer-Fenster. Alles von hier aus steuern und automatisch weiter geht nur mit Spotify.</p><div class="anleitung"><b>Bei Deezer einstellen</b><ol><li><b>Damit das richtige Lied spielt:</b> Klick im Deezer-Fenster unten rechts auf das Regler-Symbol und schalte „Synchronisierte Warteschlange“ aus. Sonst holt Deezer nach dem Wechsel das alte Lied zurück.</li><li><b>Damit Deezer nicht „Website verlassen?“ fragt:</b> Öffne <a href="https://www.deezer.com/account/share" target="_blank" rel="noopener">deine Deezer-Einstellungen, Reiter „Teilen“</a>. Nimm unter „Ich möchte“ das Häkchen „Benachrichtigt werden, wenn ich Deezer verlasse, während noch Musik abgespielt wird“ heraus.</li><li>Lade danach das Deezer-Fenster neu.</li><li><b>Damit jedes Lied von selbst losspielt:</b> Klick einmal irgendwo ins Deezer-Fenster, sobald es aufgegangen ist, und lass es offen. Vorher blockiert der Browser den Ton, und du musst selbst Play drücken. In Edge geht es auch dauerhaft: Einstellungen, „Cookies und Website-Berechtigungen“, „Alle Berechtigungen“, „Medien-Autoplay“, dort unter „Zulassen“ https://www.deezer.com hinzufügen.</li></ol></div>' : !k.eingerichtet ? '<p>In der Deploy-Automatik fehlen noch SPOTIFY_CLIENT_ID und SPOTIFY_CLIENT_SECRET.</p>'
     : !k.verbunden ? (k.https ? `<a class="knopf" href="${WURZEL}/api/spotify/verbinden">Mit Spotify verbinden</a>` : '<p>Verbinden geht nur über die https-Adresse, also auf dem Produktivserver.</p>')
     : `<label for="geraet"><b>Gerät</b></label><div class="reihe"><select id="geraet"><option value="">Das gerade aktive</option>${wahl.map((g) => `<option value="${esc(g.name)}" ${s.geraet?.name === g.name ? 'selected' : ''}>${esc(g.name)}${g.fehlt ? ' (nicht erreichbar)' : ''}</option>`).join('')}</select><button class="rand" id="geraetesuchen">Geräte suchen</button></div>${geraete.length ? '' : '<p class="wer">Kein Gerät gefunden. Öffne Spotify dort, wo die Musik laufen soll, und such noch einmal.</p>'}${weiter}`);
-  setze('#spotify', k.verbunden ? `<div class="reihe"><button class="rand" id="abgleich">Rangliste als Spotify-Playlist speichern</button>${k.link ? `<a class="knopf rand" href="${esc(k.link)}" target="_blank" rel="noopener">Playlist öffnen</a>` : ''}<a class="knopf rand" href="${WURZEL}/api/spotify/verbinden">Anderes Spotify-Konto verbinden</a></div>` : '');
+  setze('#spotify', k.verbunden ? `<div><button class="rand" id="abgleich">Rangliste als Spotify-Playlist speichern</button>${k.link ? `<a class="knopf rand" href="${esc(k.link)}" target="_blank" rel="noopener">Playlist öffnen</a>` : ''}<a class="knopf rand" href="${WURZEL}/api/spotify/verbinden">Anderes Spotify-Konto verbinden</a></div>` : '');
   setze('#ersteszeichen', k.fragen && k.eingerichtet && k.https && !k.verbunden ? `<div class="willkommen"><h2>Verbinde dein Spotify-Konto</h2><p>Die Musik läuft dann über dein eigenes Konto. Du brauchst Spotify Premium.</p><div class="reihe"><a class="knopf" href="${WURZEL}/api/spotify/verbinden">Mit Spotify verbinden</a><button class="rand" id="ohnespotify">Ohne Spotify weiter</button></div></div>` : '');
-  setze('#playlists', s.playlists.map((p) => `<div class="zeile"><div class="inhalt"><div class="titel">${esc(p.name)}</div><div class="wer">${wo[p.dienst]}, ${p.anzahl} ${p.anzahl === 1 ? 'Lied' : 'Lieder'}</div></div><button class="zu" data-playlistweg="${p.id}" data-frage="Weg?" aria-label="${esc(p.name)} entfernen">×</button></div>`).join('') || '<p>Noch keine Playlist geladen.</p>');
+  listenZeichnen();
   if (mitSpotify && k.verbunden && !gesucht) geraeteSuchen();
   $('#wuensche').checked = s.wuensche; $('#fotosoffen').checked = s.fotos; $('#freigabe').checked = s.freigabe;
   $('#version').textContent = `${s.test ? 'Testserver, ' : ''}Version ${s.version}. Der QR-Code führt zu ${s.adresse}`;
@@ -171,6 +171,7 @@ function reiter(name) {
   document.querySelectorAll('[data-bereich]').forEach((b) => { b.hidden = b.dataset.bereich !== da; });
   document.querySelectorAll('[data-reiter]').forEach((k) => k.toggleAttribute('aria-current', k.dataset.reiter === da));
   if (da === 'handy' && $('#handy').getAttribute('src') === 'about:blank') handySeite('wuenschen');
+  if (da === 'listen' && s) listenZeichnen();
   history.replaceState(null, '', location.pathname + location.search + (da === 'musik' ? '' : '#' + da)); scrollTo(0, 0);
 }
 reiter(location.hash.slice(1));
@@ -267,28 +268,47 @@ function countdownStellen() {
 const dazu = (l, vor) => tun('treffer', { spotify: l.spotify, deezer: l.deezer, vor });
 
 // ---- Playlists
+// ---- Reiter Playlists: zwei Ansichten, drei Spalten oder große Cover, das merkt sich dieser Browser
+let konto = null, art = 'spalten'; // konto: { dienst, playlists } oder { dienst, html }, wenn es statt der Playlists etwas zu sagen gibt
+try { if (localStorage.playlistansicht === 'kacheln') art = 'kacheln'; } catch {}
+function artNehmen(a) { art = a; try { localStorage.playlistansicht = a; } catch {} listenZeichnen(); }
+const lieder = (n) => `${n} ${n === 1 ? 'Lied' : 'Lieder'}`;
+const plattenbild = (url) => url ? `<img class="cover" src="${esc(url)}" alt="" loading="lazy">` : '<span class="cover ohne" aria-hidden="true">♪</span>';
+function listenZeichnen() {
+  if ($('#listenseite').hidden) return;
+  if (!konto) { let d; try { d = localStorage.konto; } catch {} return kontoZeigen(['spotify', 'deezer'].includes(d) ? d : !s.spotify.darfListen && s.deezerprofil ? 'deezer' : 'spotify'); }
+  $('#listenseite').className = art; waehlen('ansichtart', art); waehlen('konto', konto.dienst);
+  const alle = konto.playlists || [], q = glatt($('#kontofilter').value), da = alle.filter((p) => q.split(' ').every((w) => glatt(p.name).includes(w))), drin = (p) => s.playlists.some((x) => x.dienst === konto.dienst && x.kennung === p.kennung);
+  $('#kontofilter').disabled = !alle.length;
+  setze('#konto', konto.html || (da.map((p) => { const an = drin(p); return `<div class="zeile">${plattenbild(p.cover)}<div class="inhalt"><div class="titel">${esc(p.name)}</div>${p.anzahl === null ? '' : `<div class="wer">${lieder(p.anzahl)}</div>`}</div><button class="${an ? 'geladen' : 'rand'}" data-dienst2="${konto.dienst}" data-kennung="${esc(p.kennung)}" aria-label="${esc(p.name)} ${an ? 'ist geladen, noch einmal laden' : 'laden'}" title="${an ? 'Noch einmal laden, holt neue Lieder dazu' : 'Laden'}">${an ? '✓ Geladen' : 'Laden'}</button></div>`; }).join('')
+    || `<p class="leer">${alle.length ? 'Keine deiner Playlists heißt so.' : 'Hier sind keine Playlists zu sehen.'}</p>`) + (konto.dienst === 'deezer' && !q ? `<details><summary>Anderes Deezer-Profil</summary>${PROFIL}</details>` : ''));
+  const cover = (p) => (p.dienst === konto.dienst && alle.find((x) => x.kennung === p.kennung)?.cover) || p.cover;
+  setze('#playlists', s.playlists.map((p) => `<div class="zeile">${plattenbild(cover(p))}<div class="inhalt"><div class="titel">${esc(p.name)}</div><div class="wer">${wo[p.dienst]}, ${lieder(p.anzahl)}</div></div><button class="zu" data-playlistweg="${p.id}" data-frage="Weg?" aria-label="${esc(p.name)} entfernen">×</button></div>`).join('') || '<p class="leer">Noch keine Playlist geladen. Die Lieder kommen ans Ende der Playlist, die Gäste sehen sie auch als Vorschläge.</p>');
+  $('#geladenzahl').textContent = s.playlists.length ? lieder(s.playlists.reduce((n, p) => n + p.anzahl, 0)) : '';
+}
+$('#kontofilter').addEventListener('input', () => { $('#konto').scrollTop = 0; if (s) listenZeichnen(); });
+const PROFIL = '<form id="profilform"><label for="profil"><b>Link zu deinem Deezer-Profil</b></label><input id="profil" type="text" required><p class="wer">In Deezer: Profil öffnen, Teilen, Link kopieren. Es erscheinen deine öffentlichen Playlists.</p><button>Merken</button></form>';
 async function kontoZeigen(dienst) {
-  const k = s.spotify, ziel = $('#konto');
+  const k = s.spotify, zeigen = (was) => { konto = { dienst, ...was }; listenZeichnen(); };
+  try { localStorage.konto = dienst; } catch {}
   if (dienst === 'spotify' && !k.darfListen) {
-    ziel.innerHTML = !k.eingerichtet ? '<p>In der Deploy-Automatik fehlen noch SPOTIFY_CLIENT_ID und SPOTIFY_CLIENT_SECRET.</p>' : k.https ? `<p>${k.verbunden ? 'Damit die App deine Playlists sehen darf, verbinde Spotify einmal neu.' : 'Verbinde zuerst dein Spotify-Konto.'}</p><a class="knopf" href="${WURZEL}/api/spotify/verbinden">Mit Spotify verbinden</a>` : '<p>Verbinden geht nur über die https-Adresse, also auf dem Produktivserver.</p>';
-    return;
+    return zeigen({ html: !k.eingerichtet ? '<p class="leer">In der Deploy-Automatik fehlen noch SPOTIFY_CLIENT_ID und SPOTIFY_CLIENT_SECRET.</p>' : k.https ? `<div class="leer"><p>${k.verbunden ? 'Damit die App deine Playlists sehen darf, verbinde Spotify einmal neu.' : 'Verbinde zuerst dein Spotify-Konto.'}</p><a class="knopf" href="${WURZEL}/api/spotify/verbinden">Mit Spotify verbinden</a></div>` : '<p class="leer">Verbinden geht nur über die https-Adresse, also auf dem Produktivserver.</p>' });
   }
-  const profil = '<form id="profilform"><label for="profil"><b>Link zu deinem Deezer-Profil</b></label><input id="profil" type="text" required><p class="wer">In Deezer: Profil öffnen, Teilen, Link kopieren. Es erscheinen deine öffentlichen Playlists.</p><button>Merken</button></form>';
-  if (dienst === 'deezer' && !s.deezerprofil) { ziel.innerHTML = profil; return; }
-  ziel.innerHTML = '<p>Lädt …</p>';
-  try {
-    const { playlists } = await api('admin/konto?dienst=' + dienst);
-    ziel.innerHTML = (playlists.map((p) => `<div class="zeile"><div class="inhalt"><div class="titel">${esc(p.name)}</div>${p.anzahl === null ? '' : `<div class="wer">${p.anzahl} Lieder</div>`}</div><button class="rand" data-dienst2="${dienst}" data-kennung="${esc(p.kennung)}" aria-label="${esc(p.name)} laden">Laden</button></div>`).join('') || '<p>Hier sind keine Playlists zu sehen.</p>') + (dienst === 'deezer' ? `<details><summary>Anderes Deezer-Profil</summary>${profil}</details>` : '');
-  } catch (e) { ziel.innerHTML = `<p>${esc(e.message)}</p>` + (dienst === 'deezer' ? profil : ''); }
+  if (dienst === 'deezer' && !s.deezerprofil) return zeigen({ html: PROFIL });
+  zeigen({ html: '<p class="leer">Lädt …</p>' }); const meins = konto;
+  let was;
+  try { was = { playlists: (await api('admin/konto?dienst=' + dienst)).playlists }; } catch (e) { was = { html: `<p class="leer">${esc(e.message)}</p>` + (dienst === 'deezer' ? PROFIL : '') }; }
+  if (konto === meins) zeigen(was); // inzwischen kann der andere Dienst gewählt sein
 }
 $('#konto').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (await tun('deezerprofil', { link: $('#profil').value })) kontoZeigen('deezer');
 });
+$('#link').addEventListener('input', (e) => { e.target.rows = Math.min(6, e.target.value.split('\n').length); }); // eine Liste als Text bekommt Platz
 $('#linkform').addEventListener('submit', async (e) => {
   e.preventDefault(); const k = $('button', e.target); k.disabled = true; k.textContent = 'Lädt …';
-  const j = await tun('playlist', { text: $('#link').value }); k.disabled = false; k.textContent = 'Playlist laden';
-  if (j) { $('#link').value = ''; melden(`„${j.name}“ ist geladen, ${j.anzahl} Lieder.`); }
+  const j = await tun('playlist', { text: $('#link').value }); k.disabled = false; k.textContent = 'Laden';
+  if (j) { $('#link').value = ''; $('#link').rows = 1; melden(`„${j.name}“ ist geladen, ${lieder(j.anzahl)}.`); }
 });
 
 // ---- Suche in der Playlist: zeigt nur passende Lieder, die Nummern bleiben die echten Plätze
@@ -622,7 +642,8 @@ document.addEventListener('click', async (e) => {
   }
   if (k.id === 'geraetesuchen') return geraeteSuchen();
   if (d.konto) return kontoZeigen(d.konto);
-  if (d.kennung) { k.disabled = true; k.textContent = 'Lädt …'; const j = await tun('playlist', { dienst: d.dienst2, kennung: d.kennung }); k.disabled = false; k.textContent = j ? 'Geladen' : 'Laden'; if (j) melden(`„${j.name}“ ist geladen, ${j.anzahl} Lieder.`); return; }
+  if (d.ansichtart) return artNehmen(d.ansichtart);
+  if (d.kennung) { const alt = k.textContent; k.disabled = true; k.textContent = 'Lädt …'; const j = await tun('playlist', { dienst: d.dienst2, kennung: d.kennung }); k.disabled = false; k.textContent = alt; if (j) melden(`„${j.name}“ ist geladen, ${lieder(j.anzahl)}.`); return; }
   if (d.playlistweg) return tun('playlistweg', { id: Number(d.playlistweg) });
   if (d.wort) { $('#suchwort').value = d.wort; $('#suchwort').focus(); return suchen(); }
   if (d.dazu) return dazu(fund.lieder[d.dazu], s.playlist[0]?.id ?? null);

@@ -21,12 +21,12 @@ const dienste = createServer(async (req, res) => {
   if (u.pathname === '/playlist/42/tracks') { const ab = Number(u.searchParams.get('index')); return j({ next: ab ? undefined : 'x', data: Array.from({ length: ab ? 20 : 100 }, (_, i) => ({ id: 1000 + ab + i, title: `Hit ${ab + i}`, artist: { name: 'Star' }, album: { cover_medium: 'https://cdn-images.dzcdn.net/h.jpg' } })) }); }
   if (u.pathname === '/track/1' || u.pathname === '/track/3') return j({ id: 1, preview: `https://cdnt-preview.dzcdn.net/${u.pathname.slice(7)}.mp3` });
   if (u.pathname.startsWith('/track/')) return j({ id: 2, preview: '' });
-  if (u.pathname === '/user/9/playlists') return j({ data: [{ id: 42, title: 'Deezer-Hits', nb_tracks: 120 }] });
+  if (u.pathname === '/user/9/playlists') return j({ data: [{ id: 42, title: 'Deezer-Hits', nb_tracks: 120, picture_medium: 'https://cdn-images.dzcdn.net/p.jpg' }] });
   if (u.pathname.startsWith('/playlist/')) return j({ error: { code: 800, message: 'no data' } });
   if (u.pathname === '/search' && u.searchParams.has('term')) { appleRufe++; return j({ results: [{ trackName: 'Apfellied', artistName: 'Apple', artworkUrl100: 'https://is1-ssl.mzstatic.com/a.jpg', previewUrl: 'https://audio-ssl.itunes.apple.com/a.m4a', trackViewUrl: 'https://music.apple.com/de/album/1?i=2' }, { trackName: 'Dancing Queen', artistName: 'ABBA', previewUrl: 'https://audio-ssl.itunes.apple.com/dq.m4a', trackViewUrl: 'https://music.apple.com/de/album/3?i=4' }, { trackName: 'Boeses', artistName: 'Apple', previewUrl: 'https://fremd.example/a.m4a' }] }); }
   spotifyRufe.push([req.method, u.pathname, k]);
   if (u.pathname === '/api/token') return j({ access_token: 'z', refresh_token: 'r', expires_in: 3600, scope: 'playlist-modify-private user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative' });
-  if (u.pathname === '/me/playlists' && req.method === 'GET') return j({ items: [{ id: 'spotifyliste1', name: 'Meine Party', items: { total: 2 } }], next: null });
+  if (u.pathname === '/me/playlists' && req.method === 'GET') return j({ items: [{ id: 'spotifyliste1', name: 'Meine Party', items: { total: 2 }, images: [{ url: 'https://mosaic.scdn.co/640/a' }, { url: 'https://mosaic.scdn.co/300/a' }, { url: 'https://mosaic.scdn.co/60/a' }] }], next: null });
   if (u.pathname === '/playlists/spotifyliste1') return j({ name: 'Meine Party' });
   if (u.pathname === '/playlists/spotifyliste1/items') return j({ next: null, items: [{ item: { type: 'track', name: 'Spotifylied', uri: 'spotify:track:77', artists: [{ name: 'Band' }], album: { images: [{ url: 'https://i.scdn.co/image/a' }] } } }, { item: null }, { item: { type: 'track', is_local: true, name: 'x', artists: [{ name: 'y' }] } }] });
   if (u.pathname === '/me/player/devices') return j({ devices: geraete });
@@ -177,17 +177,17 @@ test('Playlists: Link, Konto, Textliste, Vorschläge für Gäste', async () => {
   assert.match((await lade({ text: 'https://www.deezer.com/playlist/43' })).j.fehler, /öffentlich/);
   for (const t of ['https://example.org/playlist/1', 'https://127.0.0.1/x', 'nur Text']) assert.equal((await lade({ text: t })).status, 502, t);
   const spotifyKonto = (await admin('/api/admin/konto?dienst=spotify')).j.playlists;
-  assert.deepEqual(spotifyKonto, [{ kennung: 'spotifyliste1', name: 'Meine Party', anzahl: 2 }]);
+  assert.deepEqual(spotifyKonto, [{ kennung: 'spotifyliste1', name: 'Meine Party', anzahl: 2, cover: 'https://mosaic.scdn.co/300/a' }]);
   assert.equal((await lade({ dienst: 'spotify', kennung: 'spotifyliste1' })).j.anzahl, 1);
   assert.equal((await admin('/api/admin/deezerprofil', { link: 'https://www.deezer.com/de/profile/9' })).status, 200);
-  assert.equal((await admin('/api/admin/konto?dienst=deezer')).j.playlists[0].kennung, '42');
+  assert.equal((await admin('/api/admin/konto?dienst=deezer')).j.playlists[0].cover, 'https://cdn-images.dzcdn.net/p.jpg');
   assert.equal((await lade({ text: '1. ABBA - Waterloo\nNena – Irgendwie, irgendwo, irgendwann' })).j.anzahl, 2);
   const v = (await b('/api/suche?q=')).j.treffer; assert.equal(v[0].titel, 'Hit 0'); assert.ok(v.some((t) => t.titel === 'Spotifylied'));
   assert.equal((await b('/api/suche?q=spotifyl')).j.treffer[0].titel, 'Spotifylied');
   await b('/api/wunsch', { titel: 'Spotifylied', interpret: 'Band' });
   assert.match((await b('/api/stand')).j.songs.find((s) => s.titel === 'Spotifylied').cover, /scdn/);
   await admin('/api/admin/einstellung', { geraet: null }); geraete = [{ id: 'l', name: 'Laptop', is_active: true }];
-  const p = (await admin('/api/admin/stand')).j.playlists.find((x) => x.dienst === 'spotify');
+  const p = (await admin('/api/admin/stand')).j.playlists.find((x) => x.dienst === 'spotify'); assert.equal(p.kennung, 'spotifyliste1'); assert.match(p.cover, /scdn/); // daran erkennt die Seite, was geladen ist
   const reihe = async () => (await admin('/api/admin/stand')).j.playlist;
   assert.equal((await reihe()).length, 123); assert.equal((await reihe())[120].titel, 'Spotifylied');
   assert.equal((await admin('/api/admin/abspielen', { id: (await reihe())[120].id })).j.geraet, 'Laptop');
@@ -293,8 +293,8 @@ test('DJ: an eine Stelle im Lied springen', async () => {
   const warte = async (was, f) => { for (let i = 0; i < 100; i++) { if (await f()) return; await new Promise((r) => setTimeout(r, 20)); } assert.fail(was); };
   await admin('/api/admin/leeren', {}); await admin('/api/admin/playlist', { text: 'ABBA - Waterloo\nABBA - Fernando' });
   await admin('/api/admin/einstellung', { blenden: false, automatik: false });
+  spielt = {}; await admin('/api/admin/steuern', { aktion: 'vor' }); // liefe Waterloo schon vorher, zöge die Anzeige womöglich zuerst nach und „Vor“ spielte Fernando
   spielt = { is_playing: true, progress_ms: 50000, item: katalog[1], device: { id: 'l', name: 'Laptop' } };
-  await admin('/api/admin/steuern', { aktion: 'vor' });
   await warte('Länge und Stelle', async () => (await st()).verlauf?.stelle >= 50000);
   const { laeuft, verlauf } = await st(); assert.equal(laeuft.titel, 'Waterloo'); assert.equal(verlauf.dauer, katalog[1].duration_ms);
   assert.equal((await a('/api/admin/springen', { id: laeuft.id, stelle: 1 })).status, 401);

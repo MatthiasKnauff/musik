@@ -53,31 +53,35 @@
     <section aria-labelledby="k2"><h2 id="k2">Musikwünsche</h2><p class="wer">Nach Stimmen sortiert. Zieh ein Lied nach links in die Playlist.</p><ol id="songs" class="liste"></ol></section>
   </div>
 </div>
-<main data-bereich="listen" hidden>
-  <section>
-    <h2>Playlists laden</h2>
-    <p class="wer">Die Lieder kommen ans Ende der Playlist. Die Gäste sehen sie auch als Vorschläge.</p>
-    <h3>Aus meinem Konto</h3>
-    <div class="reihe"><button class="rand" data-konto="spotify">Meine Spotify-Playlists</button><button class="rand" data-konto="deezer">Meine Deezer-Playlists</button></div>
-    <div id="konto"></div>
-  </section>
-  <section>
-    <h2>Geladen</h2>
-    <div id="playlists"></div>
-    <details><summary>Schon gespielt (<span id="gespieltzahl">0</span>)</summary><div id="gespielt"></div></details>
-    <h2>Musikwünsche</h2>
-    <label class="schalter"><input type="checkbox" id="wuensche"> Musikwünsche und Abstimmung sind offen</label>
-    <div class="reihe"><button class="rand" id="kopieren">Musikwünsche als Text kopieren</button></div>
-    <div id="spotify"></div>
-  </section>
-  <section class="unten">
-    <h3>Mit einem Link laden</h3>
+<main id="listenseite" data-bereich="listen" hidden>
+  <section id="aussuchen" aria-labelledby="k5">
+    <div class="kopf">
+      <h2 id="k5">Meine Playlists</h2>
+      <div class="wahl" role="group" aria-label="Konto"><button data-konto="spotify">Spotify</button><button data-konto="deezer">Deezer</button></div>
+      <input id="kontofilter" type="search" aria-label="In meinen Playlists suchen" placeholder="Suchen" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div class="wahl" role="group" aria-label="Ansicht"><button data-ansichtart="spalten" title="Drei Spalten">Spalten</button><button data-ansichtart="kacheln" title="Große Cover">Cover</button></div>
+    </div>
+    <div id="konto" class="liste" aria-live="polite"></div>
     <form id="linkform">
-      <label for="link"><b>Link zu einer Playlist von Deezer oder Spotify</b></label>
-      <textarea id="link" rows="2" placeholder="https://" required></textarea>
-      <p class="wer">Geht auch: eine Liste als Text, je Zeile „Interpret - Titel“.</p>
-      <button>Playlist laden</button>
+      <textarea id="link" rows="1" aria-label="Link zu einer Playlist oder Liste als Text" placeholder="Oder Link einfügen" title="Geht auch: eine Liste als Text, je Zeile „Interpret - Titel“" required></textarea>
+      <button>Laden</button>
     </form>
+  </section>
+  <section id="geladen" aria-labelledby="k6">
+    <div class="kopf"><h2 id="k6" title="Die Lieder kommen ans Ende der Playlist. Die Gäste sehen sie auch als Vorschläge.">Für die Party geladen</h2><span class="wer" id="geladenzahl"></span></div>
+    <div id="playlists" class="liste"></div>
+  </section>
+  <section id="wunschteil" aria-labelledby="k7">
+    <div class="kopf"><h2 id="k7">Musikwünsche</h2></div>
+    <div class="kasten">
+      <label class="schalter"><input type="checkbox" id="wuensche"> Gäste dürfen wünschen und abstimmen</label>
+      <button class="rand" id="kopieren">Musikwünsche als Text kopieren</button>
+      <div id="spotify"></div>
+    </div>
+  </section>
+  <section id="gespieltteil" aria-labelledby="k8">
+    <div class="kopf"><h2 id="k8">Schon gespielt</h2><span class="wer" id="gespieltzahl"></span></div>
+    <div id="gespielt" class="liste"></div>
   </section>
 </main>
 <header data-bereich="handy" hidden>
