@@ -29,7 +29,8 @@ if (!haupt.lesen('geheim')) haupt.merken('geheim', randomBytes(32).toString('hex
 const VORGABE = { modus: 'wechsel', takt: 30, wuensche: true, fotos: true, freigabe: false, dienst: 'deezer', geraet: null, automatik: true, wiederholen: 'aus', blenden: true, beamergroesse: 100, handygroesse: 100, thema: 'feuerwerk', handyfarbe: 'auto', countdown: true, countdownab: '23:45', ansichtenaus: [], countdownzwischen: true, countdownmal: 2, countdownlied: null };
 const einstellungen = () => ({ ...VORGABE, ...lesen('party', {}) });
 
-class Fehler extends Error { constructor(status, text) { super(text); this.status = status; } }
+class Fehler extends Error { constructor(status, text, mehr) { super(text); this.status = status; this.mehr = mehr; } }
+const vonSpotify = (e) => new Fehler(502, e.message, e.geraete && { geraete: e.geraete }); // mit den Geräten zur Auswahl, wenn keins feststeht
 
 // ---------------------------------------------------------------- Dateien der Oberfläche
 const TYP = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
@@ -339,7 +340,7 @@ function adminStand(req) {
     songs: rangliste().map((s) => ({ ...s, stelle: stelle.get(s.id) ?? null, link: deezerLink({ ...s, deezer: db.prepare('SELECT deezer FROM song WHERE id = ?').get(s.id).deezer }) })),
     playlist: reihe.map((s) => ({ id: s.id, titel: s.titel, interpret: s.interpret, fehlt: s.spotify === '', herkunft: s.herkunft, anfang: s.anfang, ende: s.ende, dauer: s.dauer, link: deezerLink(s) })),
     vorbei: vorbei().map((s) => ({ id: s.id, titel: s.titel, interpret: s.interpret, fehlt: s.spotify === '', herkunft: s.herkunft, anfang: s.anfang, ende: s.ende, dauer: s.dauer, link: deezerLink(s) })),
-    laeuft: mitStatus('laeuft')[0] || null, pausiert: spieler().pausiert(), verlauf: einstellungen().dienst === 'spotify' ? spieler().verlauf(mitStatus('laeuft')[0]?.id) : null, gespielt: mitStatus('gespielt'),
+    laeuft: mitStatus('laeuft')[0] || null, pausiert: spieler().pausiert(), steht: einstellungen().dienst === 'spotify' && spieler().steht(), verlauf: einstellungen().dienst === 'spotify' ? spieler().verlauf(mitStatus('laeuft')[0]?.id) : null, gespielt: mitStatus('gespielt'),
     playlists: db.prepare('SELECT p.id, p.dienst, p.kennung, p.name, COUNT(t.id) AS anzahl, (SELECT cover FROM playlisttitel WHERE playlist = p.id AND cover IS NOT NULL ORDER BY pos LIMIT 1) AS cover FROM playlist p JOIN playlisttitel t ON t.playlist = p.id GROUP BY p.id ORDER BY p.zeit').all(), deezerprofil: Boolean(lesen('deezerprofil', '')),
     fotoliste: db.prepare('SELECT id, name, text, sichtbar, zeit FROM foto ORDER BY zeit DESC').all(),
     spotify: { eingerichtet: spotify.eingerichtet, verbunden: spotify.verbunden(ablage), darfListen: spotify.darfListen(ablage), https: eigeneAdresse(req).startsWith('https://'), fragen: !lesen('spotifygefragt', false), link: lesen('spotify', {}).link || null },
@@ -754,7 +755,7 @@ async function bearbeiten(req, res, url, weg) {
         return antwort(res, { deezer });
       }
       let geraet;
-      try { geraet = await spieler()[d.aktion](); } catch (e) { throw new Fehler(502, e.message); }
+      try { geraet = await spieler()[d.aktion](); } catch (e) { throw vonSpotify(e); }
       if (!geraet) throw new Fehler(409, keins);
       return antwort(res, { geraet });
     }
@@ -763,7 +764,7 @@ async function bearbeiten(req, res, url, weg) {
       if (!Number.isFinite(stelle) || stelle < 0) throw new Fehler(400, 'Diese Stelle gibt es nicht.');
       if (einstellungen().dienst === 'deezer') throw new Fehler(409, 'Springen im Lied geht nur mit Spotify.');
       let geraet;
-      try { geraet = await spieler().springen(Number(d.id), stelle); } catch (e) { throw new Fehler(502, e.message); }
+      try { geraet = await spieler().springen(Number(d.id), stelle); } catch (e) { throw vonSpotify(e); }
       if (!geraet) throw new Fehler(409, 'Inzwischen läuft ein anderes Lied.');
       return antwort(res, { geraet });
     }
@@ -783,7 +784,7 @@ async function bearbeiten(req, res, url, weg) {
       const lied = db.prepare('SELECT * FROM song WHERE id = ?').get(Number(d.id) || 0);
       if (!lied) throw new Fehler(404, 'Dieses Lied steht nicht mehr auf der Liste.');
       let geraet;
-      try { geraet = await spieler().starten(lied); } catch (e) { throw new Fehler(502, e.message); } // erst wenn es wirklich läuft, verschwindet es aus der Rangliste
+      try { geraet = await spieler().starten(lied); } catch (e) { throw vonSpotify(e); } // erst wenn es wirklich läuft, verschwindet es aus der Rangliste
       return antwort(res, { geraet });
     }
     if (!Object.hasOwn(ADMIN, was)) throw new Fehler(404, 'Diese Aktion gibt es nicht.');
@@ -803,7 +804,7 @@ export const server = createServer((req, res) => {
     if (!e.status) console.error(e);
     if (res.headersSent) return res.destroy();
     if (e.status === 413) res.setHeader('connection', 'close');
-    antwort(res, { fehler: e.status ? e.message : 'Da ist etwas schiefgegangen.' }, e.status || 500);
+    antwort(res, { fehler: e.status ? e.message : 'Da ist etwas schiefgegangen.', ...e.mehr }, e.status || 500);
   });
 });
 server.listen(Number(process.env.PORT ?? 8080), () => console.log(`Knauff Party Hub ${VERSION} läuft auf Port ${server.address().port}`));

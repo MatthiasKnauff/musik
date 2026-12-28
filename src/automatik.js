@@ -1,11 +1,12 @@
 // Spotify nur die Liste spielen lassen. Ohne Aufsicht spielt Spotify nach einem Lied eigene Empfehlungen weiter.
 // Kurz vor Schluss kommt das dann bestplatzierte Lied in die Warteschlange, so zählen Stimmen bis zuletzt.
-import { ruf, titelFinden, abspielen } from './spotify.js';
+import { ruf, titelFinden, abspielen, geraetMerken, erreichbar } from './spotify.js';
 import { schluessel } from './musik.js';
 
 const ANLAUF = Number(process.env.AUTOMATIK_ANLAUF ?? 8000); // so lange meldet Spotify nach einem Start noch das alte Lied
 const BLENDE = Number(process.env.BLENDE ?? 1500), STUFEN = 6; // so lange dauert das Ausblenden, danach noch einmal das Einblenden
 const VORLAUF = 10000, PROBE = 30000; // so früh stellt sich die Uhr für den Schnitt, so lange läuft eine Probe höchstens
+const NACHHOLEN = 120000; // so lange nach dem Liedende geht es noch von selbst weiter, wenn das Gerät wieder auftaucht
 const warten = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Zwei Veranstaltungen können dasselbe Spotify-Konto benutzen. Dann steuert es immer die, die zuletzt ein Lied gestartet hat (dran, uebernehmen).
@@ -97,8 +98,8 @@ export function automatik({ ablage, dran, uebernehmen, an, automatisch, blenden,
   }
   async function start() {
     const s = laeuftJetzt();
-    if (!s) return vor();
-    const p = await ruf(ablage, '/me/player'), stelle = (wache?.id === s.id && (wache.fremd && !wache.halt ? wache.zeit.stelle : wache.stelle)) || undefined;
+    if (!s || wache?.zuende) return vor();
+    const p = await ruf(ablage, '/me/player'), stelle = (wache?.id === s.id && ((wache.fremd || wache.steht) && !wache.halt ? wache.zeit.stelle : wache.stelle)) || undefined;
     if (!gleich(s, p.item) || wache?.fremd) return starten(s, stelle); // Spotify war zwischendurch zu oder spielt etwas anderes
     if (!p.is_playing) {
       try { await ruf(ablage, `/me/player/play${p.device?.id ? '?' + new URLSearchParams({ device_id: p.device.id }) : ''}`, 'PUT'); }
@@ -179,10 +180,21 @@ export function automatik({ ablage, dran, uebernehmen, an, automatisch, blenden,
   }
   function verlauf(id) {
     if (!wache || wache.id !== id || !dran()) return null;
-    const { stelle, um, dauer } = wache.zeit, jetzt = wache.pausiert ? stelle : stelle + Date.now() - um;
+    const { stelle, um, dauer } = wache.zeit, jetzt = wache.pausiert || wache.steht ? stelle : stelle + Date.now() - um;
     return { stelle: dauer ? Math.min(jetzt, dauer) : jetzt, dauer };
   }
 
+  // Spotify meldet gar kein Gerät mehr. Das Pult zeigt dann, dass die Musik steht. Ist das Lied zu Ende, geht es auf dem gewählten oder zuletzt benutzten Gerät weiter,
+  // aber nie von selbst auf einem anderen: Das könnte ein Handy in der Hosentasche sein.
+  async function verschwunden(griff) {
+    const w = wache; if (w.pausiert) return;
+    w.weg ||= Date.now(); if (Date.now() - w.weg < ANLAUF) return;
+    w.steht = true;
+    const ueber = w.zeit.dauer ? w.zeit.stelle + Date.now() - w.zeit.um - w.zeit.dauer : -1;
+    if (ueber < 0 || !automatisch()) return;
+    w.zuende = true;
+    if (ueber < NACHHOLEN && await erreichbar(ablage, geraet()) && griff === griffe && wache === w) await weiter();
+  }
   async function pruefen() {
     if (beschaeftigt || haende || !an()) return;
     if (probe) { if (Date.now() - probe.um > PROBE) await probeAus().catch((e) => console.warn('Probe:', e.message)); return; }
@@ -196,13 +208,16 @@ export function automatik({ ablage, dran, uebernehmen, an, automatisch, blenden,
       const rest = !blende && ablage.lesen('blende', null);
       if (rest && rest.geraet === p.device?.id) await voll(blende = rest); // beim Blenden unterbrochen
       if (wache.fremd) { if (Date.now() - wache.fremd < ANLAUF || !p.is_playing) return; wache.fremd = 0; }
-      if (griff !== griffe || !p.item) return; // inzwischen von Hand geändert, kein Gerät offen oder gerade Werbung
+      if (griff !== griffe) return; // inzwischen von Hand geändert
+      if (!p.item) { if (!p.is_playing) await verschwunden(griff); return; } // kein Gerät offen, sonst gerade Werbung
+      if (p.is_playing) { geraetMerken(ablage, p.device); wache.zuende = false; }
+      wache.weg = 0; if (!wache.zuende) wache.steht = false;
       if (gleich(jetzt, p.item)) {
         if (!(wache.zeit.fest > Date.now())) wache.zeit = gemeldet(p);
         wache.pausiert = !p.is_playing; if (p.is_playing) wache.halt = false;
         if (p.is_playing) uhrStellen(p);
         if (!automatisch()) return;
-        if (!p.is_playing) { if (!p.progress_ms && !wache.halt) await weiter(); return; } // steht am Anfang: zu Ende gespielt. Sonst ist es eine Pause
+        if (!p.is_playing) { if (!wache.halt && (!p.progress_ms || p.progress_ms > p.item.duration_ms - 1000)) { wache.zuende = true; await weiter(); } return; } // steht am Anfang oder am Ende: zu Ende gespielt. Sonst ist es eine Pause
         if (p.item.duration_ms - p.progress_ms < 20000 && !wache.vor) { await einreihen(griff); if (griff === griffe && wache) uhrStellen(p); }
       } else if (!automatisch()) { // in Spotify selbst gewechselt: Steht das Lied in der Liste, zieht die Anzeige nach
         const s = p.is_playing && inListe().find((l) => gleich(l, p.item));
@@ -211,7 +226,7 @@ export function automatik({ ablage, dran, uebernehmen, an, automatisch, blenden,
       else if (wache.vor && gleich(lied(wache.vor), p.item)) {
         const id = wache.vor; wache = neu(id); wache.zeit = gemeldet(p); alsLaufend(id);
       } else if (p.is_playing) await weiter(); // etwas Fremdes läuft
-    } catch (e) { console.warn('Spotify-Automatik:', e.message); } finally { beschaeftigt = false; }
+    } catch (e) { if (e.geraete && wache) { if (!wache.steht) console.warn('Spotify-Automatik:', e.message); wache.steht = true; } else console.warn('Spotify-Automatik:', e.message); } finally { beschaeftigt = false; }
   }
-  return { starten: mitSpotify(gewaehlt), sofort: mitSpotify(umschalten), vor: mitSpotify(vor), zurueck: mitSpotify(zurueck), pause: vonHand(pause), start: mitSpotify(start), springen: vonHand(springen), anspielen, probeAus, verlauf, pruefen, pausiert: () => Boolean(wache?.pausiert) };
+  return { starten: mitSpotify(gewaehlt), sofort: mitSpotify(umschalten), vor: mitSpotify(vor), zurueck: mitSpotify(zurueck), pause: vonHand(pause), start: mitSpotify(start), springen: vonHand(springen), anspielen, probeAus, verlauf, pruefen, pausiert: () => Boolean(wache?.pausiert || wache?.steht), steht: () => Boolean(wache?.steht) };
 }

@@ -111,24 +111,32 @@ export async function suchen(ablage, q) {
   return ergebnis;
 }
 
+const ART = { computer: 'Computer', smartphone: 'Handy', tablet: 'Tablet', speaker: 'Lautsprecher', tv: 'Fernseher', avr: 'Verstärker', stb: 'Fernsehbox', audiodongle: 'Streaming-Stick', castaudio: 'Lautsprecher', castvideo: 'Fernseher', gameconsole: 'Spielkonsole', automobile: 'Auto' };
 export async function geraete(ablage) {
   const { devices = [] } = await ruf(ablage, '/me/player/devices');
-  return devices.filter((g) => g.id && !g.is_restricted).map((g) => ({ id: g.id, name: g.name, aktiv: g.is_active }));
+  return devices.filter((g) => g.id && !g.is_restricted).map((g) => ({ id: g.id, name: g.name, aktiv: g.is_active, art: ART[String(g.type || '').toLowerCase()] || '' }));
 }
 
-// Spielt auf dem gewählten Gerät, sonst auf dem gerade aktiven, sonst auf dem einzigen.
+// Das zuletzt benutzte Gerät: Nach einer Stille meldet Spotify oft keins mehr als aktiv, die Musik soll trotzdem dort weitergehen.
+export const geraetMerken = (ablage, g) => { const alt = ablage.lesen('letztesgeraet', null); if (g?.id && (alt?.id !== g.id || alt.name !== g.name)) ablage.merken('letztesgeraet', { id: g.id, name: g.name }); };
+const dabei = (da, g) => g && (da.find((x) => x.id === g.id) || da.find((x) => x.name === g.name));
+export const erreichbar = async (ablage, wunsch) => Boolean(dabei(await geraete(ablage), wunsch || ablage.lesen('letztesgeraet', null)));
+
+// Spielt auf dem gewählten Gerät, sonst auf dem gerade aktiven, dem zuletzt benutzten oder dem einzigen. Die Geräte im Fehler zeigt die DJ-Seite zum Antippen.
 export async function abspielen(ablage, s, wunsch, stelle) {
   const da = await geraete(ablage);
-  const ziel = wunsch ? da.find((g) => g.id === wunsch.id) || da.find((g) => g.name === wunsch.name) : da.find((g) => g.aktiv) || (da.length === 1 ? da[0] : null);
+  const ziel = wunsch ? dabei(da, wunsch) : da.find((g) => g.aktiv) || dabei(da, ablage.lesen('letztesgeraet', null)) || (da.length === 1 ? da[0] : null);
   if (!ziel) {
-    if (wunsch) throw new Error(`„${wunsch.name}“ ist gerade nicht erreichbar. Öffne dort Spotify oder wähle ein anderes Gerät.`);
-    throw new Error(da.length ? 'Bitte ein Gerät wählen, auf dem Spotify spielen soll.' : 'Spotify ist auf keinem Gerät offen. Öffne Spotify dort, wo die Musik laufen soll.');
+    const fehler = (text) => Object.assign(new Error(text), { geraete: da });
+    if (wunsch) throw fehler(`„${wunsch.name}“ ist gerade nicht erreichbar. Öffne dort Spotify oder wähle ein anderes Gerät.`);
+    throw fehler(da.length ? 'Bitte ein Gerät wählen, auf dem Spotify spielen soll.' : 'Spotify ist auf keinem Gerät offen. Öffne Spotify dort, wo die Musik laufen soll.');
   }
   const adresse = await titelFinden(ablage, s);
   if (!adresse) throw new Error(`Spotify findet „${s.titel}“ nicht.`);
   try { await ruf(ablage, `/me/player/play?${new URLSearchParams({ device_id: ziel.id })}`, 'PUT', { uris: [adresse], ...(stelle && { position_ms: stelle }) }); }
   catch (e) { throw e.status === 403 ? new Error('Spotify lässt das Abspielen nicht zu. Das geht nur mit einem Premium-Konto.') : e; }
   await ruf(ablage, `/me/player/repeat?${new URLSearchParams({ state: 'off', device_id: ziel.id })}`, 'PUT').catch((e) => console.warn('Wiederholen aus:', e.message)); // sonst läuft dasselbe Lied endlos
+  geraetMerken(ablage, ziel);
   return ziel.name;
 }
 

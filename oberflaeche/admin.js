@@ -1,13 +1,8 @@
 import { WURZEL, $, esc, api, uhrzeit, cover } from './gemeinsam.js';
 import { THEMEN, kachel } from './themen.js';
-let s = null, uhr, geraete = [], gesucht = false;
-async function geraeteSuchen() {
-  gesucht = true;
-  try { geraete = (await api('spotify/geraete')).geraete; } catch (e) { melden(e.message); }
-  zeichnen();
-}
+let s = null, uhr;
 function melden(t, dauer = 4500) { const m = $('#meldung'); m.textContent = t; m.hidden = false; clearTimeout(uhr); uhr = setTimeout(() => { m.hidden = true; }, dauer); }
-async function tun(was, daten) { try { const j = await api('admin/' + was, daten); await laden(); return j; } catch (e) { melden(e.message); laden(); } }
+async function tun(was, daten) { try { const j = await api('admin/' + was, daten); await laden(); return j; } catch (e) { if (e.daten?.geraete) geraetWaehlen(() => tun(was, daten), e.daten.geraete, e.message); else melden(e.message); laden(); } }
 
 async function laden() {
   try { s = await api('admin/stand'); } catch (e) {
@@ -56,7 +51,7 @@ function zeichnen() {
   const mitDeezer = s.dienst === 'deezer', pult = mitDeezer || s.spotify.verbunden, steht = !mitDeezer && s.pausiert;
   const taste = (a, n, bild, aus) => `<button class="taste ${a}" data-steuern="${a}" aria-label="${n}" title="${n} (${{ vor: 'Pfeil rechts', zurueck: 'Pfeil links' }[a] || 'Leertaste'})" ${aus ? 'disabled' : ''}>${bild}</button>`;
   const mitte = !s.laeuft || steht ? taste('start', 'Start', START) : mitDeezer ? '' : taste('pause', 'Pause', PAUSE); // Pause gibt es bei Deezer nur im Deezer-Fenster
-  if (!zieht) setze('#jetzt', pult || s.laeuft ? `<div class="jetzt">${pult ? `<div class="tasten" role="group" aria-label="Musik steuern">${taste('zurueck', 'Zurück', VOR, !s.laeuft && !s.gespielt.length)}${mitte}${s.laeuft && !mitDeezer ? welle(s.laeuft, s.verlauf?.dauer) : ''}${taste('vor', 'Vor', VOR)}<button class="taste wieder ${s.wiederholen}" data-wiederholen="${WIEDER[s.wiederholen][2]}" aria-label="${WIEDER[s.wiederholen][0]}" title="${WIEDER[s.wiederholen][0]}. Klick: ${WIEDER[WIEDER[s.wiederholen][2]][0]}">${WIEDER[s.wiederholen][1]}</button></div>` : ''}${s.laeuft ? `<div class="lauf" title="${esc(s.laeuft.titel)}, ${esc(s.laeuft.interpret)}"><b>${esc(s.laeuft.titel)}</b><span>${pult && steht ? 'Angehalten: ' : ''}${esc(s.laeuft.interpret)}</span></div>` : '<div class="lauf"><b>Bereit</b><span>Es läuft noch nichts</span></div>'}</div>` : '<button id="einrichten">Abspielen einrichten</button>');
+  if (!zieht) setze('#jetzt', pult || s.laeuft ? `<div class="jetzt">${pult ? `<div class="tasten" role="group" aria-label="Musik steuern">${taste('zurueck', 'Zurück', VOR, !s.laeuft && !s.gespielt.length)}${mitte}${s.laeuft && !mitDeezer ? welle(s.laeuft, s.verlauf?.dauer) : ''}${taste('vor', 'Vor', VOR)}<button class="taste wieder ${s.wiederholen}" data-wiederholen="${WIEDER[s.wiederholen][2]}" aria-label="${WIEDER[s.wiederholen][0]}" title="${WIEDER[s.wiederholen][0]}. Klick: ${WIEDER[WIEDER[s.wiederholen][2]][0]}">${WIEDER[s.wiederholen][1]}</button></div>` : ''}${s.laeuft ? `<div class="lauf" title="${esc(s.laeuft.titel)}, ${esc(s.laeuft.interpret)}"><b>${esc(s.laeuft.titel)}</b><span>${s.steht ? 'Spotify spielt gerade nirgends' : (pult && steht ? 'Angehalten: ' : '') + esc(s.laeuft.interpret)}</span></div>${s.steht ? '<button id="geraetfehlt">Gerät wählen</button>' : ''}` : '<div class="lauf"><b>Bereit</b><span>Es läuft noch nichts</span></div>'}</div>` : '<button id="einrichten">Abspielen einrichten</button>');
   stelleZeigen();
   const spielen = (l) => mitDeezer && l.link.includes('/search/') // ohne Deezer-Nummer hilft nur die Suche bei Deezer
     ? `<a class="knopf rund" href="${esc(l.link)}" target="_blank" rel="noopener" data-song="${l.id}" data-aktion="spielen" data-halten="${esc(l.titel)}" draggable="false" aria-label="${esc(l.titel)} in Deezer suchen, drei Sekunden halten" title="In Deezer suchen: drei Sekunden halten">${PLAY}</a>`
@@ -72,15 +67,13 @@ function zeichnen() {
   setze('#fotos', s.fotoliste.map((f) => `<div class="${f.sichtbar ? '' : 'aus'}"><img src="${WURZEL}/fotos/${f.id}.jpg" alt="Foto von ${esc(f.name || 'einem Gast')}" loading="lazy"><b>${esc(f.name || 'Ohne Namen')}, ${uhrzeit(f.zeit)}</b>${f.text ? `<span class="wer">${esc(f.text)}</span>` : ''}<button class="${f.sichtbar ? 'rand' : 'an'}" data-foto="${f.id}" data-aktion="${f.sichtbar ? 'ausblenden' : 'zeigen'}">${f.sichtbar ? 'Ausblenden' : 'Zeigen'}</button><button class="rand" data-foto="${f.id}" data-aktion="loeschen" data-frage="Wirklich löschen?">Löschen</button></div>`).join('') || '<p>Noch keine Fotos.</p>');
   const k = s.spotify, mitSpotify = s.dienst === 'spotify';
   setze('#dienst', '<b>Abspielen mit</b>' + [['deezer', 'Deezer'], ['spotify', 'Spotify']].map(([w, n]) => `<button data-dienst="${w}" aria-pressed="${s.dienst === w}" class="rand ${s.dienst === w ? 'an' : ''}">${n}</button>`).join(''));
-  const wahl = [...geraete]; if (s.geraet && !wahl.some((g) => g.name === s.geraet.name)) wahl.push({ ...s.geraet, fehlt: true });
   const weiter = `<label class="schalter"><input type="checkbox" id="automatik" ${s.automatik ? 'checked' : ''}> Automatisch weiter: erst die Playlist, dann die Wünsche nach Stimmen</label><label class="schalter"><input type="checkbox" id="blenden" ${s.blenden ? 'checked' : ''}> Beim Liedwechsel von Hand aus- und einblenden</label>`;
   setze('#spielort', !mitSpotify ? '<p class="wer">Deezer spielt ganze Lieder nur in seinem eigenen Fenster. Vor und Zurück wechseln dort das Lied, Pause drückst du im Deezer-Fenster. Alles von hier aus steuern und automatisch weiter geht nur mit Spotify.</p><div class="anleitung"><b>Bei Deezer einstellen</b><ol><li><b>Damit das richtige Lied spielt:</b> Klick im Deezer-Fenster unten rechts auf das Regler-Symbol und schalte „Synchronisierte Warteschlange“ aus. Sonst holt Deezer nach dem Wechsel das alte Lied zurück.</li><li><b>Damit Deezer nicht „Website verlassen?“ fragt:</b> Öffne <a href="https://www.deezer.com/account/share" target="_blank" rel="noopener">deine Deezer-Einstellungen, Reiter „Teilen“</a>. Nimm unter „Ich möchte“ das Häkchen „Benachrichtigt werden, wenn ich Deezer verlasse, während noch Musik abgespielt wird“ heraus.</li><li>Lade danach das Deezer-Fenster neu.</li><li><b>Damit jedes Lied von selbst losspielt:</b> Klick einmal irgendwo ins Deezer-Fenster, sobald es aufgegangen ist, und lass es offen. Vorher blockiert der Browser den Ton, und du musst selbst Play drücken. In Edge geht es auch dauerhaft: Einstellungen, „Cookies und Website-Berechtigungen“, „Alle Berechtigungen“, „Medien-Autoplay“, dort unter „Zulassen“ https://www.deezer.com hinzufügen.</li></ol></div>' : !k.eingerichtet ? '<p>In der Deploy-Automatik fehlen noch SPOTIFY_CLIENT_ID und SPOTIFY_CLIENT_SECRET.</p>'
     : !k.verbunden ? (k.https ? `<a class="knopf" href="${WURZEL}/api/spotify/verbinden">Mit Spotify verbinden</a>` : '<p>Verbinden geht nur über die https-Adresse, also auf dem Produktivserver.</p>')
-    : `<label for="geraet"><b>Gerät</b></label><div class="reihe"><select id="geraet"><option value="">Das gerade aktive</option>${wahl.map((g) => `<option value="${esc(g.name)}" ${s.geraet?.name === g.name ? 'selected' : ''}>${esc(g.name)}${g.fehlt ? ' (nicht erreichbar)' : ''}</option>`).join('')}</select><button class="rand" id="geraetesuchen">Geräte suchen</button></div>${geraete.length ? '' : '<p class="wer">Kein Gerät gefunden. Öffne Spotify dort, wo die Musik laufen soll, und such noch einmal.</p>'}${weiter}`);
+    : `<button class="rand" id="geraetwahl">Musik läuft auf: ${esc(s.geraet?.name || 'automatisch')}</button>${weiter}`);
   setze('#spotify', k.verbunden ? `<div><button class="rand" id="abgleich">Rangliste als Spotify-Playlist speichern</button>${k.link ? `<a class="knopf rand" href="${esc(k.link)}" target="_blank" rel="noopener">Playlist öffnen</a>` : ''}<a class="knopf rand" href="${WURZEL}/api/spotify/verbinden">Anderes Spotify-Konto verbinden</a></div>` : '');
   setze('#ersteszeichen', k.fragen && k.eingerichtet && k.https && !k.verbunden ? `<div class="willkommen"><h2>Verbinde dein Spotify-Konto</h2><p>Die Musik läuft dann über dein eigenes Konto. Du brauchst Spotify Premium.</p><div class="reihe"><a class="knopf" href="${WURZEL}/api/spotify/verbinden">Mit Spotify verbinden</a><button class="rand" id="ohnespotify">Ohne Spotify weiter</button></div></div>` : '');
   listenZeichnen();
-  if (mitSpotify && k.verbunden && !gesucht) geraeteSuchen();
   $('#wuensche').checked = s.wuensche; $('#fotosoffen').checked = s.fotos; $('#freigabe').checked = s.freigabe;
   $('#version').textContent = `${s.test ? 'Testserver, ' : ''}Version ${s.version}. Der QR-Code führt zu ${s.adresse}`;
 }
@@ -434,6 +427,30 @@ addEventListener('keydown', (e) => {
   if (hin) { e.preventDefault(); k[(k.indexOf(document.activeElement) + hin + k.length) % k.length].focus(); }
 });
 
+// ---- Auf welchem Gerät Spotify spielt: ein Tipp genügt. Das Fenster kommt von selbst, wenn beim Start keins feststeht, und startet dann gleich.
+let nochmal = null, funde = [], geraeteuhr = 0;
+function geraeteZeichnen() {
+  setze('#geraeteliste', funde.map((g, i) => `<button class="${s.geraet?.name === g.name || (!s.geraet && g.aktiv) ? 'an' : 'rand'}" data-geraet="${i}"><b>${esc(g.name)}</b>${g.art ? `<small>${g.art}</small>` : ''}</button>`).join('')
+    || '<p>Spotify ist gerade nirgends offen. Öffne Spotify auf dem Gerät, das an der Anlage hängt. Es erscheint dann hier von selbst.</p>');
+  $('#geraetauto').hidden = !s.geraet || Boolean(nochmal);
+}
+async function geraetWaehlen(danach = null, da = null, hinweis = '') {
+  nochmal = danach; if (da) funde = da;
+  $('#geraethinweis').textContent = hinweis; $('#geraethinweis').hidden = !hinweis || hinweis.startsWith('Bitte') || !funde.length;
+  geraeteZeichnen(); if (!$('#geraete').open) $('#geraete').showModal();
+  clearInterval(geraeteuhr); geraeteuhr = setInterval(geraeteSuchen, 3000); if (!da) geraeteSuchen();
+}
+async function geraeteSuchen() {
+  if (document.hidden) return;
+  try { funde = (await api('spotify/geraete')).geraete; if ($('#geraete').open) geraeteZeichnen(); } catch (e) { $('#geraete').close(); melden(e.message); }
+}
+$('#geraete').addEventListener('close', () => { clearInterval(geraeteuhr); nochmal = null; });
+async function geraetNehmen(i) {
+  const g = funde[i], danach = nochmal; $('#geraete').close();
+  if (!await tun('einstellung', { geraet: g ? { id: g.id, name: g.name } : null })) return;
+  if (danach) { const j = await danach(); if (j?.geraet) melden(`Läuft auf „${j.geraet}“.`); } else melden(`${musikAn() ? 'Ab dem nächsten Lied spielt' : 'Es spielt'} ${g ? `„${g.name}“` : 'das zuletzt benutzte Gerät'}.`);
+}
+
 // ---- Vorhören: eine Hörprobe in diesem Browser, auf einem eigenen Ausgang neben der Musik für die Gäste
 const probe = new Audio(), waehlbar = Boolean(probe.setSinkId && navigator.mediaDevices); // nur über https, und nicht auf Android
 let hoert = '', wartet = '', ausgang = null, apple = ''; // apple: Link zum Lied, wenn die Hörprobe von Apple kommt, das verlangt Apple
@@ -640,7 +657,10 @@ document.addEventListener('click', async (e) => {
     if (!j) { $('#jetzt').dataset.html = ''; zeichnen(); }
     $(`[data-steuern="${{ pause: 'start', start: 'pause' }[d.steuern] || d.steuern}"]`)?.focus({ preventScroll: true }); return;
   }
-  if (k.id === 'geraetesuchen') return geraeteSuchen();
+  if (k.id === 'geraetwahl') return geraetWaehlen();
+  if (k.id === 'geraetfehlt') return geraetWaehlen(() => tun('steuern', { aktion: 'start' }));
+  if (d.geraet !== undefined) return geraetNehmen(d.geraet);
+  if (k.id === 'geraetzu') return $('#geraete').close();
   if (d.konto) return kontoZeigen(d.konto);
   if (d.ansichtart) return artNehmen(d.ansichtart);
   if (d.kennung) { const alt = k.textContent; k.disabled = true; k.textContent = 'Lädt …'; const j = await tun('playlist', { dienst: d.dienst2, kennung: d.kennung }); k.disabled = false; k.textContent = alt; if (j) melden(`„${j.name}“ ist geladen, ${lieder(j.anzahl)}.`); return; }
@@ -657,7 +677,7 @@ document.addEventListener('click', async (e) => {
   if (k.id === 'kopieren') navigator.clipboard.writeText(s.songs.map((l) => `${l.interpret} - ${l.titel}`).join('\n')).then(() => melden('Die Liste ist kopiert.'), () => melden('Kopieren geht nur über https.'));
   if (k.id === 'leeren' && bestaetigt(k, 'Wirklich alles löschen?')) { if (await tun('leeren', {})) melden('Alles ist leer.'); }
 });
-$('#spielort').addEventListener('change', (e) => { if (['automatik', 'blenden'].includes(e.target.id)) return tun('einstellung', { [e.target.id]: e.target.checked }); const g = geraete.find((x) => x.name === e.target.value); tun('einstellung', { geraet: g ? { id: g.id, name: g.name } : null }); });
+$('#spielort').addEventListener('change', (e) => { if (['automatik', 'blenden'].includes(e.target.id)) tun('einstellung', { [e.target.id]: e.target.checked }); });
 $('#wuensche').addEventListener('change', (e) => tun('einstellung', { wuensche: e.target.checked }));
 $('#fotosoffen').addEventListener('change', (e) => tun('einstellung', { fotos: e.target.checked }));
 $('#freigabe').addEventListener('change', (e) => tun('einstellung', { freigabe: e.target.checked }));

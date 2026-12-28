@@ -159,7 +159,7 @@ test('Spotify: Lied auf einem Gerät abspielen', async () => {
   assert.equal((await lied()).laeuft, null); // ohne Ton bleibt das Lied auf der Liste
   geraete = [{ id: 'l', name: 'Laptop', is_active: false }, { id: 'h', name: 'Handy', is_active: false }, { id: 'x', name: 'Gesperrt', is_restricted: true, is_active: true }];
   assert.deepEqual((await admin('/api/spotify/geraete')).j.geraete.map((g) => g.name), ['Laptop', 'Handy']);
-  assert.match((await admin('/api/admin/abspielen', { id })).j.fehler, /Gerät wählen/);
+  const ohne = (await admin('/api/admin/abspielen', { id })).j; assert.match(ohne.fehler, /Gerät wählen/); assert.deepEqual(ohne.geraete.map((g) => [g.id, g.name]), [['l', 'Laptop'], ['h', 'Handy']]); // zum Antippen
   assert.equal((await admin('/api/admin/einstellung', { dienst: 'spotify', geraet: { id: 'alt', name: 'Laptop' } })).status, 200);
   assert.equal((await admin('/api/admin/abspielen', { id })).j.geraet, 'Laptop'); // Kennung hat gewechselt, Name passt
   assert.equal(spotifyRufe.at(-1)[1], '/me/player/play?device_id=l'); assert.match(spotifyRufe.at(-1)[2], /"uris":\["spotify:track/);
@@ -167,6 +167,26 @@ test('Spotify: Lied auf einem Gerät abspielen', async () => {
   await admin('/api/admin/song', { id, aktion: 'zurueck' });
   await admin('/api/admin/einstellung', { geraet: { id: 'weg', name: 'Box' } });
   assert.match((await admin('/api/admin/abspielen', { id })).j.fehler, /nicht erreichbar/);
+  await admin('/api/admin/einstellung', { geraet: null }); assert.equal((await admin('/api/admin/abspielen', { id })).j.geraet, 'Laptop'); // keins aktiv: das zuletzt benutzte
+  await admin('/api/admin/song', { id, aktion: 'zurueck' }); await admin('/api/admin/einstellung', { geraet: { id: 'weg', name: 'Box' } });
+});
+test('Spotify: Das Gerät verschwindet am Liedende, danach geht es dort von selbst weiter', async () => {
+  const st = async () => (await admin('/api/admin/stand')).j, warte = async (was, f) => { for (let i = 0; i < 100; i++) { if (await f()) return; await new Promise((r) => setTimeout(r, 20)); } assert.fail(was); };
+  const alt = geraete, laptop = { id: 'l', name: 'Laptop' }, gestartet = () => spotifyRufe.filter((r) => r[1].startsWith('/me/player/play')).length;
+  await admin('/api/admin/playlist', { text: 'ABBA - Waterloo\nABBA - Fernando' }); await admin('/api/admin/einstellung', { geraet: null, blenden: false, automatik: false });
+  spielt = {}; geraete = [{ ...laptop, is_active: true }]; const w = (await st()).playlist.find((l) => l.titel === 'Waterloo'); await admin('/api/admin/abspielen', { id: w.id });
+  spielt = { is_playing: true, progress_ms: 199700, item: { ...katalog[1], duration_ms: 200000 }, device: laptop };
+  await warte('Stelle', async () => (await st()).verlauf?.stelle >= 199700); assert.equal((await st()).steht, false);
+  geraete = [{ id: 'h', name: 'Handy' }, { id: 't', name: 'Tablet' }]; spielt = {}; await admin('/api/admin/einstellung', { automatik: true });
+  await warte('Musik steht', async () => (await st()).steht); const n = gestartet(); assert.equal((await st()).pausiert, true);
+  await new Promise((r) => setTimeout(r, 500)); assert.equal(gestartet(), n); assert.equal((await st()).laeuft.titel, 'Waterloo'); // nicht auf einem fremden Gerät
+  assert.deepEqual((await admin('/api/admin/steuern', { aktion: 'start' })).j.geraete.map((g) => g.name), ['Handy', 'Tablet']);
+  geraete = [{ id: 'h', name: 'Handy' }, laptop];
+  await warte('geht weiter', async () => (await st()).laeuft?.titel === 'Fernando'); assert.match(spotifyRufe.filter((r) => r[1].startsWith('/me/player/play')).at(-1)[1], /device_id=l/); assert.equal((await st()).steht, false);
+  geraete = alt; await admin('/api/admin/einstellung', { dienst: 'deezer' });
+  for (const l of [(await st()).laeuft, ...(await st()).playlist, ...(await st()).vorbei]) if (l && ['Waterloo', 'Fernando'].includes(l.titel)) await admin('/api/admin/song', { id: l.id, aktion: 'entfernen' });
+  for (const p of (await st()).playlists) await admin('/api/admin/playlistweg', { id: p.id });
+  await admin('/api/admin/einstellung', { dienst: 'spotify', geraet: { id: 'weg', name: 'Box' }, blenden: true });
 });
 test('Playlists: Link, Konto, Textliste, Vorschläge für Gäste', async () => {
   const lade = (d) => admin('/api/admin/playlist', d);

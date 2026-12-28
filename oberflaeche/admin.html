@@ -119,6 +119,13 @@
   <div id="ausgaenge"></div>
   <button class="rand" id="ausgangzu">Abbrechen</button>
 </dialog>
+<dialog id="geraete" aria-labelledby="k9">
+  <h2 id="k9">Wo soll die Musik spielen?</h2>
+  <p id="geraethinweis" role="alert" hidden></p>
+  <div id="geraeteliste" aria-live="polite"></div>
+  <button class="rand" id="geraetauto" data-geraet="">Automatisch, wo zuletzt gespielt wurde</button>
+  <button class="rand" id="geraetzu">Abbrechen</button>
+</dialog>
 <div id="menue" role="menu" hidden></div>
 <div id="meldung" class="meldung" role="status" hidden></div>
 <script type="module" src="/admin.js"></script>
