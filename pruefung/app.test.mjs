@@ -236,8 +236,17 @@ test('Spotify spielt nur die Liste: richtiger Titel, automatisch weiter, nichts 
   await warte('Warteschlange', () => schlange.length === 1); assert.equal(schlange[0], 'spotify:track:Waterloo'); // das unauffindbare wird übersprungen
   spielt = { is_playing: true, progress_ms: 500, item: katalog[1] };
   await warte('nächstes Lied', async () => await laeuft() === 'Waterloo'); assert.equal(schlange.length, 1);
-  spielt = { is_playing: true, progress_ms: 3000, item: { uri: 'spotify:track:empfehlung', name: 'Irgendwas', artists: [{ name: 'Fremd' }], duration_ms: 200000 } };
-  await warte('Fremdes ersetzen', async () => await laeuft() === 'Fernando'); assert.match(zuletzt(), /Fernando/); 
+  const fremd = { uri: 'spotify:track:empfehlung', name: 'Irgendwas', artists: [{ name: 'Fremd' }], duration_ms: 200000 }, starts = () => spotifyRufe.filter((r) => r[1].startsWith('/me/player/play')).length, steht = async () => (await admin('/api/admin/stand')).j.steht;
+  spielt = { is_playing: true, progress_ms: 60000, item: katalog[1], device: { id: 'l', name: 'Laptop' } }; await warte('Waterloo läuft', async () => (await admin('/api/admin/stand')).j.verlauf?.stelle >= 60000); const vorher = starts();
+  spielt = { is_playing: true, progress_ms: 3000, item: fremd, device: { id: 'h', name: 'Handy' } }; // jemand hört am Handy selbst etwas: loslassen
+  await warte('losgelassen', async () => await steht() === 'andere'); await new Promise((r) => setTimeout(r, 300)); assert.equal(starts(), vorher); assert.equal(await laeuft(), 'Waterloo');
+  spielt = { ...spielt, is_playing: false }; await new Promise((r) => setTimeout(r, 200)); spielt = {}; await new Promise((r) => setTimeout(r, 200)); assert.equal(starts(), vorher); assert.equal(await steht(), 'andere'); // auch wenn dort Pause ist
+  geraete = [{ id: 'h', name: 'Handy', is_active: true }, { id: 'l', name: 'Laptop' }]; await admin('/api/admin/einstellung', { geraet: null });
+  await admin('/api/admin/steuern', { aktion: 'start' }); assert.match(zuletzt(), /Waterloo.*"position_ms":\d{5}/); assert.match(spotifyRufe.filter((r) => r[1].startsWith('/me/player/play')).at(-1)[1], /device_id=l/); // „Party fortsetzen“: dort, wo die Party lief, nicht am Handy
+  const amEnde = { is_playing: true, progress_ms: katalog[1].duration_ms - 300, item: katalog[1], device: { id: 'l', name: 'Laptop' } };
+  spielt = amEnde; schlange.length = 0; await warte('steht bereit', () => schlange.length === 1); assert.equal(await steht(), false);
+  spielt = { is_playing: true, progress_ms: 100, item: fremd, device: { id: 'l', name: 'Laptop' } }; // Spotifys eigener Vorschlag am Liedende
+  await warte('Vorschlag ersetzen', async () => await laeuft() === 'Fernando'); assert.match(zuletzt(), /Fernando/);
   spielt = { is_playing: false, progress_ms: 60000, item: katalog[2] };
   const n = spotifyRufe.filter((r) => r[1].startsWith('/me/player/play')).length;
   await new Promise((r) => setTimeout(r, 200)); assert.equal(spotifyRufe.filter((r) => r[1].startsWith('/me/player/play')).length, n); // Pause bleibt Pause

@@ -123,9 +123,9 @@ const dabei = (da, g) => g && (da.find((x) => x.id === g.id) || da.find((x) => x
 export const erreichbar = async (ablage, wunsch) => Boolean(dabei(await geraete(ablage), wunsch || ablage.lesen('letztesgeraet', null)));
 
 // Spielt auf dem gewählten Gerät, sonst auf dem gerade aktiven, dem zuletzt benutzten oder dem einzigen. Die Geräte im Fehler zeigt die DJ-Seite zum Antippen.
-export async function abspielen(ablage, s, wunsch, stelle) {
-  const da = await geraete(ablage);
-  const ziel = wunsch ? dabei(da, wunsch) : da.find((g) => g.aktiv) || dabei(da, ablage.lesen('letztesgeraet', null)) || (da.length === 1 ? da[0] : null);
+export async function abspielen(ablage, s, wunsch, stelle, zurueck) { // zurueck: aktiv ist gerade ein Gerät, auf dem jemand etwas anderes hört
+  const da = await geraete(ablage), letztes = dabei(da, ablage.lesen('letztesgeraet', null));
+  const ziel = wunsch ? dabei(da, wunsch) : (zurueck && letztes) || da.find((g) => g.aktiv) || letztes || (da.length === 1 ? da[0] : null);
   if (!ziel) {
     const fehler = (text) => Object.assign(new Error(text), { geraete: da });
     if (wunsch) throw fehler(`„${wunsch.name}“ ist gerade nicht erreichbar. Öffne dort Spotify oder wähle ein anderes Gerät.`);
